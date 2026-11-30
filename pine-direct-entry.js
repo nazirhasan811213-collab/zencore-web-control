@@ -5,6 +5,7 @@ const SOLID_SPLIT='TF1_SOLID_SPLIT_V1';
 const SPLIT_CONFIRM_GRACE=15000;
 const SOLID_TICK_WINDOW_MS=10000;
 const SOLID_CONDITION_TRIGGER='NATIVE_SOLID_CONDITION_V1';
+const SOLID_SOP_ENTRY_TRIGGER='NATIVE_SOLID_SOP_ENTRY_V1';
 const POLICY='PINE_DIRECT_FILL_GAP4_V1';
 const NO_DEADLINE=253402300799000; // finite compatibility timestamp; no trading TTL
 function isEvent(m={}) {
@@ -47,9 +48,11 @@ function splitDecision(m) {
  return {signalKey:[SOLID_SPLIT,setupKey,phase].join('|'),snapshot};
 }
 function solidTickTriggerPass(m, tick, sign, entry) {
- if(!Number.isFinite(m.close)||sign*(m.close-entry)<=0)return false;
- if(tick.trigger===SOLID_CONDITION_TRIGGER){
-  const {basis,rsi}=m.setupMeta.nativeSolid;
+ const {nativeSolid,sourceEntry}=m.setupMeta;
+ if(![m.close,sourceEntry].every(Number.isFinite)||sourceEntry<=0||sign*(m.close-sourceEntry)<=0)return false;
+ if(tick.trigger===SOLID_SOP_ENTRY_TRIGGER?entry!==m.close:entry!==sourceEntry)return false;
+ if(tick.trigger===SOLID_CONDITION_TRIGGER||tick.trigger===SOLID_SOP_ENTRY_TRIGGER){
+  const {basis,rsi}=nativeSolid;
   return [basis,rsi,m.waveTrend1,m.waveTrend2].every(Number.isFinite)&&
    sign*(m.close-basis)>0&&sign*(m.waveTrend1-m.waveTrend2)>0&&
    (sign>0?rsi<75:rsi>25);
@@ -65,7 +68,7 @@ function decision(m={}) {
  const tick=meta.solidEntryTick;
  if(tick!=null&&(
    m.symbol!=='XAUUSD'||tf!=='1'||meta.cycleKind!=='INITIAL'||meta.nativeSolid?.pulse!==true||
-   meta.nativeSolid.barTime!==m.time||p.entry!==meta.sourceEntry||
+   meta.nativeSolid.barTime!==m.time||
    !Number.isSafeInteger(tick.setupAt)||tick.setupAt<=0||tick.setupAt>m.time||
    !Number.isSafeInteger(m.time)||m.time<=0||m.entryAuthorizedAt<m.time||
    m.entryAuthorizedAt>m.time+65000||!solidTickTriggerPass(m,tick,sign,p.entry)||
