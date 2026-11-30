@@ -3,13 +3,14 @@
 const {fixedLockForRisk,isFixedLock,fixedPlanPass,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK}=require('./tf2-ribbon-scalping');
 const SOLID_SPLIT='TF1_SOLID_SPLIT_V1';
 const SPLIT_CONFIRM_GRACE=15000;
+const SOLID_TICK_WINDOW_MS=10000;
 const POLICY='PINE_DIRECT_FILL_GAP4_V1';
 const NO_DEADLINE=253402300799000; // finite compatibility timestamp; no trading TTL
 function isEvent(m={}) {
  const meta=m.setupMeta||{};
  return /^[A-Z0-9][A-Z0-9._#&+!-]{0,31}$/.test(m.symbol || '')&&['1','15'].includes(String(m.timeframe))&&
   m.feedChannel==='EXECUTION'&&m.feedUpdateVersion==='SPLIT_CHANNEL_BOOTSTRAP_V2'&&
-  (m.entryEvent===true||meta.solidSplit!=null)&&meta.entryPolicyVersion==='PINE_NATIVE_SOLID_ENTRY_V7';
+  (m.entryEvent===true||meta.solidSplit!=null||meta.solidEntryTick!=null)&&meta.entryPolicyVersion==='PINE_NATIVE_SOLID_ENTRY_V7';
 }
 function isCommand(c={}){return c.type==='PLACE_SETUP'&&c.payload?.analysisSnapshot?.executionPolicy===POLICY;}
 function hemaAligned(m,side){
@@ -46,10 +47,20 @@ function splitDecision(m) {
 }
 function decision(m={}) {
  if(!isEvent(m))return null;
- if(m.setupMeta.solidSplit!=null)return splitDecision(m);
+ if(m.setupMeta.solidSplit!=null)return m.setupMeta.solidEntryTick==null?splitDecision(m):null;
  const meta=m.setupMeta,tf=String(m.timeframe),side=meta.solidSide,sign=side==='BUY'?1:side==='SELL'?-1:0;
  const p={entry:m.normal3Entry,sl:m.initialSl,tp1:m.tp1,tp2:m.tp2,tp3:m.tp3};
  const fixedLock=fixedLockForRisk(meta.riskPlanVersion);
+ const tick=meta.solidEntryTick;
+ if(tick!=null&&(
+   m.symbol!=='XAUUSD'||tf!=='1'||meta.cycleKind!=='INITIAL'||meta.nativeSolid?.pulse!==true||
+   meta.nativeSolid.barTime!==m.time||p.entry!==meta.sourceEntry||
+   !Number.isSafeInteger(tick.setupAt)||tick.setupAt<=0||tick.setupAt>m.time||
+   !Number.isSafeInteger(m.time)||m.time<=0||m.entryAuthorizedAt<m.time||
+   m.entryAuthorizedAt>m.time+65000||!Number.isFinite(tick.previousPrice)||!Number.isFinite(m.close)||
+   sign*(tick.previousPrice-p.entry)>0||sign*(m.close-p.entry)<=0||
+   fixedLock!=='TF1_XAU_FIXED_STEPLOCK_V5'
+ ))return null;
  if((fixedLock||isFixedLock(meta.exitLockVersion))&&(m.symbol!=='XAUUSD'||tf!=='1'||meta.exitLockVersion!==fixedLock||!fixedPlanPass(side,p,fixedLock)))return null;
  if(fixedLock===SOLID_RETEST_LOCK&&(!m.confirmed||p.entry!==meta.sourceEntry||
   !Number.isFinite(m.low)||!Number.isFinite(m.high)||m.low>p.entry||m.high<p.entry||
@@ -68,6 +79,8 @@ function decision(m={}) {
   setupKey:m.setupKey,signalObservedAt:m.signalObservedAt,sourceReceivedAt:m.receivedAt,
   entryAuthorizedAt:m.entryAuthorizedAt,qualifiedAt:meta.completedAt,cycleKind:meta.cycleKind,
   confirmationEvidence:{owner:'PINE',executionPolicy:POLICY}};
- return {signalKey:[POLICY,tf,m.symbol,side,m.setupKey,meta.completedAt].join('|'),snapshot};
+ if(tick!=null)snapshot.solidEntryTick={setupAt:tick.setupAt,expiresAt:m.entryAuthorizedAt+SOLID_TICK_WINDOW_MS};
+ const identity=tick!=null?['SOLID_PRICE_CROSS',tick.setupAt]:[m.setupKey,meta.completedAt];
+ return {signalKey:[POLICY,tf,m.symbol,side,...identity].join('|'),snapshot};
 }
 module.exports={SOLID_SPLIT,POLICY,NO_DEADLINE,isEvent,isCommand,decision,hemaAligned};
