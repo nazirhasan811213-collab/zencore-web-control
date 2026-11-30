@@ -7,14 +7,14 @@ test('admin messages freeze recipients, queue once, recheck preferences and surv
  try{
   await db.query(`CREATE SCHEMA ${schema}`);pool=new Pool({connectionString:url,options:`-c search_path=${schema}`});
   await pool.query(`CREATE TABLE zencore_users(id uuid PRIMARY KEY,display_name text,email text,role text,status text,access_expires_at timestamptz,ib_referrer_id uuid);
-   CREATE TABLE zencore_ib_referrers(id uuid PRIMARY KEY,code text,display_name text,user_id uuid);
+   CREATE TABLE zencore_ib_referrers(id uuid PRIMARY KEY,code text,display_name text,user_id uuid,active boolean NOT NULL DEFAULT TRUE,admin_access boolean NOT NULL DEFAULT FALSE);
    CREATE TABLE zencore_alert_preferences(user_id uuid PRIMARY KEY,data jsonb);`);
   const ids=Array.from({length:8},()=>crypto.randomUUID()),actor={id:ids[0],role:'admin',status:'active'},ibId=crypto.randomUUID();
   for(let i=0;i<ids.length;i++){
    await pool.query('INSERT INTO zencore_users VALUES($1,$2,$3,$4,$5,$6,$7)',[ids[i],'User '+i,i+'@test.invalid',i===0?'admin':i===1?'ib':'client',i===4?'disabled':'active',i===4?new Date(0):null,i>1?ibId:null]);
    await pool.query('INSERT INTO zencore_alert_preferences VALUES($1,$2)',[ids[i],{verified:true,telegramEnabled:true,telegramId:String(123450+i)}]);
   }
-  await pool.query('INSERT INTO zencore_ib_referrers VALUES($1,$2,$3,$4)',[ibId,'testib','IB',ids[1]]);
+  await pool.query('INSERT INTO zencore_ib_referrers (id,code,display_name,user_id) VALUES($1,$2,$3,$4)',[ibId,'testib','IB',ids[1]]);
   const calls=[],alerts={token:'TEST_ONLY',telegram:async(chat,text)=>{calls.push({chat,text});if(chat==='123455')throw Error('simulated ambiguous timeout');}};
   const svc=new AdminTelegram({pool,alerts});await svc.init({start:false});
   const p=await svc.preview(actor,{mode:'MULTI',userIds:[ids[2],ids[3],ids[4]],message:'Test only'});
