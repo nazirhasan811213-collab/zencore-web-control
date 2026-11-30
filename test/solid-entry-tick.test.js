@@ -17,10 +17,29 @@ for(const side of ['BUY','SELL'])test(`XAUUSD M1 ${side} opens configured layers
       solidEntryTick:{setupAt:120000,previousPrice:entry}
     }
   };
+
+  const nativeTick={...market,waveTrend1:sign,waveTrend2:0,setupMeta:{
+    ...market.setupMeta,
+    nativeSolid:{...market.setupMeta.nativeSolid,basis:entry,rsi:50},
+    solidEntryTick:{setupAt:120000,trigger:'NATIVE_SOLID_CONDITION_V1'}
+  }};
+  const native=Direct.decision(nativeTick);
+  assert.ok(native);
+  assert.equal(native.signalKey,Direct.decision(market).signalKey);
+  assert.equal(Direct.decision({...nativeTick,waveTrend1:-sign}),null);
+  assert.equal(Direct.decision({...nativeTick,close:entry}),null);
+  assert.equal(Direct.decision({...nativeTick,hema20:entry-sign}),null);
+  for(const overrides of [{basis:entry+sign},{rsi:sign>0?75:25},{pulse:false}]){
+    assert.equal(Direct.decision({...nativeTick,setupMeta:{...nativeTick.setupMeta,
+      nativeSolid:{...nativeTick.setupMeta.nativeSolid,...overrides}
+    }}),null);
+  }
   const settings={capitalUsd:500,lotPerLayer:.01,layers:8,symbols:['XAUUSD']};
   const command=Core.buildSetupCommand(market,settings,null,at);
   assert.ok(command);
   assert.equal(command.payload.layers,8);
+  assert.equal(Core.buildSetupCommand(nativeTick,settings,null,at).payload.layers,8);
+  assert.equal(Core.buildSetupCommand(nativeTick,settings,null,at+10000),null);
   assert.equal(command.payload.totalLot,.08);
   assert.equal(command.payload.analysisSnapshot.solidSplit,undefined);
   assert.equal(command.notAfterMs,at+10000);
