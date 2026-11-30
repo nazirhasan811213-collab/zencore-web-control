@@ -53,3 +53,33 @@ for(const side of ['BUY','SELL'])test(`XAUUSD M1 ${side} opens configured layers
   assert.equal(Direct.decision({...market,feedChannel:'DASHBOARD'}),null);
   assert.equal(Direct.decision({...market,setupMeta:{...market.setupMeta,solidEntryTick:{setupAt:120000,previousPrice:entry+sign*.01}}}),null);
 });
+
+for(const side of ['BUY','SELL'])test(`XAUUSD M1 ${side} uses the first qualified quote as order reference`,()=>{
+  const sign=side==='BUY'?1:-1, sourceEntry=3625.998, time=180000, at=205000;
+  const close=sourceEntry+sign*.45;
+  const market={
+    symbol:'XAUUSD',timeframe:'1',time,close,
+    feedChannel:'EXECUTION',feedUpdateVersion:'SPLIT_CHANNEL_BOOTSTRAP_V2',
+    hema20:close+sign,hema40:close,waveTrend1:sign,waveTrend2:0,
+    setupKey:`TF1|XAUUSD|${side}|${time}`,entryAuthorizedAt:at,signalObservedAt:at,receivedAt:at,
+    normal3Entry:close,initialSl:close-sign*3,tp1:close+sign*1.5,tp2:close+sign*3,tp3:close+sign*4.5,
+    setupMeta:{
+      entryPolicyVersion:'PINE_NATIVE_SOLID_ENTRY_V7',cycleKind:'INITIAL',solidSide:side,completedAt:at,sourceEntry,
+      nativeSolid:{pulse:true,barTime:time,basis:sourceEntry,rsi:50},
+      riskPlanVersion:'TF1_XAU_FIXED_300_150_300_450_600_800_V5',exitLockVersion:'TF1_XAU_FIXED_STEPLOCK_V5',
+      solidEntryTick:{setupAt:120000,trigger:'NATIVE_SOLID_SOP_ENTRY_V1'}
+    }
+  };
+  const quote=Direct.decision(market);
+  assert.ok(quote);
+  assert.equal(quote.snapshot.entry,close);
+  assert.equal(quote.snapshot.tp1,close+sign*1.5);
+  assert.equal(Direct.decision({...market,normal3Entry:sourceEntry}),null);
+  assert.equal(Direct.decision({...market,setupMeta:{...market.setupMeta,sourceEntry:close+sign*.01}}),null);
+  const settings={capitalUsd:500,lotPerLayer:.01,layers:8,symbols:['XAUUSD']};
+  const command=Core.buildSetupCommand(market,settings,null,at);
+  assert.ok(command);
+  assert.equal(command.payload.entry,close);
+  assert.equal(command.payload.layers,8);
+  assert.equal(Core.buildSetupCommand(market,settings,null,at+10000),null);
+});
