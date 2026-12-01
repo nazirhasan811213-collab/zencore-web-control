@@ -151,6 +151,22 @@
    stream.addEventListener('unavailable',disconnected);stream.onerror=disconnected;
   }
  }
+ function renderPineEvidence(panel,pine){
+  const groups=pine?.groups??[];
+  const key=JSON.stringify(groups);
+  if(panel.dataset.evidence===key)return;
+  panel.dataset.evidence=key;
+  panel.replaceChildren(...groups.map(([title,rows])=>{
+   const section=el('section'),heading=el('h4',title),list=el('dl',undefined,'scanner-signals');
+   for(const [name,value] of rows){
+    const row=el('div');
+    row.append(el('dt',name),el('dd',value));
+    list.append(row);
+   }
+   section.append(heading,list);
+   return section;
+  }));
+ }
  function render(){
   renderLive();const all=views();
   const live=all.filter(fresh).length;dot('feedDot',live>0);$('feedState').textContent=failed?'TERPUTUS':live?live+'/'+(symbols.length*2)+' FEED LIVE':'TUNGGU DATA';
@@ -193,7 +209,13 @@
    fields.strengthPanel.dataset.tone=scan.tone;
    fields.guidance.dataset.tone=scan.tone;
    fields.nextAction.textContent=scan.title;
-   fields.nextDetail.textContent=scan.detail;
+   const pine=evidence?.pine;
+   const observations=[
+    pine?.against.length?'Melawan arah setup · '+pine.against.join(', '):'',
+    !entryReady&&pine?.failed.length?'Checklist menunggu · '+pine.failed.join(', '):''
+   ].filter(Boolean);
+   fields.nextDetail.textContent=[scan.detail,...observations].join(' ');
+   renderPineEvidence(fields.pineEvidence,pine);
    const labels=['Feed','SOLID','SOP'];
    for(const [index,key] of ['stepFeed','stepSolid','stepSop'].entries()){
     fields[key].dataset.state=scan.steps[index];
