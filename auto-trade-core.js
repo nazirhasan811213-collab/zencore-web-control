@@ -467,7 +467,7 @@
     if(solidRetest && (!direct || at>=direct.snapshot.entryAuthorizedAt+60000))return null;
     const split=direct?.snapshot.solidSplit;
     const tick=direct?.snapshot.solidEntryTick;
-    if(market.setupMeta?.solidEntryTick!=null&&(!tick||at>=tick.expiresAt||direct.snapshot.entryAuthorizedAt>at+5000))return null;
+    if(market.setupMeta?.solidEntryTick!=null&&(!tick||at>=(tick.acceptUntil??tick.expiresAt)||direct.snapshot.entryAuthorizedAt>at+5000))return null;
     if(market.setupMeta?.solidSplit!=null&&(!split||at>=split.expiresAt||direct.snapshot.entryAuthorizedAt>at+5000))return null;
     const entryWindow = tradingWindow(settings.tradingSchedule,at);
     if (!entryWindow.allowed) return null;
