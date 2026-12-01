@@ -81,5 +81,9 @@ for(const side of ['BUY','SELL'])test(`XAUUSD M1 ${side} uses the first qualifie
   assert.ok(command);
   assert.equal(command.payload.entry,close);
   assert.equal(command.payload.layers,8);
+  const queuedNearDeadline=Core.buildSetupCommand(market,settings,null,at+9081);
+  assert.ok(queuedNearDeadline);
+  assert.equal(queuedNearDeadline.notAfterMs,Direct.NO_DEADLINE);
+  assert.equal(queuedNearDeadline.payload.analysisSnapshot.solidEntryTick.acceptUntil,at+10000);
   assert.equal(Core.buildSetupCommand(market,settings,null,at+10000),null);
 });
