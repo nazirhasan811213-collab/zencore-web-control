@@ -6,8 +6,7 @@
  const clock=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'}).format(t);
  function mount(host,tf,symbol='XAUUSD'){
   let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0;
-  const layers={hema:true,basis:true,plan:true,wave:true,panels:true,labels:true};
-  let panelKey='';
+  const layers={hema:true,basis:true,plan:true,wave:true,labels:true};
   const fmt=v=>Number.isFinite(v)?v.toFixed(symbol==='XAUUSD'?3:2):'—';
   const box=node('section',null,'zc-indicator-chart');box.setAttribute('aria-label','Chart indikator ZenCore TF'+tf);
   const top=node('div',null,'zc-chart-top'),heading=node('div'),badge=node('span','TUNGGU FEED','zc-chart-status');
@@ -17,7 +16,7 @@
   for(const [text,title,change] of [['−','Lihat lebih banyak candle',()=>{visible=Math.min(300,visible+20);}],['+','Besarkan candle',()=>{visible=Math.max(12,visible-20);}],['Reset','Reset zoom chart',()=>{visible=80;hover=null;}]]){
    const b=node('button',text);b.type='button';b.setAttribute('aria-label',title+' TF'+tf);b.onclick=()=>{change();draw();};controls.append(b);
   }
-  for(const [key,label] of [['hema','HEMA'],['basis','Basis'],['plan','Pelan'],['wave','WaveTrend'],['panels','Pro Fusion'],['labels','Label Pine']]){
+  for(const [key,label] of [['hema','HEMA'],['basis','Basis'],['plan','Pelan'],['wave','WaveTrend'],['labels','Label Pine']]){
    const button=node('button',label);
    button.type='button';button.setAttribute('aria-pressed','true');
    button.onclick=()=>{layers[key]=!layers[key];button.setAttribute('aria-pressed',String(layers[key]));draw();};
@@ -29,41 +28,9 @@
   const readout=node('div','O —  H —  L —  C —','zc-chart-ohlc'),stage=node('div',null,'zc-chart-stage'),canvas=node('canvas'),empty=node('div','Menunggu candle Pine TF'+tf+'. Tiada candle rekaan.','zc-chart-empty');
   canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Candle '+symbol+' TF'+tf+', ribbon HEMA dan paras pelan indikator');stage.append(canvas,empty);
   const note=node('p','Sejarah dikumpul sejak server bermula, maksimum 5 jam. Pelan indikator, bukan pengesahan order MT5.','zc-chart-note');
-  const nativePanels=node('div',null,'zc-native-panels');
-  const panelMessage=node('small','Menunggu snapshot panel daripada Pine.','zc-native-message');
-  nativePanels.append(panelMessage);
-  box.append(top,legend,readout,stage,nativePanels,note);host.append(box);
-  function drawPanels(){
-   nativePanels.hidden=!layers.panels;
-   if(!layers.panels)return;
-   const groups=Core.chartPanels(market?.setupMeta?.chartVisual),key=JSON.stringify(groups);
-   if(key===panelKey)return;
-   panelKey=key;
-   nativePanels.replaceChildren(...Object.entries(groups).map(([name,cells])=>{
-    const section=node('section',null,'zc-native-panel');
-    section.dataset.panel=name;
-    section.setAttribute('aria-label','ZenCore Pro Fusion');
-    const rows=new Map();
-    for(const cell of cells){if(!rows.has(cell[1]))rows.set(cell[1],[]);rows.get(cell[1]).push(cell);}
-    for(const [rowIndex,items] of [...rows].sort(([a],[b])=>a-b)){
-     const row=node('div',null,'zc-native-row');
-     items.sort((a,b)=>a[0]-b[0]).forEach(([column, ,value,fg,bg])=>{
-      const item=node('span',value);
-      const isHeading=[0,1,5,9,13,16,18,19].includes(rowIndex);
-      item.style.gridColumn=isHeading?'1 / -1':rowIndex===17&&column===1?'2 / -1':String(column+1);
-      if(fg)item.style.color=fg;
-      if(bg)item.style.backgroundColor=bg;
-      row.append(item);
-     });
-     section.append(row);
-    }
-    return section;
-   }));
-   if(!nativePanels.childElementCount)nativePanels.append(panelMessage);
-  }
+  box.append(top,legend,readout,stage,note);host.append(box);
   function draw(){
    if(closed)return;
-   drawPanels();
    const rect=stage.getBoundingClientRect();if(rect.width<20)return;
    const w=Math.round(rect.width),h=Math.round(rect.height),dpr=Math.min(window.devicePixelRatio||1,2);
    canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';
