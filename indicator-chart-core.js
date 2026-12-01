@@ -29,6 +29,23 @@ function planOverlay(m){
   solid:finite(meta.sourceEntry)&&meta.sourceEntry>0?meta.sourceEntry:null,
   zone:native?[sl+(entry-sl)*.786,sl+(entry-sl)*.236]:null};
 }
+function chartPanels(visual){
+ const out={};
+ const limits={sop:[2,18],checklist:[2,9],fusion:[4,20]};
+ for(const [key,[columns,rows]] of Object.entries(limits)){
+  const cells=visual?.panels?.[key];
+  if(!Array.isArray(cells))continue;
+  const checked=cells.slice(0,columns*rows).filter(c=>Array.isArray(c)&&Number.isInteger(c[0])&&
+   c[0]>=0&&c[0]<columns&&Number.isInteger(c[1])&&c[1]>=0&&c[1]<rows&&typeof c[2]==='string');
+  if(checked.length)out[key]=checked.map(([col,row,text,fg,bg])=>[col,row,text.slice(0,1200),candleColor(fg),candleColor(bg)]);
+ }
+ return out;
+}
+function chartAnnotations(visual){
+ return Array.isArray(visual?.labels)?visual.labels.slice(0,16)
+  .filter(x=>Array.isArray(x)&&Number.isSafeInteger(x[0])&&finite(x[1])&&x[1]>0&&typeof x[2]==='string'&&x[2].trim())
+  .map(([index,price,text])=>[index,price,text.slice(0,180)]):[];
+}
 function point(m){
  const tf=String(m?.timeframe),time=m?.sourceBarTime??m?.time;
  if(!['XAUUSD','BTCUSD'].includes(m?.symbol)||!['1','15'].includes(tf)||!finite(time)||time<=0||
@@ -40,6 +57,8 @@ function point(m){
  return {time,symbol:m.symbol,timeframe:tf,open:m.open,high:m.high,low:m.low,close:m.close,
    hema20:finite(m.hema20)?m.hema20:finite(h.fast)?h.fast:null,
    hema40:finite(m.hema40)?m.hema40:finite(h.slow)?h.slow:null,
+   solidTrail:finite(m.setupMeta?.chartVisual?.solidTrail)?m.setupMeta.chartVisual.solidTrail:null,
+   annotations:chartAnnotations(m.setupMeta?.chartVisual),
    basis:finite(m.basis)?m.basis:null,barColor:candleColor(m.setupMeta?.chartVisual?.barColor),confirmed:m.confirmed===true,
    atr:finite(m.atr)?m.atr:null,waveTrend1:finite(m.waveTrend1)?m.waveTrend1:null,waveTrend2:finite(m.waveTrend2)?m.waveTrend2:null,chopIndex:finite(m.chopIndex)?m.chopIndex:null,observedAt:finite(m.signalObservedAt)?m.signalObservedAt:0,
    solid:marker?side:null,solidAt:marker?solidAt:null};
@@ -54,5 +73,5 @@ function merge(points,next,tf,now=Date.now()){
  }
  return [...map.values()].sort((a,b)=>a.time-b.time).slice(-MAX_BARS);
 }
-return {MAX_AGE,MAX_BARS,point,merge,planOverlay,candleColor};
+return {MAX_AGE,MAX_BARS,point,merge,planOverlay,candleColor,chartPanels,chartAnnotations};
 });
