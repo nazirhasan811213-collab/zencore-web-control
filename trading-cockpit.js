@@ -57,6 +57,11 @@
   fields.name.textContent=symbol==='XAUUSD'?'Gold':'Bitcoin';
   fields.timeframe.setAttribute('aria-label','Timeframe pelan '+symbol);
   fields.timeframe.onchange=render;
+  fields.openChart.onclick=()=>{
+   $('chartPair').value=symbol;
+   const selector=document.querySelector('[data-chart-tf="'+fields.timeframe.value+'"]');
+   selector?.click();
+  };
   cardsBySymbol.set(symbol,{card,fields,tape:Live.createTape()});
   card.hidden=symbol!==symbols[0];
   $('pairCards').append(card);
