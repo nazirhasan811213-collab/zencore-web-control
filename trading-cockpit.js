@@ -116,14 +116,15 @@
   }
  }
  const dashboardCharts=new Map();
+ const chartTimeframes=[1,3,5,15];
  let chartTf=1;
  function selectChart(){
   const symbol=$('chartPair').value;
-  for(const pair of symbols)for(const tf of [1,15]){
+  for(const pair of symbols)for(const tf of chartTimeframes){
    const host=$(pair==='XAUUSD'?'dashboardChart'+tf:'dashboardBitcoinChart'+tf);
    const key=pair+'|'+tf;
    host.hidden=pair!==symbol||tf!==chartTf;
-   if(pair===symbol&&!dashboardCharts.has(key))dashboardCharts.set(key,window.ZenCoreIndicatorChart?.mount(host,tf,pair));
+   if(pair===symbol&&tf===chartTf&&!dashboardCharts.has(key))dashboardCharts.set(key,window.ZenCoreIndicatorChart?.mount(host,tf,pair));
   }
   renderLive();
   dashboardCharts.get(symbol+'|'+chartTf)?.resize();
@@ -149,8 +150,14 @@
    fields.source.textContent=last?'Pine TF'+last.timeframe+' · '+new Date(last.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT':'Menunggu data Pine';
   }
   const chartSymbol=$('chartPair').value;
-  const latest=quotesFor(chartSymbol).filter(v=>Number(v.timeframe)===chartTf).sort((a,b)=>Number(b.market.signalObservedAt||b.market.receivedAt)-Number(a.market.signalObservedAt||a.market.receivedAt))[0];
-  dashboardCharts.get(chartSymbol+'|'+chartTf)?.update(latest?.market||null,!!latest&&Live.fresh(latest));
+  const chartQuotes=quotesFor(chartSymbol).sort((a,b)=>Number(b.market.signalObservedAt||b.market.receivedAt)-Number(a.market.signalObservedAt||a.market.receivedAt));
+  for(const tf of chartTimeframes){
+   const chart=dashboardCharts.get(chartSymbol+'|'+tf);
+   if(!chart)continue;
+   const sourceTf=tf===3||tf===5?1:tf;
+   const latest=chartQuotes.find(v=>Number(v.timeframe)===sourceTf);
+   chart.update(latest?.market||null,!!latest&&Live.fresh(latest));
+  }
   const all=views();
   document.dispatchEvent(new CustomEvent('zencore:dashboard',{detail:{views:all.filter(v=>v.symbol==='XAUUSD'),failed}}));
   $('liveTfSummary').replaceChildren(...all.filter(v=>v.symbol===chartSymbol).map(v=>el('span',chartSymbol+' · TF'+v.timeframe+' · '+state(v),tone(v))));
