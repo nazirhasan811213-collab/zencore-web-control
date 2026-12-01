@@ -5,7 +5,7 @@
 .zc-chart-controls button[aria-pressed="true"]{color:#bcf8df;border-color:#548174;background:#19363a}
 .scanner-chart-links{display:flex;gap:12px;flex-wrap:wrap}
 
-.zc-native-panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:9px;padding:12px}
+.zc-native-panels{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:12px}
 .zc-native-panels[hidden]{display:none}
 .zc-native-panel{border:1px solid #35535a;border-radius:9px;overflow:hidden;align-self:start;background:#0d1c26;font-size:11px;color:#f0f8fc}
 .zc-native-row{display:flex;gap:1px;min-width:0;border-bottom:1px solid #293d47}
