@@ -577,3 +577,55 @@ body.dashboard-settings-view .settings-panel input[type="number"],
   .dashboard-settings-view #saveManualExitButton,
   .dashboard-settings-view #saveSettingsButton { width: 100%; min-width: 0; }
 }
+
+
+/* Live entry scanner */
+.dashboard-v3 > .dashboard-scanner {
+ width: min(100%, 1520px);
+ margin-inline: auto;
+ min-width: 0;
+ color: #eaf3ff;
+}
+.scanner-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+.scanner-head h2 { margin:0; font-size:clamp(19px,2.4vw,27px); }
+.scanner-tabs { display:inline-flex; flex-wrap:wrap; gap:5px; padding:4px; border:1px solid #2e435d; border-radius:12px; background:#0b1522; }
+.scanner-tabs button { min-height:42px; padding:8px 15px; border:1px solid transparent; border-radius:8px; background:transparent; color:#a9bdd5; font-weight:700; cursor:pointer; }
+.scanner-tabs button[aria-pressed="true"] { background:#173343; border-color:#3f7783; color:#b7ffef; }
+.dashboard-scanner .dashboard-pairs { grid-template-columns:minmax(0,1fr); }
+.dashboard-scanner .dashboard-pair[hidden],
+.dashboard-scanner .dashboard-pair-levels > [hidden] { display:none; }
+.dashboard-scanner .dashboard-pair { background:#101b2b; border:1px solid #2b415a; border-radius:16px; padding:clamp(14px,2.8vw,24px); }
+.dashboard-scanner .dashboard-pair-price { font-variant-numeric:tabular-nums; }
+.scanner-grid { display:grid; grid-template-columns:minmax(210px,.85fr) minmax(0,1.15fr); gap:14px; margin:14px 0; }
+.scanner-meter,.scanner-guidance { --scanner-tone:#ffcf80; border:1px solid #32475e; border-radius:13px; background:#0c1725; padding:clamp(13px,2vw,20px); }
+.scanner-meter[data-tone="buy"],.scanner-guidance[data-tone="buy"] { --scanner-tone:#50e6ad; }
+.scanner-meter[data-tone="sell"],.scanner-guidance[data-tone="sell"] { --scanner-tone:#ff8594; }
+.scanner-meter { display:grid; justify-items:center; align-content:center; text-align:center; }
+.scanner-meter > span,.scanner-label { color:#adc1d7; font-size:13px; font-weight:700; }
+.scanner-meter small { color:#a7bad0; }
+.scanner-meter > span small { margin-left:4px; }
+.scanner-dial { position:relative; width:min(100%,220px); margin-top:6px; }
+.scanner-dial canvas { display:block; width:100%; height:auto; }
+.scanner-dial strong { position:absolute; inset:auto 0 9%; color:var(--scanner-tone); font-size:clamp(25px,4vw,39px); line-height:1; font-variant-numeric:tabular-nums; }
+.scanner-meter .dashboard-pair-state { margin:6px 0; color:var(--scanner-tone); font-size:16px; font-weight:750; }
+.scanner-guidance h4 { margin:8px 0; color:var(--scanner-tone); font-size:clamp(18px,2.6vw,27px); line-height:1.2; }
+.scanner-guidance p { margin:0; color:#c4d1e1; line-height:1.5; overflow-wrap:anywhere; }
+.scanner-steps { display:flex; flex-wrap:wrap; gap:7px; padding:0; margin:14px 0 0; list-style:none; }
+.scanner-steps li { padding:5px 8px; border:1px solid #584931; border-radius:7px; background:#2a241a; color:#ffda9b; font-size:12px; }
+.scanner-steps li[data-state="pass"] { border-color:#2c654e; background:#142e27; color:#a3f2cf; }
+.scanner-details { margin-top:9px; border:1px solid #2e435d; border-radius:10px; padding:0 13px; background:#101d2e; }
+.scanner-details summary { cursor:pointer; padding:11px 0; color:#e5efff; font-weight:700; }
+.scanner-details > p:last-child { margin-bottom:12px; }
+.scanner-signals { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0 0 12px; }
+.scanner-signals > div { background:#0c1725; border:1px solid #2a4058; border-radius:8px; padding:9px; }
+.scanner-signals dt { color:#a9bed5; font-size:12px; }
+.scanner-signals dd { margin:3px 0 0; font-weight:700; overflow-wrap:anywhere; }
+.scanner-signals dd[data-direction="BUY"] { color:#77e9b9; }
+.scanner-signals dd[data-direction="SELL"] { color:#ffa2ab; }
+.dashboard-scanner .dashboard-pair-levels { display:grid; grid-template-columns:repeat(auto-fit,minmax(91px,1fr)); gap:8px; margin:0 0 12px; }
+.dashboard-scanner .dashboard-pair-levels > div:nth-child(-n+2) { grid-column:auto; }
+.scanner-tabs button:focus-visible,.scanner-details summary:focus-visible { outline:2px solid #9de9ee; outline-offset:3px; }
+@media(max-width:780px){
+ .scanner-grid { grid-template-columns:minmax(0,1fr); }
+ .scanner-signals { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
