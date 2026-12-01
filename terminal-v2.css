@@ -629,3 +629,66 @@ body.dashboard-settings-view .settings-panel input[type="number"],
  .scanner-grid { grid-template-columns:minmax(0,1fr); }
  .scanner-signals { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+/* ZenCore scanner depth and layout */
+.dashboard-scanner {
+ --scanner-gold:#e8c286;
+ --scanner-edge:#355154;
+ --scanner-muted:#a8c0c2;
+ color:#effcf7;
+}
+.dashboard-scanner .scanner-head {margin:0 0 18px;gap:16px}
+.scanner-kicker {font-size:10px;letter-spacing:.18em;font-weight:800;color:var(--scanner-gold)}
+.dashboard-scanner .scanner-head h2 {font-size:clamp(24px,4vw,39px);letter-spacing:-.045em;line-height:1.15;margin-top:4px}
+.dashboard-scanner .scanner-tabs {background:#0b181b;border-color:#355154;border-radius:12px}
+.dashboard-scanner .scanner-tabs button[aria-pressed=true] {
+ color:#e0ffef;background:linear-gradient(#254743,#142b2a);border-color:#57877b;box-shadow:inset 0 1px #ffffff24,0 3px 8px #0005;
+}
+.dashboard-scanner .dashboard-pair {
+ background:linear-gradient(150deg,#172e30,#101a21 49%,#10191d);
+ border:1px solid var(--scanner-edge);border-radius:20px;
+ box-shadow:inset 0 1px #ffffff19,0 9px 0 -5px #091518,0 18px 42px #0005;
+ padding:clamp(14px,3vw,26px);
+}
+.scanner-market-band {border-bottom:1px solid #89aeaa30;padding-bottom:13px}
+.dashboard-scanner .dashboard-pair-head h2 {font-size:17px;color:#f2e0ba;letter-spacing:.08em}
+.dashboard-scanner .dashboard-pair-price {color:#f5fcf7;font-size:clamp(27px,5vw,43px);line-height:1.14;margin:8px 0 2px;letter-spacing:-.05em}
+.dashboard-scanner .dashboard-pair-plan {border:0;padding-top:0}
+.dashboard-scanner .dashboard-pair-plan-head select {color:#edf9f6;background:#101e21;border:1px solid #446064;border-radius:9px;padding:7px 10px}
+.dashboard-scanner .scanner-grid {grid-template-columns:minmax(225px,1fr) minmax(0,1.28fr);gap:16px;margin:17px 0}
+.dashboard-scanner .scanner-meter,.dashboard-scanner .scanner-guidance {
+ --scanner-tone:var(--scanner-gold);
+ border:1px solid #3b5252;border-radius:15px;
+ background:linear-gradient(150deg,#223d3b,#0c181e 66%);
+ box-shadow:inset 0 1px #ffffff22,0 5px 0 -2px #060d11,0 10px 20px #0004;
+}
+.dashboard-scanner [data-tone=buy] {--scanner-tone:#83eac0}
+.dashboard-scanner [data-tone=sell] {--scanner-tone:#ffa89c}
+.dashboard-scanner .scanner-meter {position:relative;min-width:0;perspective:650px}
+.dashboard-scanner .scanner-dial {
+ width:min(100%,272px);margin:6px auto 2px;transform:rotateX(9deg);
+ filter:drop-shadow(0 8px 10px #0005);
+}
+.dashboard-scanner .scanner-dial strong {bottom:20%;font-size:clamp(28px,5vw,46px);letter-spacing:-.07em;text-shadow:0 3px 0 #0008}
+.scanner-dial-caption {position:absolute;inset:auto 0 7%;text-align:center;color:#b0cbca;font-weight:750;letter-spacing:.14em;font-size:9px}
+.dashboard-scanner .scanner-meter>span,.dashboard-scanner .scanner-label {color:#d2e6df}
+.dashboard-scanner .scanner-guidance {display:grid;align-content:center;justify-items:start;gap:8px;padding:clamp(15px,3vw,24px)}
+.dashboard-scanner .scanner-guidance h4 {margin:0;line-height:1.1;font-size:clamp(20px,4vw,32px);letter-spacing:-.035em}
+.dashboard-scanner .scanner-guidance p {color:#c3d7d6}
+.dashboard-scanner .scanner-steps {margin-top:3px}
+.dashboard-scanner .scanner-guidance a {font-weight:730;color:#aee9e1}
+.dashboard-scanner .scanner-view-tabs {display:flex;width:fit-content;margin-top:20px}
+.dashboard-scanner .scanner-details {background:linear-gradient(135deg,#182a2e,#101b23);border-color:#354a51;margin-top:12px}
+.dashboard-scanner [data-scanner-panel][hidden] {display:none}
+.dashboard-scanner .scanner-details summary {color:#e6f2f0}
+.dashboard-scanner .scanner-signals>div,.dashboard-scanner .dashboard-pair-levels>div {
+ background:#0d1b22;border:1px solid #344950;border-radius:8px;box-shadow:inset 0 1px #ffffff11;
+}
+.dashboard-scanner .scanner-details [data-field=priceRange] {color:#adefdb}
+.dashboard-scanner .scanner-details .buy {color:#8ae6b9}
+.dashboard-scanner .scanner-details .sell {color:#ffa8a0}
+.dashboard-scanner .scanner-details h4 {margin:13px 0 7px;color:#e8c286;font-size:13px}
+@media(max-width:760px){
+ .dashboard-scanner .scanner-grid {grid-template-columns:minmax(0,1fr)}
+ .dashboard-scanner .scanner-dial {width:min(100%,216px)}
+}
