@@ -11,8 +11,6 @@ f_panel_color(color value)=>
     na(value) ? "null" : "[" + str.tostring(color.r(value)) + "," + str.tostring(color.g(value)) + "," + str.tostring(color.b(value)) + "," + str.tostring(color.t(value)) + "]"
 
 string[] zc_panel_fusion = array.new_string()
-string[] zc_panel_checklist = array.new_string()
-string[] zc_panel_sop = array.new_string()
 
 f_export_cell(array<string> cells, int col, int row, string value, color fg, color bg)=>
     array.push(cells, "[" + str.tostring(col) + "," + str.tostring(row) + "," + f_quote(na(value) ? "" : value) + "," + f_panel_color(fg) + "," + f_panel_color(bg) + "]")
@@ -1407,42 +1405,27 @@ if show_sop
     
     if barstate.islast
         table.cell(sop_table, 0, 0, "📋 SOP ENTRY CHECKLIST", text_color=color.white, bgcolor=color.new(#4a148c, 20), text_size=dashSize)
-        f_export_cell(zc_panel_checklist, 0, 0, "📋 SOP ENTRY CHECKLIST", color.white, color.new(#4a148c, 20))
         
         table.cell(sop_table, 0, 1, "Mode Target:", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
-        f_export_cell(zc_panel_checklist, 0, 1, "Mode Target:", color.gray, na)
         table.cell(sop_table, 1, 1, target_mode_str, text_color=target_mode_col, text_size=dashSize, text_halign=text.align_left)
-        f_export_cell(zc_panel_checklist, 1, 1, target_mode_str, target_mode_col, na)
         
         table.cell(sop_table, 0, 2, "1. Signal Solid Buy/Sell:", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
-        f_export_cell(zc_panel_checklist, 0, 2, "1. Signal Solid Buy/Sell:", color.gray, na)
         table.cell(sop_table, 1, 2, sop1_pass ? "✅" : "❌", text_size=dashSize, text_halign=text.align_left)
-        f_export_cell(zc_panel_checklist, 1, 2, sop1_pass ? "✅" : "❌", na, na)
         
         table.cell(sop_table, 0, 3, "2. Close vs Entry Line:", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
-        f_export_cell(zc_panel_checklist, 0, 3, "2. Close vs Entry Line:", color.gray, na)
         table.cell(sop_table, 1, 3, sop2_pass ? "✅" : "❌", text_size=dashSize, text_halign=text.align_left)
-        f_export_cell(zc_panel_checklist, 1, 3, sop2_pass ? "✅" : "❌", na, na)
         
         table.cell(sop_table, 0, 4, "3. Trend Color (HEMA):", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
-        f_export_cell(zc_panel_checklist, 0, 4, "3. Trend Color (HEMA):", color.gray, na)
         table.cell(sop_table, 1, 4, sop3_pass ? "✅" : "❌", text_size=dashSize, text_halign=text.align_left)
-        f_export_cell(zc_panel_checklist, 1, 4, sop3_pass ? "✅" : "❌", na, na)
         
         table.cell(sop_table, 0, 5, "4. Bottom Bar Color:", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
-        f_export_cell(zc_panel_checklist, 0, 5, "4. Bottom Bar Color:", color.gray, na)
         table.cell(sop_table, 1, 5, sop4_pass ? "✅" : "❌", text_size=dashSize, text_halign=text.align_left)
-        f_export_cell(zc_panel_checklist, 1, 5, sop4_pass ? "✅" : "❌", na, na)
         
         table.cell(sop_table, 0, 6, "5. HEMA TF ("+htf_sop+"):", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
-        f_export_cell(zc_panel_checklist, 0, 6, "5. HEMA TF ("+htf_sop+"):", color.gray, na)
         table.cell(sop_table, 1, 6, sop5_pass ? "✅" : "❌", text_size=dashSize, text_halign=text.align_left)
-        f_export_cell(zc_panel_checklist, 1, 6, sop5_pass ? "✅" : "❌", na, na)
 
         table.cell(sop_table, 0, 7, "🔮 10-Candle Forecast:", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
-        f_export_cell(zc_panel_checklist, 0, 7, "🔮 10-Candle Forecast:", color.gray, na)
         table.cell(sop_table, 1, 7, power_txt, text_color=power_col, bgcolor=power_bg, text_size=dashSize, text_halign=text.align_center)
-        f_export_cell(zc_panel_checklist, 1, 7, power_txt, power_col, power_bg)
 else
     if not na(sop_table)
         table.delete(sop_table)
@@ -1840,49 +1823,27 @@ int zc_display_at = zc_pending_key != "" ? zc_pending_at : zc_seq_trigger
 var table zc24_table = table.new(position.top_left,2,11,bgcolor=color.new(#091720,5),border_width=1)
 if barstate.islast
     table.cell(zc24_table,0,0,"SOP BAHARU TF15",text_color=color.aqua)
-    f_export_cell(zc_panel_sop, 0, 0, "SOP BAHARU TF15", color.aqua, na)
     table.cell(zc24_table,1,0,"SOLID V7",text_color=color.orange)
-    f_export_cell(zc_panel_sop, 1, 0, "SOLID V7", color.orange, na)
     table.cell(zc24_table,0,1,"SOLID aktif",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 1, "SOLID aktif", color.white, na)
     table.cell(zc24_table,1,1,zc24_solid?zc_seq_side:"WAIT",text_color=color.white)
-    f_export_cell(zc_panel_sop, 1, 1, zc24_solid?zc_seq_side:"WAIT", color.white, na)
     table.cell(zc24_table,0,2,"Harga lepas SOLID",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 2, "Harga lepas SOLID", color.white, na)
     table.cell(zc24_table,1,2,zc24_price_past?"PASS":"WAIT",text_color=color.white)
-    f_export_cell(zc_panel_sop, 1, 2, zc24_price_past?"PASS":"WAIT", color.white, na)
     table.cell(zc24_table,0,3,"WT searah",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 3, "WT searah", color.white, na)
     table.cell(zc24_table,1,3,zn_wt?"PASS":"WAIT",text_color=color.white)
-    f_export_cell(zc_panel_sop, 1, 3, zn_wt?"PASS":"WAIT", color.white, na)
     table.cell(zc24_table,0,4,"HEMA searah",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 4, "HEMA searah", color.white, na)
     table.cell(zc24_table,1,4,zn_hema?"PASS":"WAIT",text_color=color.white)
-    f_export_cell(zc_panel_sop, 1, 4, zn_hema?"PASS":"WAIT", color.white, na)
     table.cell(zc24_table,0,5,"Candle entry",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 5, "Candle entry", color.white, na)
     table.cell(zc24_table,1,5,"Tiada veto tambahan",text_color=color.white)
-    f_export_cell(zc_panel_sop, 1, 5, "Tiada veto tambahan", color.white, na)
     table.cell(zc24_table,0,6,"Sekatan libas",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 6, "Sekatan libas", color.white, na)
     table.cell(zc24_table,1,6,"TF2 sahaja",text_color=color.orange)
-    f_export_cell(zc_panel_sop, 1, 6, "TF2 sahaja", color.orange, na)
     table.cell(zc24_table,0,7,"Calon entry",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 7, "Calon entry", color.white, na)
     table.cell(zc24_table,1,7,zc24_ready?"LAYAK PINE":"TUNGGU SOP",text_color=color.white)
-    f_export_cell(zc_panel_sop, 1, 7, zc24_ready?"LAYAK PINE":"TUNGGU SOP", color.white, na)
     table.cell(zc24_table,0,8,"Feed",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 8, "Feed", color.white, na)
     table.cell(zc24_table,1,8,zc24_feed?"ON - SOLID V7":"OFF",text_color=color.orange)
-    f_export_cell(zc_panel_sop, 1, 8, zc24_feed?"ON - SOLID V7":"OFF", color.orange, na)
     table.cell(zc24_table,0,9,"Pengesahan order",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 9, "Pengesahan order", color.white, na)
     table.cell(zc24_table,1,9,"SEMAK MT5",text_color=color.white)
-    f_export_cell(zc_panel_sop, 1, 9, "SEMAK MT5", color.white, na)
     table.cell(zc24_table,0,10,"Movement + HEMA Trend",text_color=color.white)
-    f_export_cell(zc_panel_sop, 0, 10, "Movement + HEMA Trend", color.white, na)
     table.cell(zc24_table,1,10,zc24_solid and zc_dashboard_entry_pass?"PASS":"WAIT",text_color=zc24_solid and zc_dashboard_entry_pass?color.lime:color.orange)
-    f_export_cell(zc_panel_sop, 1, 10, zc24_solid and zc_dashboard_entry_pass?"PASS":"WAIT", zc24_solid and zc_dashboard_entry_pass?color.lime:color.orange, na)
 
 
 f_num(float value)=>
@@ -1955,7 +1916,8 @@ if barstate.isrealtime and zc_label_count > 0
         if zc_label_bar >= bar_index - 120 and zc_label_bar <= bar_index and not na(zc_label_price) and array.size(zc_visual_labels) < 16
             int zc_label_time = time[bar_index - zc_label_bar]
             array.push(zc_visual_labels, "[" + f_int(zc_label_time) + "," + f_num(zc_label_price) + "," + f_quote(label.get_text(zc_label)) + "]")
-string zc_chart_visual = "{\"barColor\":" + zc_chart_rgb  + ",\"panels\":{\"sop\":[" + array.join(zc_panel_sop, ",") + "],\"checklist\":[" + array.join(zc_panel_checklist, ",") + "],\"fusion\":[" + array.join(zc_panel_fusion, ",") + "]},\"labels\":[" + array.join(zc_visual_labels, ",") + "]" + "}"
+string zc_visual_solid = zc_seq_pulse and not na(zc_pulse_entry) ? "{\"side\":" + f_quote(zc_pulse_buy ? "BUY" : "SELL") + ",\"time\":" + f_int(time) + ",\"price\":" + f_num(zc_pulse_entry) + "}" : "null"
+string zc_chart_visual = "{\"barColor\":" + zc_chart_rgb  + ",\"solidEntry\":" + zc_visual_solid + ",\"panels\":{\"fusion\":[" + array.join(zc_panel_fusion, ",") + "]},\"labels\":[" + array.join(zc_visual_labels, ",") + "]" + "}"
 string zc24_meta_json = "{\"chartVisual\":" + zc_chart_visual + ",\"yellowExit\":"+zn_yellow_evidence+",\"nativeSolid\":"+zn_solid_evidence+",\"entryRuleVersion\":\"TF15_SOLID_RIBBON_V1\",\"scriptRevision\":\"TF15-NATIVE-SOLID-V7.1\",\"entryPolicyVersion\":\"PINE_NATIVE_SOLID_ENTRY_V7\",\"riskPlanVersion\":\"TF15_PINE_PLAN_V3\",\"entryDeliveryVersion\":\"FIXED_EVENT_RETRY_V1\",\"solidStateReason\":" + f_quote(zc_hold_reason) + ",\"entryAttempt\":" + str.tostring(zc24_entry_attempts+1) + ",\"lifecycleVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"cycleKind\":"+f_quote(zc_cycle_kind)+",\"sourceSetupAt\":"+f_int(zc_source_setup_at)+",\"reentryContext\":"+zn_reentry_proof+",\"planMode\":" + f_quote(zc_seq_plan_mode) + ",\"nativeExitAll\":" + f_bool(zc_close_all_pulse or zc_partial_pulse) + ",\"solidSide\":" + f_quote(zc_seq_side) + ",\"solidAtTrigger\":{\"passed\":" + f_int(zc80_trigger_passed) + ",\"hema40\":" + f_bool(zc80_trigger_hema40) + "},\"solidHoldActive\":" + f_bool(zc_hold_active) + ",\"solidClosedAt\":" + f_int(zc_hold_closed_at) + ",\"exitLockVersion\":\"PINE_STEPLOCK_BE_TF15_V1\",\"atrPeriod\":14,\"riskTick\":" + f_num(syminfo.mintick) + ",\"riskAtrReference\":" + f_num(zc_seq_risk) + ",\"solidEligible\":" + f_bool(zc80_eligible) + ",\"solidTriggeredAt\":" + f_int(zc_seq_trigger) + ",\"sourceEntry\":" + f_num(zc_seq_source) + ",\"completedAt\":" + f_int(zc_seq_completed) + ",\"completionPrice\":" + f_num(zc_seq_entry) + ",\"entryEvent\":" + f_bool(zc24_event) + ",\"entryAuthorizedAt\":" + (zc24_event ? str.tostring(zc_seq_completed) : "null") + ",\"setupAt\":" + f_int(zc_seq_bar) + ",\"dashboardAi\":" + zc_seq_ai + "}"
 
 string[] zc24_parts = array.new_string()
