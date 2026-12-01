@@ -29,18 +29,6 @@ function planOverlay(m){
   solid:finite(meta.sourceEntry)&&meta.sourceEntry>0?meta.sourceEntry:null,
   zone:native?[sl+(entry-sl)*.786,sl+(entry-sl)*.236]:null};
 }
-function chartPanels(visual){
- const out={};
- const limits={fusion:[4,20]};
- for(const [key,[columns,rows]] of Object.entries(limits)){
-  const cells=visual?.panels?.[key];
-  if(!Array.isArray(cells))continue;
-  const checked=cells.slice(0,columns*rows).filter(c=>Array.isArray(c)&&Number.isInteger(c[0])&&
-   c[0]>=0&&c[0]<columns&&Number.isInteger(c[1])&&c[1]>=0&&c[1]<rows&&typeof c[2]==='string');
-  if(checked.length)out[key]=checked.map(([col,row,text,fg,bg])=>[col,row,text.slice(0,1200),candleColor(fg),candleColor(bg)]);
- }
- return out;
-}
 function chartAnnotations(visual){
  return Array.isArray(visual?.labels)?visual.labels.slice(0,16)
   .filter(x=>Array.isArray(x)&&Number.isSafeInteger(x[0])&&finite(x[1])&&x[1]>0&&typeof x[2]==='string'&&x[2].trim())
@@ -81,5 +69,5 @@ function merge(points,next,tf,now=Date.now()){
  }
  return [...map.values()].sort((a,b)=>a.time-b.time).slice(-MAX_BARS);
 }
-return {MAX_AGE,MAX_BARS,point,merge,planOverlay,candleColor,chartPanels,chartAnnotations};
+return {MAX_AGE,MAX_BARS,point,merge,planOverlay,candleColor,chartAnnotations};
 });
