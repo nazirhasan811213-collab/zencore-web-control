@@ -51,3 +51,20 @@ test('chart snapshots keep published annotations at absolute candle time',()=>{
  assert.equal(p.solidTrail,3650);
  assert.deepEqual(Core.merge([p],null,'1',220000)[0].annotations,p.annotations);
 });
+test('TF3 and TF5 aggregate only complete, consecutive closed M1 candles for the selected pair',()=>{
+ const start=1800000;
+ const bars=Array.from({length:15},(_,i)=>({
+  time:start+i*60000,timeframe:'1',symbol:'XAUUSD',confirmed:true,
+  open:20+i,high:24+i,low:18+i,close:21+i,observedAt:start+(i+1)*60000,solid:'SELL'
+ }));
+ const candle=(tf,end)=>({time:start,timeframe:tf,symbol:'XAUUSD',confirmed:true,
+  open:20,high:24+end,low:18,close:21+end,observedAt:start+(end+1)*60000});
+ assert.deepEqual(Core.aggregateM1(bars,3,'XAUUSD')[0],candle('3',2));
+ assert.deepEqual(Core.aggregateM1(bars,5,'XAUUSD')[0],candle('5',4));
+ assert.deepEqual(Core.aggregateM1(bars.slice(1),5,'XAUUSD').map(p=>p.time),[start+300000,start+600000]);
+ const incomplete=bars.slice(0,5);
+ incomplete[1]={...incomplete[1],symbol:'BTCUSD'};
+ incomplete[4]={...incomplete[4],confirmed:false};
+ assert.deepEqual(Core.aggregateM1(incomplete,5,'XAUUSD'),[]);
+ assert.deepEqual(Core.aggregateM1(bars,3,'BTCUSD'),[]);
+});
