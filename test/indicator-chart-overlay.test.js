@@ -30,3 +30,17 @@ test('invalid prices and malformed chart colors are ignored',()=>{
  const tf15=Core.planOverlay({...feed,timeframe:'15'});
  assert.equal(tf15.plan.tp4,undefined);
 });
+test('Pine table cells preserve coordinates, text and RGBA colors',()=>{
+ const panels=Core.chartPanels({panels:{sop:[[0,1,'SOLID terkini',[255,255,255,0],null],[9,0,'invalid']],checklist:[[1,5,'✅']],fusion:[[0,0,'PRO FUSION']]}});
+ assert.deepEqual(panels.sop,[[0,1,'SOLID terkini','rgba(255,255,255,1)',null]]);
+ assert.equal(panels.checklist[0][2],'✅');
+ assert.equal(panels.fusion[0][2],'PRO FUSION');
+ assert.deepEqual(Core.chartPanels(null),{});
+});
+test('chart snapshots keep published annotations at absolute candle time',()=>{
+ const visual={labels:[[180000,3648,'CLOSE SEPARUH'],[120000,3651,'Momentum SELL'],['bad',3651,'ignored']],solidTrail:3650};
+ const p=Core.point({...feed,setupMeta:{...feed.setupMeta,chartVisual:visual}});
+ assert.deepEqual(p.annotations,[[180000,3648,'CLOSE SEPARUH'],[120000,3651,'Momentum SELL']]);
+ assert.equal(p.solidTrail,3650);
+ assert.deepEqual(Core.merge([p],null,'1',220000)[0].annotations,p.annotations);
+});
