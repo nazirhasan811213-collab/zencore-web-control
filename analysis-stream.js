@@ -1,5 +1,6 @@
 'use strict';
 const {dualAnalysis}=require('./analysis-dual-model');
+const {annotateEntryViews}=require('./trading-cockpit-model');
 const MarketRetention=require('./market-retention');
 // Market events push directly to connected analysis clients. Keepalive comments
 // never refresh observedAt or make an old chart snapshot appear live.
@@ -14,7 +15,11 @@ function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now}){
    markets.set(tf,m);
   }
  }
- function send(){if(!closed)res.write('event: timeframes\ndata: '+JSON.stringify(dualAnalysis([...markets.values()],symbol,now()))+'\n\n');}
+ function send(){
+  if(closed)return;
+  const at=now(),view=annotateEntryViews(dualAnalysis([...markets.values()],symbol,at),at);
+  res.write('event: timeframes\ndata: '+JSON.stringify(view)+'\n\n');
+ }
  function event(m){if(m?.symbol!==symbol||!['1','15'].includes(String(m?.timeframe)))return;update([m]);send();}
  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});
  bus.on('market',event);
