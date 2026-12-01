@@ -14,7 +14,7 @@
   if(!pushed?.market)return polled;
   if(!polled?.market)return {...polled,...pushed,entryReady:pushed.entryReady===true};
   const at=view=>number(view.market.signalObservedAt)??number(view.market.receivedAt)??0;
-  return at(pushed)>at(polled)?{...polled,...pushed,entryReady:pushed.entryReady===true}:polled;
+  return at(pushed)>at(polled)?{...polled,...pushed,entryReady:pushed.entryReady===true,entryReadyUntil:pushed.entryReadyUntil,scannerPlan:pushed.scannerPlan}:polled;
  }
  function context(view,now=Date.now()){
   if(!available(view,now))return null;
@@ -77,5 +77,41 @@
    tf1:positions?positions.filter(p=>(p.strategyMode||'TF2_SCALPING')==='TF2_SCALPING').length:null,
    tf15:positions?positions.filter(p=>p.strategyMode==='TF15_INTRA').length:null};
  }
- return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis};
+ function scanner(view,{live=false,entryReady=false,mt5Ready=false,autoOn=false}={}){
+  const m=view?.market||{},n=m.strategyNormal||{},s=n.sop||{};
+  const candidateSide=(entryReady?view?.scannerPlan?.side:null)??n.side;
+  const side=['BUY','SELL'].includes(candidateSide)?candidateSide:null;
+  const solid=live&&!!side&&(n.solid===true||s.solidHoldActive===true||m.setupMeta?.solidHoldActive===true);
+  const direction=(a,b)=>{
+   const x=number(a),y=number(b);
+   return x===null||y===null?'—':x>y?'BUY':x<y?'SELL':'Mendatar';
+  };
+  const power=number(s.marketPower);
+  const forecast=s.forecast&&s.forecast!=='—'?String(s.forecast)+(power!==null&&power>=0&&power<=100?' · '+power+'%':''):'—';
+  const readings={
+   hema:live?direction(m.hemaFast??m.hema20,m.hemaSlow??m.hema40):'—',
+   wave:live?direction(m.waveTrend1,m.waveTrend2):'—',
+   momentum:live?(m.momentum||s.advisor?.momentum||'—'):'—',
+   forecast:live?forecast:'—'
+  };
+  const plan=live?((entryReady?view?.scannerPlan:null)??n.plan):null;
+  const levels={...plan};
+  const entry=number(plan?.entry),exitLock=s.exitLockVersion??m.setupMeta?.exitLockVersion;
+  if(entry!==null&&side&&m.symbol==='XAUUSD'&&Number(view.timeframe)===1&&exitLock==='TF1_XAU_FIXED_STEPLOCK_V5'){
+   const sign=side==='BUY'?1:-1;
+   levels.tp4=entry+sign*6;
+   levels.tp5=entry+sign*8;
+  }
+  if(!live)return {title:'Tunggu feed Pine',detail:'Semak sambungan data atau buka analisis semula apabila bacaan live diterima.',readings,levels,steps:['wait','wait','wait'],status:'Data belum segar',tone:'wait'};
+  if(entryReady&&side){
+   const detail=!mt5Ready?'Sambungan MT5 belum sedia. Semak status Connector sebelum tindakan seterusnya.'
+    :autoOn?'Pantau status order dan posisi MT5 untuk sahkan penghantaran.'
+    :'Semak kawalan Auto Trade dan pelan risiko sebelum membuat keputusan.';
+   return {title:mt5Ready?'Semak status order '+side:'Semak sambungan MT5', detail,readings,levels,steps:['pass','pass','pass'],status:'SOP lulus · '+side,tone:side.toLowerCase()};
+  }
+  const reason=typeof n.reason==='string'?n.reason.trim():'';
+  const expired=n.lifecycleState==='EVENT_EXPIRED'||s.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(reason);
+  return {title:expired?'Tunggu setup baharu':solid?'Tunggu pengesahan SOP':'Tunggu SOLID',detail:reason||'Pantau arah HEMA dan WaveTrend pada timeframe ini.',readings,levels,steps:['pass',solid?'pass':'wait','wait'],status:side?'Bias '+side:'Menunggu setup',tone:'wait'};
+ }
+ return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner};
 });
