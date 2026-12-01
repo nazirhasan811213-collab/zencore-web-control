@@ -17,7 +17,7 @@
   for(const [text,title,change] of [['−','Lihat lebih banyak candle',()=>{visible=Math.min(300,visible+20);}],['+','Besarkan candle',()=>{visible=Math.max(12,visible-20);}],['Reset','Reset zoom chart',()=>{visible=80;hover=null;}]]){
    const b=node('button',text);b.type='button';b.setAttribute('aria-label',title+' TF'+tf);b.onclick=()=>{change();draw();};controls.append(b);
   }
-  for(const [key,label] of [['hema','HEMA'],['basis','Basis'],['plan','Pelan'],['wave','WaveTrend'],['panels','Dashboard Pine'],['labels','Label Pine']]){
+  for(const [key,label] of [['hema','HEMA'],['basis','Basis'],['plan','Pelan'],['wave','WaveTrend'],['panels','Pro Fusion'],['labels','Label Pine']]){
    const button=node('button',label);
    button.type='button';button.setAttribute('aria-pressed','true');
    button.onclick=()=>{layers[key]=!layers[key];button.setAttribute('aria-pressed',String(layers[key]));draw();};
@@ -25,7 +25,7 @@
   }
   top.append(heading,badge,controls);
   const legend=node('div',null,'zc-chart-legend');
-  for(const [text,cls] of [['Warna candle Pine','candle'],['HEMA20','fast'],['HEMA40','slow'],['SOLID BUY / SELL','solid'],['SOLID · ENTRY · SL · TP','plan']])legend.append(node('span',text,cls));
+  for(const [text,cls] of [['Warna candle Pine','candle'],['HEMA20','fast'],['HEMA40','slow'],['SOLID ENTRY BUY / SELL','solid'],['SOLID · ENTRY · SL · TP','plan']])legend.append(node('span',text,cls));
   const readout=node('div','O —  H —  L —  C —','zc-chart-ohlc'),stage=node('div',null,'zc-chart-stage'),canvas=node('canvas'),empty=node('div','Menunggu candle Pine TF'+tf+'. Tiada candle rekaan.','zc-chart-empty');
   canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Candle '+symbol+' TF'+tf+', ribbon HEMA dan paras pelan indikator');stage.append(canvas,empty);
   const note=node('p','Sejarah dikumpul sejak server bermula, maksimum 5 jam. Pelan indikator, bukan pengesahan order MT5.','zc-chart-note');
@@ -42,15 +42,15 @@
    nativePanels.replaceChildren(...Object.entries(groups).map(([name,cells])=>{
     const section=node('section',null,'zc-native-panel');
     section.dataset.panel=name;
-    section.setAttribute('aria-label',name==='fusion'?'ZenCore Pro Fusion':name==='sop'?'SOP TF':'SOP Entry Checklist');
+    section.setAttribute('aria-label','ZenCore Pro Fusion');
     const rows=new Map();
     for(const cell of cells){if(!rows.has(cell[1]))rows.set(cell[1],[]);rows.get(cell[1]).push(cell);}
     for(const [rowIndex,items] of [...rows].sort(([a],[b])=>a-b)){
      const row=node('div',null,'zc-native-row');
      items.sort((a,b)=>a[0]-b[0]).forEach(([column, ,value,fg,bg])=>{
       const item=node('span',value);
-      const isHeading=(name==='fusion'&&[0,1,5,9,13,16,18,19].includes(rowIndex))||(name==='checklist'&&rowIndex===0);
-      item.style.gridColumn=isHeading?'1 / -1':name==='fusion'&&rowIndex===17&&column===1?'2 / -1':String(column+1);
+      const isHeading=[0,1,5,9,13,16,18,19].includes(rowIndex);
+      item.style.gridColumn=isHeading?'1 / -1':rowIndex===17&&column===1?'2 / -1':String(column+1);
       if(fg)item.style.color=fg;
       if(bg)item.style.backgroundColor=bg;
       row.append(item);
@@ -107,7 +107,6 @@
    data.forEach((p,i)=>{
     const xx=x(i),up=p.close>=p.open;ctx.strokeStyle=ctx.fillStyle=p.barColor??(up?'#4bd8b4':'#f47788');ctx.lineWidth=1;
     ctx.beginPath();ctx.moveTo(xx,y(p.high));ctx.lineTo(xx,y(p.low));ctx.stroke();ctx.fillRect(xx-body/2,Math.min(y(p.open),y(p.close)),body,Math.max(1.5,Math.abs(y(p.open)-y(p.close))));
-    if(p.solid){const buy=p.solid==='BUY',yy=buy?y(p.low)+11:y(p.high)-11;ctx.fillStyle=buy?'#80f9d7':'#ffb0bd';ctx.beginPath();ctx.moveTo(xx,yy+(buy?-5:5));ctx.lineTo(xx-4,yy+(buy?3:-3));ctx.lineTo(xx+4,yy+(buy?3:-3));ctx.closePath();ctx.fill();ctx.font='bold 9px system-ui';ctx.fillText(p.solid,Math.max(left,xx-12),yy+(buy?14:-9));}
    });
    if(layers.plan){
     ctx.strokeStyle='#e8c359';ctx.beginPath();let prev=null;
@@ -120,7 +119,10 @@
    }
    if(layers.labels){
     const bars=new Map(data.map((p,i)=>[p.time,i])),labels=new Map();
-    for(const p of data)for(const a of p.annotations??[])if(bars.has(a[0]))labels.set(JSON.stringify(a),a);
+    for(const p of data)for(const a of p.annotations??[]){
+     const index=bars.get(a[0]);
+     if(index!==undefined&&!(data[index].solid&&/solid entry|(?:BUY|SELL) SOLID V7/i.test(a[2])))labels.set(JSON.stringify(a),a);
+    }
     ctx.font='10px system-ui';
     for(const [index,price,text] of [...labels.values()].slice(-36)){
      const yy=y(price);
@@ -135,6 +137,20 @@
      words.forEach((t,i)=>ctx.fillText(t,xx+6,boxY+11+i*12));
     }
    }
+   if(layers.labels)data.forEach((p,i)=>{
+    if(!p.solid)return;
+    const buy=p.solid==='BUY',xx=x(i);
+    const caption='SOLID ENTRY '+p.solid+(Number.isFinite(p.solidPrice)?' · '+fmt(p.solidPrice):'');
+    ctx.font='bold 10px system-ui';
+    const width=ctx.measureText(caption).width+12;
+    const px=Math.max(left,Math.min(w-right-width,xx-width/2));
+    const anchor=y(buy?p.low:p.high);
+    const py=Math.max(topY,Math.min(bottom-18,anchor+(buy?10:-29)));
+    ctx.fillStyle=ctx.strokeStyle=buy?'#23775d':'#aa394c';
+    ctx.beginPath();ctx.moveTo(xx,anchor);ctx.lineTo(xx,py+(buy?0:17));ctx.stroke();
+    ctx.fillRect(px,py,width,18);
+    ctx.fillStyle='#fff';ctx.fillText(caption,px+6,py+12);
+   });
    const tags=[];
    if(Number.isFinite(overlay?.solid)){
     const sy=y(overlay.solid);
