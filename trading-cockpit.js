@@ -205,20 +205,20 @@
    fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
    fields.outlookRange.textContent=confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol):'—';
    fields.outlookInvalidation.textContent=format(outlook?.invalidation,symbol);
-   fields.outlookUntil.textContent=confirmed
-    ?new Date(outlook.until).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT':'—';
    fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Semak posisi semasa sebelum mempertimbangkan entry baharu.'
     :outlook?.reason??'Menunggu pandangan daripada candle M1 tertutup.';
    const entryReady=ready(v);
    const evidence=current?Live.setupEvidence(v,entryReady):null;
    const assessment=evidence?.assessment;
    const scan=Live.scanner(v,{live:current,entryReady,mt5Ready:scannerMt5Ready,autoOn:scannerAutoOn});
-   const balance=evidence?.liveBalance;
-   fields.profitRate.textContent=balance?balance.support+'%':'—';
-   fields.lossRate.textContent=balance?balance.unmet+'%':'—';
-   fields.liveScoreNote.textContent=balance
-    ?'Skor teknikal daripada feed semasa. Potensi rugi menunjukkan bahagian skor yang belum disokong. Gunakan angka ini untuk menilai sokongan indikator.'
-    :current?'Menunggu pelan dan bacaan indikator yang lengkap.':'Menunggu data Pine yang segar.';
+   const strength=current?v.directionalStrength:null;
+   const regime=strength?.conditions;
+   fields.buyStrength.textContent=Number.isFinite(strength?.buy)?strength.buy+'%':'—';
+   fields.sellStrength.textContent=Number.isFinite(strength?.sell)?strength.sell+'%':'—';
+   fields.marketRegime.textContent=regime?regime.regime+' · '+regime.trend+'% trend':'—';
+   fields.liveScoreNote.textContent=regime
+    ?'BUY dan SELL dinilai berasingan daripada bacaan Pine semasa. Skor trend pasaran berpandukan Chop Index '+regime.chop.toFixed(1)+'.'
+    :current?'Menunggu bacaan indikator yang lengkap.':'Menunggu data Pine yang segar.';
    const range=evidence?.range;
    const price=Number(v.market?.price);
    const progressed=range&&Number.isFinite(price)&&price>0&&(evidence.side==='BUY'?price>range.high:price<range.low);
