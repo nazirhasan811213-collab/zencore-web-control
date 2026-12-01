@@ -198,6 +198,17 @@
    const tf=Number(fields.timeframe.value),v=all.find(v=>v.symbol===symbol&&v.timeframe===tf);
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
    const context=available?Live.context(v):null;
+   const m1=all.find(view=>view.symbol===symbol&&view.timeframe===1);
+   const outlook=fresh(m1)&&m1.outlook5?.until>Date.now()?m1.outlook5:null;
+   const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
+   fields.outlookBias.textContent=confirmed?outlook.state:'TUNGGU';
+   fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
+   fields.outlookRange.textContent=confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol):'—';
+   fields.outlookInvalidation.textContent=format(outlook?.invalidation,symbol);
+   fields.outlookUntil.textContent=confirmed
+    ?new Date(outlook.until).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT':'—';
+   fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Semak posisi semasa sebelum mempertimbangkan entry baharu.'
+    :outlook?.reason??'Menunggu pandangan daripada candle M1 tertutup.';
    const entryReady=ready(v);
    const evidence=current?Live.setupEvidence(v,entryReady):null;
    const assessment=evidence?.assessment;
