@@ -6,7 +6,8 @@
  const clock=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'}).format(t);
  function mount(host,tf,symbol='XAUUSD'){
   let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0;
-  const layers={hema:true,basis:true,plan:true,wave:true};
+  const layers={hema:true,basis:true,plan:true,wave:true,panels:true,labels:true};
+  let panelKey='';
   const fmt=v=>Number.isFinite(v)?v.toFixed(symbol==='XAUUSD'?3:2):'—';
   const box=node('section',null,'zc-indicator-chart');box.setAttribute('aria-label','Chart indikator ZenCore TF'+tf);
   const top=node('div',null,'zc-chart-top'),heading=node('div'),badge=node('span','TUNGGU FEED','zc-chart-status');
@@ -16,7 +17,7 @@
   for(const [text,title,change] of [['−','Lihat lebih banyak candle',()=>{visible=Math.min(300,visible+20);}],['+','Besarkan candle',()=>{visible=Math.max(12,visible-20);}],['Reset','Reset zoom chart',()=>{visible=80;hover=null;}]]){
    const b=node('button',text);b.type='button';b.setAttribute('aria-label',title+' TF'+tf);b.onclick=()=>{change();draw();};controls.append(b);
   }
-  for(const [key,label] of [['hema','HEMA'],['basis','Basis'],['plan','Pelan'],['wave','WaveTrend']]){
+  for(const [key,label] of [['hema','HEMA'],['basis','Basis'],['plan','Pelan'],['wave','WaveTrend'],['panels','Dashboard Pine'],['labels','Label Pine']]){
    const button=node('button',label);
    button.type='button';button.setAttribute('aria-pressed','true');
    button.onclick=()=>{layers[key]=!layers[key];button.setAttribute('aria-pressed',String(layers[key]));draw();};
@@ -28,9 +29,41 @@
   const readout=node('div','O —  H —  L —  C —','zc-chart-ohlc'),stage=node('div',null,'zc-chart-stage'),canvas=node('canvas'),empty=node('div','Menunggu candle Pine TF'+tf+'. Tiada candle rekaan.','zc-chart-empty');
   canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Candle '+symbol+' TF'+tf+', ribbon HEMA dan paras pelan indikator');stage.append(canvas,empty);
   const note=node('p','Sejarah dikumpul sejak server bermula, maksimum 5 jam. Pelan indikator, bukan pengesahan order MT5.','zc-chart-note');
-  box.append(top,legend,readout,stage,note);host.append(box);
+  const nativePanels=node('div',null,'zc-native-panels');
+  const panelMessage=node('small','Menunggu snapshot panel daripada Pine.','zc-native-message');
+  nativePanels.append(panelMessage);
+  box.append(top,legend,readout,stage,nativePanels,note);host.append(box);
+  function drawPanels(){
+   nativePanels.hidden=!layers.panels;
+   if(!layers.panels)return;
+   const groups=Core.chartPanels(market?.setupMeta?.chartVisual),key=JSON.stringify(groups);
+   if(key===panelKey)return;
+   panelKey=key;
+   nativePanels.replaceChildren(...Object.entries(groups).map(([name,cells])=>{
+    const section=node('section',null,'zc-native-panel');
+    section.dataset.panel=name;
+    section.setAttribute('aria-label',name==='fusion'?'ZenCore Pro Fusion':name==='sop'?'SOP TF':'SOP Entry Checklist');
+    const rows=new Map();
+    for(const cell of cells){if(!rows.has(cell[1]))rows.set(cell[1],[]);rows.get(cell[1]).push(cell);}
+    for(const [rowIndex,items] of [...rows].sort(([a],[b])=>a-b)){
+     const row=node('div',null,'zc-native-row');
+     items.sort((a,b)=>a[0]-b[0]).forEach(([column, ,value,fg,bg])=>{
+      const item=node('span',value);
+      const isHeading=(name==='fusion'&&[0,1,5,9,13,16,18,19].includes(rowIndex))||(name==='checklist'&&rowIndex===0);
+      item.style.gridColumn=isHeading?'1 / -1':name==='fusion'&&rowIndex===17&&column===1?'2 / -1':String(column+1);
+      if(fg)item.style.color=fg;
+      if(bg)item.style.backgroundColor=bg;
+      row.append(item);
+     });
+     section.append(row);
+    }
+    return section;
+   }));
+   if(!nativePanels.childElementCount)nativePanels.append(panelMessage);
+  }
   function draw(){
    if(closed)return;
+   drawPanels();
    const rect=stage.getBoundingClientRect();if(rect.width<20)return;
    const w=Math.round(rect.width),h=Math.round(rect.height),dpr=Math.min(window.devicePixelRatio||1,2);
    canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';
@@ -47,6 +80,7 @@
    const levels=Object.keys(plan);
    const values=data.flatMap(p=>[p.low,p.high,...(layers.hema?[p.hema20,p.hema40]:[]),...(layers.basis?[p.basis]:[])]).filter(Number.isFinite);
    values.push(...levels.map(k=>plan[k]));
+   if(layers.plan)values.push(...data.map(p=>p.solidTrail).filter(Number.isFinite));
    if(overlay?.solid!==null&&Number.isFinite(overlay?.solid))values.push(overlay.solid);
    let min=Math.min(...values),max=Math.max(...values),range=Math.max(max-min,.1);min-=range*.13;max+=range*.16;range=max-min;
    const left=12,right=w<500?91:106,topY=24,waveHeight=layers.wave&&h>=260?68:0,bottom=h-32-waveHeight,plotW=w-left-right,plotH=bottom-topY;
@@ -75,6 +109,32 @@
     ctx.beginPath();ctx.moveTo(xx,y(p.high));ctx.lineTo(xx,y(p.low));ctx.stroke();ctx.fillRect(xx-body/2,Math.min(y(p.open),y(p.close)),body,Math.max(1.5,Math.abs(y(p.open)-y(p.close))));
     if(p.solid){const buy=p.solid==='BUY',yy=buy?y(p.low)+11:y(p.high)-11;ctx.fillStyle=buy?'#80f9d7':'#ffb0bd';ctx.beginPath();ctx.moveTo(xx,yy+(buy?-5:5));ctx.lineTo(xx-4,yy+(buy?3:-3));ctx.lineTo(xx+4,yy+(buy?3:-3));ctx.closePath();ctx.fill();ctx.font='bold 9px system-ui';ctx.fillText(p.solid,Math.max(left,xx-12),yy+(buy?14:-9));}
    });
+   if(layers.plan){
+    ctx.strokeStyle='#e8c359';ctx.beginPath();let prev=null;
+    data.forEach((p,i)=>{
+     if(!Number.isFinite(p.solidTrail)){prev=null;return;}
+     if(prev===null||p.time-prev.time>Number(tf)*60000)ctx.moveTo(x(i),y(p.solidTrail));
+     else {ctx.lineTo(x(i),y(prev.solidTrail));ctx.lineTo(x(i),y(p.solidTrail));}
+     prev=p;
+    });ctx.stroke();
+   }
+   if(layers.labels){
+    const bars=new Map(data.map((p,i)=>[p.time,i])),labels=new Map();
+    for(const p of data)for(const a of p.annotations??[])if(bars.has(a[0]))labels.set(JSON.stringify(a),a);
+    ctx.font='10px system-ui';
+    for(const [index,price,text] of [...labels.values()].slice(-36)){
+     const yy=y(price);
+     if(yy<topY||yy>bottom)continue;
+     const words=text.split('\n').slice(0,2).map(t=>t.slice(0,44));
+     const width=Math.max(...words.map(t=>ctx.measureText(t).width))+12;
+     const xx=Math.max(left,Math.min(w-right-width,x(bars.get(index))-width/2));
+     const boxY=Math.max(topY,Math.min(bottom-words.length*12-5,yy-9));
+     ctx.fillStyle=/CLOSE ALL|SELL|REJECT|STOPLOSS/i.test(text)?'#a9394d':/CLOSE SEPARUH|FIGHTER/i.test(text)?'#9a5f12':'#246b56';
+     ctx.fillRect(xx,boxY,width,words.length*12+5);
+     ctx.fillStyle='#fff';
+     words.forEach((t,i)=>ctx.fillText(t,xx+6,boxY+11+i*12));
+    }
+   }
    const tags=[];
    if(Number.isFinite(overlay?.solid)){
     const sy=y(overlay.solid);
