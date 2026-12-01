@@ -3,7 +3,6 @@
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
  let payload=null,failed=false,stopped=false,streams=[],pushedViews=new Map();
  let scannerMt5Ready=false,scannerAutoOn=false;
- const scannerOutcomes=new Map();
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const format=(v,symbol)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:symbol==='XAUUSD'?3:2});
@@ -163,14 +162,12 @@
    const evidence=current?Live.setupEvidence(v,entryReady):null;
    const assessment=evidence?.assessment;
    const scan=Live.scanner(v,{live:current,entryReady,mt5Ready:scannerMt5Ready,autoOn:scannerAutoOn});
-   const history=scannerOutcomes.get(symbol);
-   const stats=Live.outcomeStats(history?.records,symbol,evidence?.side);
-   const percent=value=>value==null?'—':value.toLocaleString('ms-MY',{maximumFractionDigits:1})+'%';
-   fields.profitRate.textContent=percent(stats?.winRate);
-   fields.lossRate.textContent=percent(stats?.lossRate);
-   fields.outcomeSample.textContent=stats?.resolved
-    ?symbol+' '+evidence.side+' · '+stats.resolved+' hasil terkelas dalam rekod V17 terkini'+(stats.other?' · '+stats.other+' hasil lain dikecualikan':'')+' · P/L MT5 tidak digunakan.'
-    :current?'Rekod hasil setara belum tersedia.':'Tunggu setup dan data Pine segar.';
+   const balance=evidence?.liveBalance;
+   fields.profitRate.textContent=balance?balance.support+'%':'—';
+   fields.lossRate.textContent=balance?balance.unmet+'%':'—';
+   fields.liveScoreNote.textContent=balance
+    ?'Skor teknikal daripada feed semasa. Potensi rugi menunjukkan bahagian skor yang belum disokong. Gunakan angka ini untuk menilai sokongan indikator.'
+    :current?'Menunggu pelan dan bacaan indikator yang lengkap.':'Menunggu data Pine yang segar.';
    const range=evidence?.range;
    const price=Number(v.market?.price);
    const progressed=range&&Number.isFinite(price)&&price>0&&(evidence.side==='BUY'?price>range.high:price<range.low);
@@ -222,15 +219,6 @@
    fields.analysisReason.textContent=context&&current?context.advice:'';
    fields.analysis.href=link(symbol,tf);
   }
- }
- async function refreshScannerOutcomes(){
-  if(stopped)return;
-  await Promise.all(symbols.map(async symbol=>{
-   const data=await api('/api/signal-outcomes?symbol='+encodeURIComponent(symbol)).catch(()=>null);
-   if(Array.isArray(data?.records)&&!data.lastError)scannerOutcomes.set(symbol,data);
-   else scannerOutcomes.delete(symbol);
-  }));
-  if(!stopped){render();setTimeout(refreshScannerOutcomes,60000);}
  }
  async function poll(){if(stopped)return;try{payload=await api('/api/trading-cockpit');if(!payload.ok||!Array.isArray(payload.pairs))throw Error('DATA');failed=false;trackActivity();}catch(_){failed=true;}render();if(!stopped)setTimeout(poll,2000);}
  function renderAccount(a){
@@ -470,6 +458,6 @@
  }
  api('/auth/me').then(j=>{$('welcomeName').textContent=j.user?.displayName||'Trader';}).catch(()=>{});
  $('logoutButton').onclick=async()=>{$('logoutButton').disabled=true;try{await fetch('/auth/logout',{method:'POST',credentials:'same-origin',headers:{Accept:'application/json'}});}finally{location.replace('/login');}};
- selectChart();render();startLiveStream();poll();connections();refreshScannerOutcomes();const clockTimer=setInterval(render,1000);window.addEventListener('pagehide',()=>{stopped=true;streams.forEach(stream=>stream.close());clearInterval(clockTimer);});
+ selectChart();render();startLiveStream();poll();connections();const clockTimer=setInterval(render,1000);window.addEventListener('pagehide',()=>{stopped=true;streams.forEach(stream=>stream.close());clearInterval(clockTimer);});
 })();
 
