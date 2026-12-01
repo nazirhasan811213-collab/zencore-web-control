@@ -67,6 +67,19 @@
   for(const choice of scannerTabs)choice.setAttribute('aria-pressed',String(choice===tab));
   for(const [pair,{card}] of cardsBySymbol)card.hidden=pair!==symbol;
  };
+ function selectScannerView(card,selected){
+  for(const tab of card.querySelectorAll('[data-scanner-view]')){
+   tab.setAttribute('aria-pressed',String(tab.dataset.scannerView===selected));
+  }
+  for(const panel of card.querySelectorAll('[data-scanner-panel]')){
+   panel.hidden=panel.dataset.scannerPanel!==selected;
+  }
+ }
+ for(const {card} of cardsBySymbol.values()){
+  for(const tab of card.querySelectorAll('[data-scanner-view]')){
+   tab.onclick=()=>selectScannerView(card,tab.dataset.scannerView);
+  }
+ }
  function drawScannerDial(canvas,score,tone){
   const key=score+'|'+tone;
   if(canvas.dataset.rendered===key)return;
@@ -74,17 +87,28 @@
   if(!ctx)return;
   canvas.dataset.rendered=key;
   ctx.clearRect(0,0,440,240);
-  ctx.lineWidth=25;
   ctx.lineCap='round';
-  const arc=(end,color)=>{
+  const arc=(end,color,width,y=206)=>{
    ctx.beginPath();
+   ctx.lineWidth=width;
    ctx.strokeStyle=color;
-   ctx.arc(220,214,184,Math.PI,end);
+   ctx.arc(220,y,171,Math.PI,end);
    ctx.stroke();
   };
-  arc(Math.PI*2,'#273950');
-  const color={buy:'#50e6ad',sell:'#ff8594',wait:'#ffcf80'}[tone];
-  if(score>0)arc(Math.PI*(1+score/100),color);
+  arc(Math.PI*2,'#071117',36,218);
+  arc(Math.PI*2,'#253b42',32,215);
+  arc(Math.PI*2,'#344e54',28);
+  if(score>0){
+   const end=Math.PI*(1+score/100);
+   const palette={buy:['#e3ffce','#68e7a0','#23704e'],sell:['#ffe0d6','#ff8f86','#9e3d49'],wait:['#fff0be','#ebc276','#89613a']}[tone];
+   const gloss=ctx.createLinearGradient(0,15,0,230);
+   palette.forEach((color,index)=>gloss.addColorStop(index/2,color));
+   arc(end,palette[2],33,214);
+   ctx.shadowColor=palette[1];
+   ctx.shadowBlur=11;
+   arc(end,gloss,26);
+   ctx.shadowBlur=0;
+  }
  }
  const dashboardCharts=new Map();
  let chartTf=1;
