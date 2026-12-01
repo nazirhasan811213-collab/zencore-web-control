@@ -2,6 +2,7 @@
  'use strict';
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
  let payload=null,failed=false,stopped=false,streams=[],pushedViews=new Map();
+ let scannerMt5Ready=false,scannerAutoOn=false;
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const format=(v,symbol)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:symbol==='XAUUSD'?3:2});
@@ -23,7 +24,7 @@
  settingsFrame?.addEventListener('load',fitSettingsFrame);
  if(settingsFrame?.contentDocument?.readyState==='complete')fitSettingsFrame();
  function fresh(v){return !failed&&Live.fresh(v);}
- function ready(v){const observed=Number(v.market?.signalObservedAt);return fresh(v)&&v.entryReady&&Number.isFinite(observed)&&Date.now()-observed<=30000;}
+ function ready(v){const now=Date.now(),observed=Number(v.market?.signalObservedAt);return fresh(v)&&v.entryReady&&Number.isFinite(observed)&&now-observed<=30000&&now<(v.entryReadyUntil??Infinity);}
  function state(v){return !fresh(v)?'WAITING':ready(v)?'SOLID '+v.market.strategyNormal.side:v.displayState==='READY'?'WAIT CONFIRMATION':(v.displayState||v.market?.strategyNormal?.state||'WATCH').replaceAll('_',' ');}
  function tone(v){return ready(v)?v.market.strategyNormal.side==='BUY'?'buy':'sell':'';}
  function dot(id,live){$(id).classList.toggle('live',live);}
@@ -56,8 +57,34 @@
   fields.name.textContent=symbol==='XAUUSD'?'Gold':'Bitcoin';
   fields.timeframe.setAttribute('aria-label','Timeframe pelan '+symbol);
   fields.timeframe.onchange=render;
-  cardsBySymbol.set(symbol,{fields,tape:Live.createTape()});
+  cardsBySymbol.set(symbol,{card,fields,tape:Live.createTape()});
+  card.hidden=symbol!==symbols[0];
   $('pairCards').append(card);
+ }
+ const scannerTabs=[...document.querySelectorAll('[data-scanner-pair]')];
+ for(const tab of scannerTabs)tab.onclick=()=>{
+  const symbol=tab.dataset.scannerPair;
+  for(const choice of scannerTabs)choice.setAttribute('aria-pressed',String(choice===tab));
+  for(const [pair,{card}] of cardsBySymbol)card.hidden=pair!==symbol;
+ };
+ function drawScannerDial(canvas,score,tone){
+  const key=score+'|'+tone;
+  if(canvas.dataset.rendered===key)return;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  canvas.dataset.rendered=key;
+  ctx.clearRect(0,0,440,240);
+  ctx.lineWidth=25;
+  ctx.lineCap='round';
+  const arc=(end,color)=>{
+   ctx.beginPath();
+   ctx.strokeStyle=color;
+   ctx.arc(220,214,184,Math.PI,end);
+   ctx.stroke();
+  };
+  arc(Math.PI*2,'#273950');
+  const color={buy:'#50e6ad',sell:'#ff8594',wait:'#ffcf80'}[tone];
+  if(score>0)arc(Math.PI*(1+score/100),color);
  }
  const dashboardCharts=new Map();
  let chartTf=1;
@@ -130,24 +157,37 @@
   for(const [symbol,{fields}] of cardsBySymbol){
    const tf=Number(fields.timeframe.value),v=all.find(v=>v.symbol===symbol&&v.timeframe===tf);
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
-   const n=available?v.market.strategyNormal:null,context=available?Live.context(v):null;
-   const plan=n?.plan,assessment=current?(v.assessment?.status==='AVAILABLE'?v.assessment:v.marketAssessment):null;
-   const setup=ready(v)?'Signal '+n?.side:n?.side?'Menunggu entry · '+n.side:'Menunggu setup';
-   fields.state.textContent=current?setup:available?'Analisis terakhir · '+context.ageSeconds+'s · '+(n?.side||'Tunggu setup'):'Menunggu data Pine';
-   fields.state.className='dashboard-pair-state '+tone(v);
-   for(const key of ['entry','sl','tp1','tp2','tp3'])fields[key].textContent=format(plan?.[key],symbol);
-   const range=assessment?.range;
+   const context=available?Live.context(v):null;
+   const assessment=current?(v.assessment?.status==='AVAILABLE'?v.assessment:v.marketAssessment):null;
+   const scan=Live.scanner(v,{live:current,entryReady:ready(v),mt5Ready:scannerMt5Ready,autoOn:scannerAutoOn});
+   fields.state.textContent=scan.status;
+   fields.strengthPanel.dataset.tone=scan.tone;
+   fields.guidance.dataset.tone=scan.tone;
+   fields.nextAction.textContent=scan.title;
+   fields.nextDetail.textContent=scan.detail;
+   const labels=['Feed','SOLID','SOP'];
+   for(const [index,key] of ['stepFeed','stepSolid','stepSop'].entries()){
+    fields[key].dataset.state=scan.steps[index];
+    fields[key].textContent=labels[index]+(scan.steps[index]==='pass'?' · Lulus':' · Tunggu');
+   }
+   for(const [key,value] of Object.entries(scan.readings)){
+    fields[key].textContent=value;
+    fields[key].dataset.direction=value==='BUY'||value==='SELL'?value:'';
+   }
+   for(const key of ['entry','sl','tp1','tp2','tp3','tp4','tp5']){
+    const level=format(scan.levels[key],symbol);
+    fields[key].textContent=level;
+    if(key==='tp4'||key==='tp5')fields[key].parentElement.hidden=level==='—';
+   }
    const technicalScore=assessment?.status==='AVAILABLE'&&Number.isFinite(assessment.overall)?assessment.overall:null;
-   const score=technicalScore??context?.score;
-   const scored=score!==null&&score!==undefined;
-   fields.strengthTf.textContent='TF'+tf+(technicalScore===null&&scored?' · Pine':'');
-   fields.strengthScore.textContent=scored?score+'%':'—';
-   fields.strengthPanel.classList.toggle('has-score',scored);
-   fields.strength.textContent=scored
-    ?range?'Julat '+format(range.low,symbol)+'–'+format(range.high,symbol):''
-    :assessment?.reason||n?.reason||'';
-   fields.analysisSummary.textContent=context?'TF'+tf+' · '+context.summary:'Menunggu bacaan Pine TF'+tf+'.';
-   fields.analysisReason.textContent=available?n?.reason||context.guide:'';
+   const rawScore=technicalScore??context?.score;
+   const score=current&&Number.isFinite(rawScore)&&rawScore>=0&&rawScore<=100?Math.round(rawScore):null;
+   fields.strengthTf.textContent='TF'+tf+(technicalScore===null&&score!==null?' · Pine':'');
+   fields.strengthScore.textContent=score===null?'—':score+'/100';
+   fields.strength.textContent=score!==null&&assessment?.range?'Julat '+format(assessment.range.low,symbol)+'–'+format(assessment.range.high,symbol):'';
+   drawScannerDial(fields.dial,score,scan.tone);
+   fields.analysisSummary.textContent=context&&current?context.summary:'Menunggu bacaan Pine TF'+tf+'.';
+   fields.analysisReason.textContent=context&&current?context.advice:'';
    fields.analysis.href=link(symbol,tf);
   }
  }
@@ -378,6 +418,9 @@
   if(paused!==null&&paused!==undefined){autoPaused=paused;renderAutoControls();}
   $('tradeState').textContent=!account?'STATUS BELUM ADA':paused===true?'PAUSED':state==='ON'&&paused===null?'ON • SEMAK STATUS':state.replaceAll('_',' ');
   dot('tradeDot',!!account&&state==='ON'&&paused===false);
+  scannerMt5Ready=account?.connection?.ready===true||account?.connection?.state==='READY';
+  scannerAutoOn=!!account&&state==='ON'&&paused===false;
+  render();
   const p=alerts.status==='fulfilled'?alerts.value.settings:null;
   const enabled=p?.verified&&p.telegramEnabled&&p.telegramAvailable;
   $('telegramState').textContent=enabled?'AKTIF':p?.telegramAvailable?'BELUM DIAKTIFKAN':p?'BELUM ADA':'STATUS BELUM ADA';
