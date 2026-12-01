@@ -69,5 +69,27 @@ function merge(points,next,tf,now=Date.now()){
  }
  return [...map.values()].sort((a,b)=>a.time-b.time).slice(-MAX_BARS);
 }
-return {MAX_AGE,MAX_BARS,point,merge,planOverlay,candleColor,chartAnnotations};
+// Input is the chronological, deduplicated M1 series returned by merge().
+function aggregateM1(points,tf,symbol){
+ const minutes=Number(tf),minute=60000;
+ if(![3,5].includes(minutes))return [];
+ const buckets=new Map();
+ for(const p of points){
+  if(p.timeframe!=='1'||p.symbol!==symbol||p.confirmed!==true||p.time%minute!==0)continue;
+  const time=Math.floor(p.time/(minutes*minute))*minutes*minute;
+  if(!buckets.has(time))buckets.set(time,[]);
+  buckets.get(time).push(p);
+ }
+ const result=[];
+ for(const [time,bars] of buckets){
+  if(bars.length!==minutes||!bars.every((bar,index)=>bar.time===time+index*minute))continue;
+  result.push({
+   time,timeframe:String(tf),symbol,confirmed:true,
+   open:bars[0].open,high:Math.max(...bars.map(bar=>bar.high)),low:Math.min(...bars.map(bar=>bar.low)),
+   close:bars.at(-1).close,observedAt:Math.max(...bars.map(bar=>bar.observedAt))
+  });
+ }
+ return result;
+}
+return {MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,candleColor,chartAnnotations};
 });
