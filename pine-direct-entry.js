@@ -92,7 +92,12 @@ function decision(m={}) {
   setupKey:m.setupKey,signalObservedAt:m.signalObservedAt,sourceReceivedAt:m.receivedAt,
   entryAuthorizedAt:m.entryAuthorizedAt,qualifiedAt:meta.completedAt,cycleKind:meta.cycleKind,
   confirmationEvidence:{owner:'PINE',executionPolicy:POLICY}};
- if(tick!=null)snapshot.solidEntryTick={setupAt:tick.setupAt,expiresAt:m.entryAuthorizedAt+SOLID_TICK_WINDOW_MS};
+ if(tick!=null){
+  const acceptUntil=m.entryAuthorizedAt+SOLID_TICK_WINDOW_MS;
+  snapshot.solidEntryTick=tick.trigger===SOLID_SOP_ENTRY_TRIGGER
+   ? {setupAt:tick.setupAt,acceptUntil,expiresAt:NO_DEADLINE}
+   : {setupAt:tick.setupAt,expiresAt:acceptUntil};
+ }
  const identity=tick!=null?['SOLID_PRICE_CROSS',tick.setupAt]:[m.setupKey,meta.completedAt];
  return {signalKey:[POLICY,tf,m.symbol,side,...identity].join('|'),snapshot};
 }
