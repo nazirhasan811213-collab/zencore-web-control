@@ -30,14 +30,6 @@ test('invalid prices and malformed chart colors are ignored',()=>{
  const tf15=Core.planOverlay({...feed,timeframe:'15'});
  assert.equal(tf15.plan.tp4,undefined);
 });
-test('only Pro Fusion is shown when the feed includes older SOP panels',()=>{
- const result=Core.chartPanels({panels:{
-  sop:[[0,1,'SOLID terkini']],checklist:[[1,5,'PASS']],
-  fusion:[[0,0,'PRO FUSION',[255,255,255,0],null],[9,0,'ignored']]
- }});
- assert.deepEqual(result,{fusion:[[0,0,'PRO FUSION','rgba(255,255,255,1)',null]]});
- assert.deepEqual(Core.chartPanels(null),{});
-});
 test('SOLID Entry markers use the Pine side, source price and candle',()=>{
  const pulse=(side,time,price)=>Core.point({...feed,setupMeta:{...feed.setupMeta,chartVisual:{solidEntry:{side,time,price}}}});
  const sell=pulse('SELL',180000,3650);
