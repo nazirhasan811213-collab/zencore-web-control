@@ -77,6 +77,44 @@
    tf1:positions?positions.filter(p=>(p.strategyMode||'TF2_SCALPING')==='TF2_SCALPING').length:null,
    tf15:positions?positions.filter(p=>p.strategyMode==='TF15_INTRA').length:null};
  }
+ const confirmedProfit=new Set(['TP1','TP2','TP3','PROTECTED_WIN','TP2_PROTECTED','TP3_PROTECTED','TP1_MANAGED','TP2_MANAGED','TP3_MANAGED']);
+ function outcomeStats(records,symbol,side){
+  if(!Array.isArray(records)||!['BUY','SELL'].includes(side))return null;
+  const seen=new Set();
+  let wins=0,losses=0,other=0;
+  for(const r of records){
+   if(r?.symbol!==symbol||r.side!==side||r.state!=='CLOSED'||!r.id||seen.has(r.id))continue;
+   seen.add(r.id);
+   if(confirmedProfit.has(r.outcome))wins++;
+   else if(r.outcome==='SL')losses++;
+   else other++;
+  }
+  const resolved=wins+losses;
+  return {resolved,wins,losses,other,winRate:resolved?wins/resolved*100:null,lossRate:resolved?losses/resolved*100:null};
+ }
+ function setupEvidence(view,entryReady){
+  const m=view.market,n=m?.strategyNormal||{},side=(entryReady?view.scannerPlan?.side:null)??n.side;
+  const plan=(entryReady?view.scannerPlan:null)??n.plan;
+  const setup=view.assessment;
+  const qualified=setup?.status==='AVAILABLE'&&setup.side===side;
+  const market=view.marketAssessment?.status==='AVAILABLE'?view.marketAssessment:null;
+  const assessment=qualified?setup:market;
+  const samePlan=qualified&&['entry','sl','tp1','tp2','tp3'].every(k=>number(plan?.[k])!==null&&number(plan[k])===number(setup.plan?.[k]));
+  const range=samePlan&&setup.range?.structureAvailable&&Number.isFinite(setup.range.low)&&Number.isFinite(setup.range.high)
+   ?setup.range:null;
+  const lines=Array.isArray(assessment?.groups)?assessment.groups.map(g=>g.name+' '+(g.score===null?'—':g.score+'/'+g.weight)):[];
+  const tf=Number(view.timeframe);
+  const at=number(m?.signalObservedAt)??number(m?.receivedAt);
+  const lag=number(view.transportLagMs)??(at!==null&&number(m?.receivedAt)!==null?Math.max(0,m.receivedAt-at):null);
+  const coverage=number(assessment?.coverage);
+  const atr=number(assessment?.inputs?.atr??m?.atr);
+  const nearest=view.nearbyLevels??{};
+  return {side,assessment,range,scope:qualified?'Setup':'Market',lines,lag,coverage,atr,tf,
+   obstacle:range?number(setup.geometry?.directionalObstacle):null,
+   support:number(nearest.supports?.[0]),resistance:number(nearest.resistances?.[0]),
+   warnings:Array.isArray(assessment?.warnings)?assessment.warnings:[],
+   missing:assessment?[]:(setup?.missing??[]),at};
+ }
  function scanner(view,{live=false,entryReady=false,mt5Ready=false,autoOn=false}={}){
   const m=view?.market||{},n=m.strategyNormal||{},s=n.sop||{};
   const candidateSide=(entryReady?view?.scannerPlan?.side:null)??n.side;
@@ -113,5 +151,5 @@
   const expired=n.lifecycleState==='EVENT_EXPIRED'||s.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(reason);
   return {title:expired?'Tunggu setup baharu':solid?'Tunggu pengesahan SOP':'Tunggu SOLID',detail:reason||'Pantau arah HEMA dan WaveTrend pada timeframe ini.',readings,levels,steps:['pass',solid?'pass':'wait','wait'],status:side?'Bias '+side:'Menunggu setup',tone:'wait'};
  }
- return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner};
+ return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,outcomeStats,setupEvidence};
 });
