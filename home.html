@@ -1,4 +1,4 @@
-<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ZenCore Total Analysis · Dashboard XAUUSD &amp; BTCUSD</title><link rel="stylesheet" href="/workspace-shell.css?v=36.0"><link rel="stylesheet" href="/trading-cockpit.css?v=1"><link rel="stylesheet" href="/viewer-mode.css?v=1.0"><link rel="stylesheet" href="/ui-refresh.css?v=20261005.1"><link rel="stylesheet" href="/terminal-v2.css?v=total-analysis-3d-levels"><link rel="stylesheet" href="/pine-insights.css?v=20261014.1"><link rel="stylesheet" href="/indicator-chart.css?v=total-analysis-3d-levels"><link rel="stylesheet" href="/zencore-desk-theme.css?v=20261111.1"></head>
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ZenCore Total Analysis · Dashboard XAUUSD &amp; BTCUSD</title><link rel="stylesheet" href="/workspace-shell.css?v=36.0"><link rel="stylesheet" href="/trading-cockpit.css?v=1"><link rel="stylesheet" href="/viewer-mode.css?v=1.0"><link rel="stylesheet" href="/ui-refresh.css?v=20261005.1"><link rel="stylesheet" href="/terminal-v2.css?v=total-analysis-compact"><link rel="stylesheet" href="/pine-insights.css?v=20261014.1"><link rel="stylesheet" href="/indicator-chart.css?v=total-analysis-3d-levels"><link rel="stylesheet" href="/zencore-desk-theme.css?v=20261111.1"></head>
 <body><main class="cockpit dashboard-v3">
 <header class="cockpit-top"><a class="wordmark" href="/app"><span class="brand-symbol zc-logo" aria-hidden="true"><i class="zc-logo-ring ring-a"></i><i class="zc-logo-ring ring-b"></i><i class="zc-logo-ring ring-c"></i><i class="zc-logo-shield"></i><i class="zc-logo-z"></i><i class="zc-logo-flare"></i></span><span>ZenCore<small>XAUUSD · BTCUSD</small></span></a><div class="account-actions"><span id="welcomeName">Trader</span><a href="/welcome">Kenali ZenCore ↗</a><button id="logoutButton" type="button">Logout</button></div></header><section class="terminal-heading"><div><span class="kicker">ZENCORE / TRADING DESK</span><h1>Dashboard pasaran</h1><p>Harga semasa dan pelan trade untuk Gold dan Bitcoin.</p></div>
 <div class="dashboard-trade-tools">
@@ -69,34 +69,6 @@
     <div class="scanner-dial"><canvas data-field="dial" width="440" height="240" aria-hidden="true"></canvas><strong data-field="strengthScore">—</strong><span class="scanner-dial-caption">SKOR TEKNIKAL</span></div>
     <p data-field="state" class="dashboard-pair-state"></p>
     <small data-field="strength"></small>
-    <section class="zc-ai-scene" data-ai-scene data-direction="wait" data-focus="range" aria-label="Unjuran harga tiga candle">
-     <header class="zc-ai-header">
-      <div><h4>Unjuran AI 3D</h4><p data-field="nextHorizon"></p></div>
-      <button type="button" class="zc-ai-motion" data-scene-motion aria-pressed="true">Gerakan</button>
-     </header>
-     <div class="zc-ai-viewport" data-scene-viewport>
-      <div class="zc-ai-world" data-scene-world aria-hidden="true">
-       <div class="zc-ai-floor"></div>
-       <div class="zc-ai-grid"></div>
-       <div class="zc-ai-sweep"></div>
-       <div class="zc-ai-track"></div>
-       <div class="zc-ai-mark zc-ai-ref"></div>
-       <div class="zc-ai-mark zc-ai-range"></div>
-       <div class="zc-ai-mark zc-ai-stop"></div>
-      </div>
-      <span class="zc-ai-indicator" data-scene-state>Tunggu</span>
-     </div>
-     <div class="zc-ai-controls" role="group" aria-label="Paras unjuran">
-      <button type="button" data-scene-focus="reference" aria-pressed="false">Rujukan</button>
-      <button type="button" data-scene-focus="range" aria-pressed="true">Julat</button>
-      <button type="button" data-scene-focus="stop" aria-pressed="false">Paras batal</button>
-     </div>
-     <p class="zc-ai-readout" data-scene-readout aria-live="polite">Menunggu unjuran.</p>
-     <dl class="zc-ai-prices">
-      <div><dt>Harga Bahaya</dt><dd data-scene-danger>—</dd></div>
-      <div><dt>Target Unjuran</dt><dd data-scene-target>—</dd></div>
-     </dl>
-    </section>
    </section>
    <section class="scanner-guidance" data-field="guidance">
     <span class="scanner-label">Tindakan seterusnya</span>
@@ -129,14 +101,43 @@
     </ol>
     <div class="scanner-chart-links"><a href="#pineChart" data-field="openChart">Lihat carta Pine ↓</a> <a data-field="analysis">Buka analisis penuh →</a></div>
    </section>
+    <section class="zc-ai-scene" data-ai-scene data-direction="wait" data-focus="range" aria-label="Unjuran harga tiga candle">
+     <header class="zc-ai-header">
+      <div><h4>Unjuran AI 3D</h4><p data-field="nextHorizon"></p></div>
+      <button type="button" class="zc-ai-motion" data-scene-motion aria-pressed="true">Gerakan</button>
+     </header>
+     <div class="zc-ai-viewport" data-scene-viewport>
+      <div class="zc-ai-world" data-scene-world aria-hidden="true">
+       <div class="zc-ai-floor"></div>
+       <div class="zc-ai-grid"></div>
+       <div class="zc-ai-sweep"></div>
+       <div class="zc-ai-track"></div>
+       <div class="zc-ai-mark zc-ai-ref"></div>
+       <div class="zc-ai-mark zc-ai-range"></div>
+       <div class="zc-ai-mark zc-ai-stop"></div>
+      </div>
+      <span class="zc-ai-indicator" data-scene-state>Tunggu</span>
+     </div>
+     <div class="zc-ai-controls" role="group" aria-label="Paras unjuran">
+      <button type="button" data-scene-focus="reference" aria-pressed="false">Rujukan</button>
+      <button type="button" data-scene-focus="range" aria-pressed="true">Julat</button>
+      <button type="button" data-scene-focus="stop" aria-pressed="false">Paras batal</button>
+     </div>
+     <p class="zc-ai-readout" data-scene-readout aria-live="polite">Menunggu unjuran.</p>
+     <dl class="zc-ai-prices">
+      <div><dt>Harga Bahaya</dt><dd data-scene-danger>—</dd></div>
+      <div><dt>Target Unjuran</dt><dd data-scene-target>—</dd></div>
+     </dl>
+    </section>
   </div>
   <div class="scanner-tabs scanner-view-tabs" role="group" aria-label="Paparan scanner">
    <button type="button" data-scanner-view="overview" aria-pressed="true">Ringkasan</button>
    <button type="button" data-scanner-view="plan" aria-pressed="false">Pelan harga</button>
    <button type="button" data-scanner-view="evidence" aria-pressed="false">Bukti Pine</button>
   </div>
+  <div class="scanner-overview-grid">
   <details class="scanner-details" data-scanner-panel="overview" open>
-   <summary>Pandangan lima minit · XAUUSD / BTCUSD M1</summary>
+   <summary>Pandangan 5 minit · M1</summary>
    <dl class="scanner-signals">
     <div><dt>Arah disahkan</dt><dd data-field="outlookBias">—</dd></div>
     <div><dt>Julat sasaran</dt><dd data-field="outlookRange">—</dd></div>
@@ -151,8 +152,9 @@
     <div><dt>Momentum</dt><dd data-field="momentum">—</dd></div>
     <div><dt>Forecast</dt><dd data-field="forecast">—</dd></div>
    </dl>
+   <p class="dashboard-pair-note" data-field="indicatorEmpty" hidden>Menunggu bacaan Pine untuk timeframe ini.</p>
   </details>
-  <details class="scanner-details" data-scanner-panel="overview" open><summary>Jangkaan harga dan skor setup semasa</summary>
+  <details class="scanner-details" data-scanner-panel="overview" open><summary>Kekuatan pasaran</summary>
    <dl class="scanner-signals">
     <div><dt>Kekuatan BUY</dt><dd class="buy" data-field="buyStrength">—</dd></div>
     <div><dt>Kekuatan SELL</dt><dd class="sell" data-field="sellStrength">—</dd></div>
@@ -163,6 +165,7 @@
    <p data-field="liveScoreNote" class="dashboard-pair-note"></p>
    <p data-field="projectionNote" class="dashboard-pair-note"></p>
   </details>
+  </div>
   <details class="scanner-details" data-scanner-panel="evidence" hidden open><summary>Ulasan dan bukti setup</summary>
    <p data-field="dataEvidence" class="dashboard-pair-note"></p>
    <p data-field="technicalEvidence" class="dashboard-pair-note"></p>
@@ -176,6 +179,7 @@
     <div class="buy"><dt>TP1</dt><dd data-field="tp1">—</dd></div><div class="buy"><dt>TP2</dt><dd data-field="tp2">—</dd></div><div class="buy"><dt>TP3</dt><dd data-field="tp3">—</dd></div>
     <div class="buy" hidden><dt>TP4</dt><dd data-field="tp4">—</dd></div><div class="buy" hidden><dt>TP5</dt><dd data-field="tp5">—</dd></div>
    </dl>
+   <p class="dashboard-pair-note" data-field="planEmpty" hidden>Tiada paras entry, SL atau TP tersedia.</p>
   </details></div>
  </article>
 </template>
@@ -194,4 +198,4 @@
 
 <aside class="zc-risk-notice" aria-label="Penafian risiko"><strong>PENAFIAN RISIKO</strong><p>ZenCore tidak menjamin keuntungan; dagangan berisiko tinggi dan boleh menyebabkan kehilangan sebahagian atau seluruh modal.</p></aside><footer class="cockpit-footer"><a href="/results">Rekod signal ↗</a><span>ZenCore Precision Entry · TF1 / TF15</span></footer></main>
 <button id="copilotRobot" class="copilot-robot" type="button" aria-haspopup="dialog" aria-label="Buka ZenCore Copilot untuk analisis Gold"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8V15M28 8h8"/><rect x="12" y="17" width="40" height="33" rx="12"/><path d="M8 28v12M56 28v12M23 54h18"/><rect class="robot-eye" x="21" y="28" width="7" height="7" rx="3"/><rect class="robot-eye" x="36" y="28" width="7" height="7" rx="3"/><path d="M25 42h14"/></svg><span>ZenCore Copilot<small>Gold sekarang macam mana? ↗</small></span></button>
-<dialog id="goldCopilot" class="copilot-dialog" aria-labelledby="copilotTitle"><header><div><span class="kicker">ZENCORE / GOLD COPILOT</span><h2 id="copilotTitle">Gold sekarang macam mana?</h2><p>Jom check arah Gold, setup dan apa yang patut buat sekarang.</p></div><button id="copilotClose" type="button" aria-label="Tutup analisis">✕</button></header><nav aria-label="Strategi untuk analisis Copilot"><button type="button" data-copilot-tf="1" aria-pressed="true">TF1 · Scalping</button><button type="button" data-copilot-tf="15" aria-pressed="false">TF15 · Intraday</button></nav><div id="copilotContent"></div><footer>Bacaan ikut data latest. Market boleh berubah — tak ada jaminan tepat atau profit.</footer></dialog><script src="/dashboard-live-core.js?v=total-analysis-feed-recovery" defer></script><script src="/indicator-chart-core.js?v=total-analysis-3d-levels" defer></script><script src="/indicator-chart.js?v=total-analysis-3d-levels" defer></script><script src="/trading-cockpit.js?v=total-analysis-startup-fix" defer></script><script src="/viewer-mode.js?v=20261119-tf1-hema" defer></script><script src="/gold-copilot-core.js?v=20261119-tf1-hema" defer></script><script src="/pine-insights.js?v=20261119-tf1-hema" defer></script><script src="/gold-copilot.js?v=20261119-tf1-hema" defer></script><script src="/workspace-shell.js?v=20261119-tf1-hema" defer></script></body></html>
+<dialog id="goldCopilot" class="copilot-dialog" aria-labelledby="copilotTitle"><header><div><span class="kicker">ZENCORE / GOLD COPILOT</span><h2 id="copilotTitle">Gold sekarang macam mana?</h2><p>Jom check arah Gold, setup dan apa yang patut buat sekarang.</p></div><button id="copilotClose" type="button" aria-label="Tutup analisis">✕</button></header><nav aria-label="Strategi untuk analisis Copilot"><button type="button" data-copilot-tf="1" aria-pressed="true">TF1 · Scalping</button><button type="button" data-copilot-tf="15" aria-pressed="false">TF15 · Intraday</button></nav><div id="copilotContent"></div><footer>Bacaan ikut data latest. Market boleh berubah — tak ada jaminan tepat atau profit.</footer></dialog><script src="/dashboard-live-core.js?v=total-analysis-feed-recovery" defer></script><script src="/indicator-chart-core.js?v=total-analysis-3d-levels" defer></script><script src="/indicator-chart.js?v=total-analysis-3d-levels" defer></script><script src="/trading-cockpit.js?v=total-analysis-compact" defer></script><script src="/viewer-mode.js?v=20261119-tf1-hema" defer></script><script src="/gold-copilot-core.js?v=20261119-tf1-hema" defer></script><script src="/pine-insights.js?v=20261119-tf1-hema" defer></script><script src="/gold-copilot.js?v=20261119-tf1-hema" defer></script><script src="/workspace-shell.js?v=20261119-tf1-hema" defer></script></body></html>

@@ -7,9 +7,9 @@
   const danger=scene.querySelector('[data-scene-danger]'),targetPrice=scene.querySelector('[data-scene-target]');
   const state=scene.querySelector('[data-scene-state]'),readout=scene.querySelector('[data-scene-readout]');
   const motion=scene.querySelector('[data-scene-motion]'),choices=[...scene.querySelectorAll('[data-scene-focus]')];
-  let focus='range',values=null,signature='';
+  let focus='range',values=null,signature='',waitReason='Menunggu unjuran.';
   const describe=()=>{
-   readout.textContent=values?.[focus]??'Menunggu unjuran.';
+   readout.textContent=values?.[focus]??waitReason;
   };
   for(const button of choices)button.addEventListener('click',()=>{
    focus=button.dataset.sceneFocus;
@@ -29,6 +29,7 @@
     const key=ready?[direction,reference,low,high,invalidation,target].join('|'):'wait|'+reason;
     if(key===signature)return;
     signature=key;
+    waitReason=reason||'Menunggu unjuran.';
     scene.dataset.direction=ready?direction.toLowerCase():'wait';
     state.textContent=ready?direction:'Tunggu';
     danger.textContent=ready?format(invalidation):'—';
@@ -60,6 +61,11 @@
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const format=(v,symbol)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:symbol==='XAUUSD'?3:2});
+ const metric=(field,value)=>{
+  field.textContent=value;
+  field.parentElement.hidden=value==='—';
+  return value!=='—';
+ };
  const link=(symbol,tf)=>'/analysis?pair='+encodeURIComponent(symbol)+'&tf='+tf;
  const settingsFrame=$('dashboardAutoSettingsFrame');
  let settingsObserver;
@@ -271,10 +277,10 @@
    const m1=all.find(view=>view.symbol===symbol&&view.timeframe===1);
    const outlook=fresh(m1)&&m1.outlook5?.until>now?m1.outlook5:null;
    const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
-   fields.outlookBias.textContent=confirmed?outlook.state:'TUNGGU';
+   metric(fields.outlookBias,confirmed?outlook.state:'—');
    fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
-   fields.outlookRange.textContent=confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol):'—';
-   fields.outlookInvalidation.textContent=format(outlook?.invalidation,symbol);
+   metric(fields.outlookRange,confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol):'—');
+   metric(fields.outlookInvalidation,format(outlook?.invalidation,symbol));
    fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Semak posisi semasa sebelum mempertimbangkan entry baharu.'
     :outlook?.reason??'Menunggu pandangan daripada candle M1 tertutup.';
    const entryReady=ready(v);
@@ -283,9 +289,9 @@
    const scan=Live.scanner(v,{live:current,entryReady,mt5Ready:scannerMt5Ready,autoOn:scannerAutoOn});
    const strength=current?v.directionalStrength:null;
    const regime=strength?.conditions;
-   fields.buyStrength.textContent=Number.isFinite(strength?.buy)?strength.buy+'%':'—';
-   fields.sellStrength.textContent=Number.isFinite(strength?.sell)?strength.sell+'%':'—';
-   fields.marketRegime.textContent=regime?regime.regime+' · '+regime.trend+'% trend':'—';
+   metric(fields.buyStrength,Number.isFinite(strength?.buy)?strength.buy+'%':'—');
+   metric(fields.sellStrength,Number.isFinite(strength?.sell)?strength.sell+'%':'—');
+   metric(fields.marketRegime,regime?regime.regime+' · '+regime.trend+'% trend':'—');
    fields.liveScoreNote.textContent=regime
     ?'BUY dan SELL dinilai berasingan daripada bacaan Pine semasa. Skor trend pasaran berpandukan Chop Index '+regime.chop.toFixed(1)+'.'
     :current?'Menunggu bacaan indikator yang lengkap.':'Menunggu data Pine yang segar.';
@@ -294,8 +300,8 @@
    const progressed=range&&Number.isFinite(price)&&price>0&&(evidence.side==='BUY'?price>range.high:price<range.low);
    const stoppedAt=Number(scan.levels.sl);
    const invalid=range&&Number.isFinite(price)&&price>0&&stoppedAt>0&&(evidence.side==='BUY'?price<=stoppedAt:price>=stoppedAt);
-   fields.priceRange.textContent=range&&!progressed&&!invalid?format(range.low,symbol)+' – '+format(range.high,symbol):'—';
-   fields.roadblock.textContent=format(evidence?.obstacle,symbol);
+   metric(fields.priceRange,range&&!progressed&&!invalid?format(range.low,symbol)+' – '+format(range.high,symbol):'—');
+   metric(fields.roadblock,format(evidence?.obstacle,symbol));
    fields.projectionNote.textContent=invalid?'Harga sudah melepasi paras pembatalan pelan. Tunggu setup baharu.'
     :progressed?'Harga sudah melepasi julat anggaran. Semak pelan dan status posisi semasa.'
     :range?'Anggaran '+(tf===1?'30':'60')+' minit daripada ATR dan struktur searah. Paras TP penuh di bawah.'
@@ -326,7 +332,7 @@
    const directional=['BUY','SELL'].includes(horizon.state);
    const timeframe='TF'+tf+' · '+(3*tf)+' min';
    fields.nextHorizon.textContent=timeframe+' · 3 candle';
-   fields.nextContext.hidden=false;
+   fields.nextContext.hidden=!directional;
    fields.nextContext.textContent=directional
     ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
     :horizon.reason;
@@ -346,15 +352,16 @@
     fields[key].dataset.state=scan.steps[index];
     fields[key].textContent=labels[index]+(scan.steps[index]==='pass'?' · Lulus':' · Tunggu');
    }
+   let hasIndicators=false;
    for(const [key,value] of Object.entries(scan.readings)){
-    fields[key].textContent=value;
+    hasIndicators=metric(fields[key],value)||hasIndicators;
     fields[key].dataset.direction=value==='BUY'||value==='SELL'?value:'';
    }
-   for(const key of ['entry','sl','tp1','tp2','tp3','tp4','tp5']){
-    const level=format(scan.levels[key],symbol);
-    fields[key].textContent=level;
-    if(key==='tp4'||key==='tp5')fields[key].parentElement.hidden=level==='—';
-   }
+   fields.indicatorEmpty.hidden=hasIndicators;
+   let hasPlan=false;
+   for(const key of ['entry','sl','tp1','tp2','tp3','tp4','tp5'])
+    hasPlan=metric(fields[key],format(scan.levels[key],symbol))||hasPlan;
+   fields.planEmpty.hidden=hasPlan;
    const technicalScore=assessment?.status==='AVAILABLE'&&Number.isFinite(assessment.overall)?assessment.overall:null;
    const rawScore=technicalScore??context?.score;
    const score=current&&Number.isFinite(rawScore)&&rawScore>=0&&rawScore<=100?Math.round(rawScore):null;

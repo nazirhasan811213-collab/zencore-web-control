@@ -7,13 +7,14 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  const html=read('home.html');
  const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>[id,make()]));
  ids.chartPair.value='XAUUSD';
- const cards=[];
+ const cards=[],scenes=[];
  ids.pairCardTemplate.content={firstElementChild:{cloneNode:()=>{
    const fields=Object.fromEntries([...html.matchAll(/data-field="([^"]+)"/g)].map(([,id])=>[id,{...make(),dataset:{field:id}}]));
    fields.timeframe.value='1';
    const selectors=Object.fromEntries(['world','motion','readout','state','danger','target'].map(k=>['[data-scene-'+k+']',make()]));
    const scene={...make(),querySelector:s=>selectors[s],querySelectorAll:()=>[]};
    cards.push(fields);
+   scenes.push({scene,selectors});
    return {...make(),querySelector:()=>scene,querySelectorAll:s=>s==='[data-field]'?Object.values(fields):[]};
  }}};
  const m=require(dir+'test/fixtures/current-market').readyMarket();
@@ -21,7 +22,18 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  const document={getElementById:id=>ids[id]??null,querySelector:()=>null,querySelectorAll:()=>[],createElement:make,dispatchEvent:noop};
  let scheduled=0,polls=0;
  const fetch=async path=>({ok:true,json:async()=>{
-  if(path.includes('/api/trading-cockpit')){polls++;return response;}
+  if(path.includes('/api/trading-cockpit')){
+   polls++;
+   if(polls===2){
+    assert.equal(scenes[0].scene.dataset.direction,'wait');
+    assert.equal(cards[0].nextContext.hidden,true);
+    assert.equal(cards[0].outlookRange.parentElement.hidden,true);
+    const now=Date.now();
+    response.pairs[0].views[0].guide3={state:'BUY',from:now-1000,until:now+60000,
+     reference:100,low:100.5,high:101,target:101,invalidation:99,reason:'2 candle searah.'};
+   }
+   return response;
+  }
   if(path.includes('/api/analysis/chart'))return {ok:true,timeframe:'1',symbol:'XAUUSD',candles:[]};
   return {};
  }});
@@ -33,4 +45,7 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  assert.equal(polls,2);
  assert.equal(cards[0].price.textContent,'100.01');
  assert.equal(cards[0].quoteStatus.textContent,'FEED LIVE');
+ assert.equal(scenes[0].scene.dataset.direction,'buy');
+ assert.equal(scenes[0].selectors['[data-scene-target]'].textContent,'101.00');
+ assert.equal(cards[0].nextContext.hidden,false);
 });
