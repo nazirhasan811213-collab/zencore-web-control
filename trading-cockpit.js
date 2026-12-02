@@ -263,8 +263,14 @@
    fields.nextEntryPrice.textContent=format(scan.entryPrice,symbol);
    fields.nextSuggestion.textContent=scan.suggestion;
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
-   fields.nextContext.hidden=!guide.guidance;
-   fields.nextContext.textContent=guide.guidance||'';
+   const horizon=Live.activeThreeCandleGuide(v,current,now);
+   const directional=['BUY','SELL'].includes(horizon.state);
+   const timeframe='TF'+tf+' · 3 candle ('+(3*tf)+' min)';
+   fields.nextHorizon.textContent=timeframe+' · '+(directional?horizon.state+' · Julat '+format(horizon.low,symbol)+' – '+format(horizon.high,symbol):'Tunggu');
+   fields.nextContext.hidden=false;
+   fields.nextContext.textContent=directional
+    ?horizon.reason+' Paras batal '+format(horizon.invalidation,symbol)+'.'
+    :horizon.reason;
    fields.nextMetrics.hidden=!guide.plan;
    fields.nextStop.textContent=format(guide.plan?.stop,symbol);
    fields.nextTarget.textContent=format(guide.plan?.target,symbol);
@@ -273,7 +279,7 @@
    fields.nextGeometry.textContent=guide.rewardRisk
     ?'Nisbah ke TP1 pada entry '+guide.rewardRisk.planned.toFixed(2)+':1. Pada harga Pine terbaru '+guide.rewardRisk.current.toFixed(2)+':1 (potensi ke TP1 bagi setiap 1 unit risiko ke SL).'+
      (guide.obstruction===null?'':' Halangan sebelum TP1 di '+format(guide.obstruction,symbol)+'.')+
-     (guide.coverage===null?'':' Liputan data setup '+guide.coverage+'%.')
+     (guide.coverage===null?'':' Liputan data setup '+guide.coverage+'%.')+(guide.guidance?' '+guide.guidance:'')
     :'Semak semula pelan apabila harga entry, stop loss dan TP1 tersedia.';
    renderPineEvidence(fields.pineEvidence,pine);
    const labels=['Feed','SOLID','SOP'];
