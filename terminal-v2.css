@@ -712,3 +712,5 @@ body.dashboard-settings-view .settings-panel input[type="number"],
 .dashboard-scanner .scanner-ai-details summary {cursor:pointer;font-weight:700}
 .dashboard-scanner .scanner-ai-details ol {padding-left:20px;margin:8px 0;display:grid;gap:5px}
 .dashboard-scanner .scanner-ai-details .scanner-ai-sources {font-size:11px}
+
+.dashboard-scanner .scanner-ai-guide .scanner-ai-horizon {margin-top:8px;padding-top:7px;border-top:1px solid #45615f;font-weight:700;color:#c6ede0}
