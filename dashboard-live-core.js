@@ -229,5 +229,33 @@
    against.length?'Tunggu '+against.join(' dan ')+' menyokong arah '+side+'.':'Tunggu sehingga kad ini memaparkan harga entry yang disahkan.');
 
  }
- return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,setupEvidence,pineEvidence};
+ function tradeGuide(view,scan,{evidence,outlook}={}){
+  const m=view?.market||{},s=m.strategyNormal?.sop||{};
+  const entry=scan.entryPrice,sl=number(scan.levels.sl),tp=number(scan.levels.tp1),price=number(m.price);
+  const side=scan.tone==='buy'?'BUY':scan.tone==='sell'?'SELL':null;
+  const sign=side==='BUY'?1:-1;
+  const qualified=entry>0&&!!side;
+  const rewardRisk=qualified?{planned:(tp-entry)/(entry-sl),current:(tp-price)/(price-sl)}:null;
+  const obstacle=number(evidence?.obstacle);
+  const obstruction=qualified&&obstacle>0&&sign*(obstacle-price)>0&&sign*(tp-obstacle)>0?obstacle:null;
+  const indicators=[['Trend HEMA',scan.readings.hema],['Momentum WaveTrend',scan.readings.wave]]
+   .filter(([,value])=>['BUY','SELL','Mendatar'].includes(value)).map(([name,value])=>name+' '+value);
+  if(scan.readings.forecast!=='—')indicators.push('Ramalan Pine '+scan.readings.forecast);
+  const context=qualified&&['BUY','SELL'].includes(outlook?.state)&&Number(view.timeframe)===1?outlook.state:null;
+  const higherTf=s.advisor?.mtfOverall;
+  if(indicators.length&&typeof higherTf==='string'&&higherTf.trim()&&higherTf!=='—')
+   indicators.push('Trend pelbagai timeframe '+higherTf);
+  const regime=view?.directionalStrength?.conditions?.regime;
+  const atr=number(evidence?.atr);
+  if(indicators.length&&typeof regime==='string'&&regime.trim())indicators.push('Keadaan pasaran '+regime);
+  if(indicators.length&&atr>0)indicators.push('ATR '+atr.toFixed(2)+' (julat turun naik)');
+  const guidance=!qualified&&indicators.length&&s.entrySafety?.chopBlocked===true?'Pergerakan harga tidak stabil. Tunggu sekatan libas dilepaskan.'
+   :obstruction!==null?'Ada paras halangan sebelum TP1. Semak zon itu pada carta sebelum masuk.'
+   :context&&context!==side?'Pandangan M1 lima minit bercanggah dengan setup. Semak carta dahulu sebelum tambah posisi.'
+   :qualified&&sign*(price-entry)>0?'Harga sudah bergerak dari entry menuju TP1. Bandingkan baki sasaran dengan jarak ke stop loss sebelum mempertimbangkan entry lewat.':null;
+  return {guidance,indicators,rewardRisk,obstruction,
+   plan:qualified?{stop:sl,target:tp}:null,
+   coverage:qualified&&evidence?.assessment?.status==='AVAILABLE'&&evidence.scope==='Setup'?evidence.coverage:null};
+ }
+ return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,setupEvidence,pineEvidence};
 });
