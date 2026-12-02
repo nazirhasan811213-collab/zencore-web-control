@@ -257,5 +257,55 @@
    plan:qualified?{stop:sl,target:tp}:null,
    coverage:qualified&&evidence?.assessment?.status==='AVAILABLE'&&evidence.scope==='Setup'?evidence.coverage:null};
  }
- return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,setupEvidence,pineEvidence};
+ function projectThreeCandles(candles,market,tf,now=Date.now()){
+  const minutes=Number(tf),interval=minutes*60000;
+  if(![1,15].includes(minutes))return null;
+  const horizon=3*interval,from=Math.floor(now/horizon)*horizon,until=from+horizon;
+  const wait=reason=>({state:'WAIT',from,until,reason});
+  const price=number(market?.price);
+  if(!(price>0))return wait('Tunggu harga Pine terkini.');
+  const rows=candles.filter(c=>c.symbol===market.symbol&&String(c.timeframe)===String(tf));
+  const closed=rows.filter(c=>c.confirmed===true&&c.time<from);
+  const [previous,last]=closed.slice(-2);
+  if(last?.time!==from-interval||previous?.time!==from-2*interval)
+   return wait('Tunggu dua candle berturutan yang sudah tutup.');
+  const direction=c=>{
+   const fields=[c.close,c.open,c.low,c.high,c.hema20,c.hema40,c.waveTrend1,c.waveTrend2,c.basis,c.atr];
+   if(!fields.every(Number.isFinite)||c.atr<=0||c.chopIndex>=61.8)return 0;
+   const sign=Math.sign(c.hema20-c.hema40);
+   return sign*(c.waveTrend1-c.waveTrend2)>0&&sign*(c.close-c.basis)>0&&sign*(c.close-c.open)>0?sign:0;
+  };
+  const sign=direction(last);
+  if(!sign||direction(previous)!==sign||sign*(last.close-previous.close)<=0)
+   return wait('Arah dua candle tutup belum sepadan. Tunggu semakan seterusnya.');
+  const invalidation=sign>0?Math.min(previous.low,last.low):Math.max(previous.high,last.high);
+  const reference=last.close,atr=last.atr;
+  const movement=sign*(reference-previous.close);
+  const barriers=closed.slice(-8,-2).map(c=>sign>0?c.high:c.low)
+   .filter(level=>Number.isFinite(level)&&sign*(level-reference)>0);
+  const gap=Math.min(atr+Math.min(movement,atr*.5),...barriers.map(level=>sign*(level-reference)));
+  if(gap<atr*.25)return wait('Halangan harga terlalu dekat. Tunggu ruang yang lebih jelas.');
+  const target=reference+sign*gap,near=reference+sign*gap*.6;
+  const result={state:sign>0?'BUY':'SELL',from,until,invalidation,reference,
+   low:Math.min(near,target),high:Math.max(near,target),target,reason:'Dua candle tutup searah dengan HEMA, WaveTrend dan Basis.'};
+  const elapsed=rows.filter(c=>c.time>=from&&c.time<=now);
+  const worst=sign>0?Math.min(price,...elapsed.map(c=>number(c.low)??price)):Math.max(price,...elapsed.map(c=>number(c.high)??price));
+  const best=sign>0?Math.max(price,...elapsed.map(c=>number(c.high)??price)):Math.min(price,...elapsed.map(c=>number(c.low)??price));
+  return threeCandleStatus(result,worst,best);
+ }
+ function threeCandleStatus(guide,adverse,favorable=adverse){
+  const sign=guide.state==='BUY'?1:guide.state==='SELL'?-1:0;
+  if(!sign)return guide;
+  if(sign*(adverse-guide.invalidation)<=0)return {...guide,state:'WAIT',reason:'Paras batal disentuh. Tunggu semakan seterusnya.'};
+  if(sign*(favorable-guide.target)>=0)return {...guide,state:'WAIT',reason:'Harga sudah sampai ke hujung julat. Jangan kejar harga.'};
+  return guide;
+ }
+ function activeThreeCandleGuide(view,live,now=Date.now()){
+  const guide=view?.guide3;
+  const price=number(view?.market?.price);
+  if(!live||!(price>0))return {state:'WAIT',reason:'Tunggu feed Pine kembali segar.'};
+  if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Menunggu semakan dua candle yang sudah tutup.'};
+  return threeCandleStatus(guide,price);
+ }
+ return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence};
 });
