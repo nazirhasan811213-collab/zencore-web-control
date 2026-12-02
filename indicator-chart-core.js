@@ -25,7 +25,9 @@ function planOverlay(m){
   plan.tp5=finite(visual.tp5)?visual.tp5:entry+sign*8;
   if(sign*(plan.tp4-tp3)<=0||sign*(plan.tp5-plan.tp4)<=0){delete plan.tp4;delete plan.tp5;}
  }
- return {side,plan,startedAt:n.sop?.currentBar?.time&&native?Math.floor(meta.completedAt/(Number(m.timeframe)*60000))*Number(m.timeframe)*60000:null,
+ const bucket=Number(m.timeframe)*60000;
+ const anchor=time=>finite(time)&&time>0&&bucket>0?Math.floor(time/bucket)*bucket:null;
+ return {side,plan,startedAt:native?anchor(meta.completedAt):null,solidStartedAt:anchor(meta.sourceSetupAt),
   solid:finite(meta.sourceEntry)&&meta.sourceEntry>0?meta.sourceEntry:null,
   zone:native?[sl+(entry-sl)*.786,sl+(entry-sl)*.236]:null};
 }
