@@ -163,7 +163,7 @@
    warnings:Array.isArray(assessment?.warnings)?assessment.warnings:[],
    missing:assessment?[]:(setup?.missing??[]),at};
  }
- function scanner(view,{live=false,entryReady=false,mt5Ready=false,autoOn=false}={}){
+ function scanner(view,{live=false,entryReady=false,mt5Ready=false,autoOn=null}={}){
   const m=view?.market||{},n=m.strategyNormal||{},s=n.sop||{};
   const candidateSide=(entryReady?view?.scannerPlan?.side:null)??n.side;
   const side=['BUY','SELL'].includes(candidateSide)?candidateSide:null;
@@ -188,16 +188,46 @@
    levels.tp4=entry+sign*6;
    levels.tp5=entry+sign*8;
   }
-  if(!live)return {title:'Tunggu feed Pine',detail:'Semak sambungan data atau buka analisis semula apabila bacaan live diterima.',readings,levels,steps:['wait','wait','wait'],status:'Data belum segar',tone:'wait'};
+  const steps=[live?'pass':'wait',solid?'pass':'wait','wait'];
+  const guide=(title,detail,suggestion,{entryPrice=null,status=side?'Bias '+side:'Menunggu setup',tone='wait'}={})=>
+   ({title,detail,suggestion,entryPrice,readings,levels,steps,status,tone});
+  if(!live)return guide('Jangan masuk dahulu','Data pasaran belum dikemas kini.',
+   'Tunggu feed Pine kembali segar sebelum semak setup.',{status:'Data belum segar'});
+
   if(entryReady&&side){
-   const detail=!mt5Ready?'Sambungan MT5 belum sedia. Semak status Connector sebelum tindakan seterusnya.'
-    :autoOn?'Pantau status order dan posisi MT5 untuk sahkan penghantaran.'
-    :'Semak kawalan Auto Trade dan pelan risiko sebelum membuat keputusan.';
-   return {title:mt5Ready?'Semak status order '+side:'Semak sambungan MT5', detail,readings,levels,steps:['pass','pass','pass'],status:'SOP lulus · '+side,tone:side.toLowerCase()};
+   steps.fill('pass');
+   const sign=side==='BUY'?1:-1,sl=number(plan?.sl),tp1=number(plan?.tp1),price=number(m.price);
+   if(!(entry>0&&sl>0&&tp1>0&&sign*(entry-sl)>0&&sign*(tp1-entry)>0&&price>0)){
+    return guide('Tunggu harga lengkap','Harga semasa atau paras pelan belum lengkap.',
+     'Tunggu harga entry, stop loss dan sasaran pertama dipaparkan dengan jelas.');
+   }
+   if(sign*(price-sl)<=0||sign*(price-tp1)>=0){
+    const stopped=sign*(price-sl)<=0;
+    return guide('Tunggu setup baharu',stopped?'Harga sudah menyentuh paras batal.':'Harga sudah sampai ke sasaran pertama.',
+     'Semak posisi sedia ada di MT5 dan tunggu signal baharu sebelum buka posisi lagi.');
+   }
+   if(!mt5Ready)return guide('Semak sambungan MT5','Setup dikesan. Status sambungan MT5 belum sedia.',
+    'Semak Connector dan tunggu MT5 bersambung sebelum hantar sebarang order.');
+   const qualified={entryPrice:entry,status:'SOP lulus · '+side,tone:side.toLowerCase()};
+   if(autoOn===true)return guide('Semak order '+side+' di MT5','Auto Trade aktif. Harga di bawah ialah paras entry dalam pelan Pine.',
+    'Semak Order dan Posisi di MT5 dahulu. Elakkan buka order manual bagi setup yang sama.',qualified);
+   if(autoOn===null)return guide('Semak status Auto Trade','Setup '+side+' dikesan. Status Auto Trade belum dapat disahkan.',
+    'Semak Auto Trade dan posisi di MT5 sebelum pertimbangkan sebarang order.',qualified);
+   return guide('Semak pelan '+side,'Auto Trade tidak aktif. Setup ini mempunyai paras entry dan stop loss.',
+    'Bandingkan harga semasa dengan harga entry. Jika harga sudah bergerak jauh, tunggu setup baharu.',qualified);
   }
+
   const reason=typeof n.reason==='string'?n.reason.trim():'';
   const expired=n.lifecycleState==='EVENT_EXPIRED'||s.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(reason);
-  return {title:expired?'Tunggu setup baharu':solid?'Tunggu pengesahan SOP':'Tunggu SOLID',detail:reason||'Pantau arah HEMA dan WaveTrend pada timeframe ini.',readings,levels,steps:['pass',solid?'pass':'wait','wait'],status:side?'Bias '+side:'Menunggu setup',tone:'wait'};
+  if(expired)return guide('Tunggu setup baharu','Signal terdahulu sudah tidak digunakan.',
+   'Tunggu signal baharu bersama harga entry sebelum mempertimbangkan order.');
+  if(!solid)return guide('Tunggu signal SOLID','Belum ada signal SOLID BUY atau SELL yang aktif.',
+   'Pantau kad ini sehingga signal muncul dan semakan setup selesai.');
+  const against=[['trend HEMA',readings.hema],['momentum WaveTrend',readings.wave]]
+   .filter(([,reading])=>['BUY','SELL'].includes(reading)&&reading!==side).map(([label])=>label);
+  return guide('Tunggu pengesahan entry','Signal '+side+' dikesan. Syarat untuk entry belum lengkap.',
+   against.length?'Tunggu '+against.join(' dan ')+' menyokong arah '+side+'.':'Tunggu sehingga kad ini memaparkan harga entry yang disahkan.');
+
  }
  return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,setupEvidence,pineEvidence};
 });
