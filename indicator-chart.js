@@ -8,7 +8,7 @@
   let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0;
   const derived=[3,5].includes(Number(tf)),sourceTf=derived?'1':String(tf);
   const sourceLabel=derived?'OHLC daripada Pine M1':'Data Pine';
-  const layers={hema:!derived,basis:!derived,plan:!derived,wave:!derived,labels:!derived};
+  const layers={hema:!derived,basis:false,plan:!derived,wave:false,labels:!derived};
   const fmt=v=>Number.isFinite(v)?v.toFixed(symbol==='XAUUSD'?3:2):'—';
   const box=node('section',null,'zc-indicator-chart');box.setAttribute('aria-label','Chart indikator ZenCore TF'+tf);
   const top=node('div',null,'zc-chart-top'),heading=node('div'),badge=node('span','TUNGGU FEED','zc-chart-status');
@@ -20,7 +20,7 @@
   }
   if(!derived)for(const [key,label] of [['hema','HEMA'],['basis','Basis'],['plan','Pelan'],['wave','WaveTrend'],['labels','Label Pine']]){
    const button=node('button',label);
-   button.type='button';button.setAttribute('aria-pressed','true');
+   button.type='button';button.setAttribute('aria-pressed',String(layers[key]));
    button.onclick=()=>{layers[key]=!layers[key];button.setAttribute('aria-pressed',String(layers[key]));draw();};
    controls.append(button);
   }
@@ -35,10 +35,10 @@
   box.append(readout,stage,note);host.append(box);
   function draw(){
    if(closed)return;
-   const rect=stage.getBoundingClientRect();if(rect.width<20)return;
+   const rect=stage.getBoundingClientRect();if(rect.width<220)return;
    const w=Math.round(rect.width),h=Math.round(rect.height),dpr=Math.min(window.devicePixelRatio||1,2);
    canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';
-   const ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);ctx.fillStyle='#07131e';ctx.fillRect(0,0,w,h);
+   const ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);ctx.fillStyle='#111315';ctx.fillRect(0,0,w,h);
    points=Core.merge(points,null,sourceTf);
    const candles=derived?Core.aggregateM1(points,tf,symbol):points;
    const data=candles.slice(-visible),last=data.at(-1);
@@ -52,33 +52,56 @@
    const overlay=layers.plan?Core.planOverlay(market):null,plan=overlay?.plan??{},side=overlay?.side;
    const levels=Object.keys(plan);
    const values=data.flatMap(p=>[p.low,p.high,...(layers.hema?[p.hema20,p.hema40]:[]),...(layers.basis?[p.basis]:[])]).filter(Number.isFinite);
-   values.push(...levels.map(k=>plan[k]));
+   const price=last.close;
+   values.push(price,...levels.map(k=>plan[k]));
    if(layers.plan)values.push(...data.map(p=>p.solidTrail).filter(Number.isFinite));
    if(overlay?.solid!==null&&Number.isFinite(overlay?.solid))values.push(overlay.solid);
    let min=Math.min(...values),max=Math.max(...values),range=Math.max(max-min,.1);min-=range*.13;max+=range*.16;range=max-min;
-   const left=12,right=w<500?91:106,topY=24,waveHeight=layers.wave&&h>=260?68:0,bottom=h-32-waveHeight,plotW=w-left-right,plotH=bottom-topY;
-   const step=plotW/Math.max(data.length,12),x=i=>left+(i+.5)*step,y=v=>topY+(max-v)/range*plotH;
-   ctx.font='11px system-ui';ctx.lineWidth=1;
-   for(let i=0;i<=5;i++){const yy=topY+i*plotH/5;ctx.strokeStyle='#18303e';ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right+2,yy);ctx.stroke();ctx.fillStyle='#8ba3b5';ctx.fillText(fmt(max-i*range/5),w-right+7,yy+4);}
-   const setupIndex=overlay?.startedAt?data.findIndex(p=>p.time>=overlay.startedAt):-1;
-   const startX=setupIndex>0?x(setupIndex):left;
+   const left=12,right=w-83,topY=24,waveHeight=layers.wave&&h>=260?68:0,bottom=h-32-waveHeight;
+   const plotW=right-left,plotH=bottom-topY;
+   const reserve=levels.length?Math.min(175,plotW*.3):Math.max(8,plotW*.06);
+   const step=(plotW-reserve)/Math.max(data.length,12);
+   const x=i=>left+(i+.5)*step,y=v=>topY+(max-v)/range*plotH;
+   const labelX=left+plotW-reserve+5;
+   const startX=time=>{
+    if(!time||time<data[0].time)return left;
+    const index=data.findIndex(p=>p.time>=time);
+    return index===-1?x(data.length-1):Math.max(left,x(index));
+   };
+   const line=(x1,y1,x2,y2,color,width=1)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+   };
+   ctx.font='11px system-ui';
+   for(let i=0;i<=8;i++){
+    const yy=topY+i*plotH/8;
+    line(left,yy,right,yy,'#202426');
+    ctx.fillStyle='#a3adb2';ctx.fillText(fmt(max-i*range/8),right+7,yy+4);
+   }
+   for(let i=0;i<=6;i++)line(left+i*plotW/6,topY,left+i*plotW/6,bottom,'#202426');
    if(overlay?.zone){
-    const [a,b]=overlay.zone.map(y);
-    ctx.fillStyle='#e2b65d22';
-    ctx.fillRect(startX,Math.min(a,b),w-right-startX,Math.abs(a-b));
+    const [a,b]=overlay.zone.map(y),zoneX=startX(overlay.startedAt);
+    const box=[zoneX,Math.min(a,b),labelX-zoneX,Math.abs(a-b)];
+    ctx.fillStyle='#ffd82627';ctx.fillRect(...box);
+    ctx.strokeStyle='#ddbb4488';ctx.lineWidth=1;ctx.strokeRect(...box);
    }
    // Draw only received points. Missing feed intervals are never interpolated.
    if(layers.hema)for(let i=1;i<data.length;i++){
     const a=data[i-1],b=data[i];if(b.time-a.time>Number(tf)*60000||![a.hema20,a.hema40,b.hema20,b.hema40].every(Number.isFinite))continue;
-    ctx.fillStyle=b.hema20>=b.hema40?'#27d5ae24':'#f2718524';ctx.beginPath();ctx.moveTo(x(i-1),y(a.hema20));ctx.lineTo(x(i),y(b.hema20));ctx.lineTo(x(i),y(b.hema40));ctx.lineTo(x(i-1),y(a.hema40));ctx.closePath();ctx.fill();
+    const trend=b.hema20>b.hema40?'0,255,187':'255,17,0';
+    ctx.fillStyle='rgba('+trend+',.30)';ctx.beginPath();ctx.moveTo(x(i-1),y(a.hema20));ctx.lineTo(x(i),y(b.hema20));ctx.lineTo(x(i),y(b.hema40));ctx.lineTo(x(i-1),y(a.hema40));ctx.closePath();ctx.fill();
+    for(const key of ['hema20','hema40'])line(x(i-1),y(a[key]),x(i),y(b[key]),'rgba('+trend+',.34)');
    }
-   for(const [key,color] of [...(layers.hema?[['hema20','#45ddbd'],['hema40','#eeaf67']]:[]),...(layers.basis?[['basis','#c7a2ff']]:[])]){
-    ctx.strokeStyle=color;ctx.lineWidth=1.7;ctx.beginPath();let started=false,prev=null;
-    data.forEach((p,i)=>{if(!Number.isFinite(p[key])){started=false;return;}if(!started||p.time-prev>Number(tf)*60000)ctx.moveTo(x(i),y(p[key]));else ctx.lineTo(x(i),y(p[key]));started=true;prev=p.time;});ctx.stroke();
+   if(layers.basis){
+    ctx.strokeStyle='#ad7dcf';ctx.lineWidth=1;ctx.beginPath();let prev=null;
+    data.forEach((p,i)=>{
+     if(!Number.isFinite(p.basis)){prev=null;return;}
+     if(prev===null||p.time-prev>Number(tf)*60000)ctx.moveTo(x(i),y(p.basis));else ctx.lineTo(x(i),y(p.basis));
+     prev=p.time;
+    });ctx.stroke();
    }
    const body=Math.max(2,Math.min(11,step*.65));
    data.forEach((p,i)=>{
-    const xx=x(i),up=p.close>=p.open;ctx.strokeStyle=ctx.fillStyle=p.barColor??(up?'#4bd8b4':'#f47788');ctx.lineWidth=1;
+    const xx=x(i),up=p.close>=p.open;ctx.strokeStyle=ctx.fillStyle=p.barColor??(up?'#26a69a':'#ef5350');ctx.lineWidth=1;
     ctx.beginPath();ctx.moveTo(xx,y(p.high));ctx.lineTo(xx,y(p.low));ctx.stroke();ctx.fillRect(xx-body/2,Math.min(y(p.open),y(p.close)),body,Math.max(1.5,Math.abs(y(p.open)-y(p.close))));
    });
    if(layers.plan){
@@ -94,7 +117,7 @@
     const bars=new Map(data.map((p,i)=>[p.time,i])),labels=new Map();
     for(const p of data)for(const a of p.annotations??[]){
      const index=bars.get(a[0]);
-     if(index!==undefined&&!(data[index].solid&&/solid entry|(?:BUY|SELL) SOLID V7/i.test(a[2])))labels.set(JSON.stringify(a),a);
+     if(index!==undefined&&!(data[index].solid&&/solid entry/i.test(a[2])))labels.set(JSON.stringify(a),a);
     }
     ctx.font='10px system-ui';
     for(const [index,price,text] of [...labels.values()].slice(-36)){
@@ -102,9 +125,9 @@
      if(yy<topY||yy>bottom)continue;
      const words=text.split('\n').slice(0,2).map(t=>t.slice(0,44));
      const width=Math.max(...words.map(t=>ctx.measureText(t).width))+12;
-     const xx=Math.max(left,Math.min(w-right-width,x(bars.get(index))-width/2));
+     const xx=Math.max(left,Math.min(right-width,x(bars.get(index))-width/2));
      const boxY=Math.max(topY,Math.min(bottom-words.length*12-5,yy-9));
-     ctx.fillStyle=/CLOSE ALL|SELL|REJECT|STOPLOSS/i.test(text)?'#a9394d':/CLOSE SEPARUH|FIGHTER/i.test(text)?'#9a5f12':'#246b56';
+     ctx.fillStyle=/CLOSE SEPARUH|SOLID V7/i.test(text)?'#e99619':/SELL|REJECT|CLOSE ALL|STOPLOSS/i.test(text)?'#d8384f':/Momentum Buy/i.test(text)?'#3561e0':'#08835c';
      ctx.fillRect(xx,boxY,width,words.length*12+5);
      ctx.fillStyle='#fff';
      words.forEach((t,i)=>ctx.fillText(t,xx+6,boxY+11+i*12));
@@ -116,7 +139,7 @@
     const caption='SOLID ENTRY '+p.solid+(Number.isFinite(p.solidPrice)?' · '+fmt(p.solidPrice):'');
     ctx.font='bold 10px system-ui';
     const width=ctx.measureText(caption).width+12;
-    const px=Math.max(left,Math.min(w-right-width,xx-width/2));
+    const px=Math.max(left,Math.min(right-width,xx-width/2));
     const anchor=y(buy?p.low:p.high);
     const py=Math.max(topY,Math.min(bottom-18,anchor+(buy?10:-29)));
     ctx.fillStyle=ctx.strokeStyle=buy?'#23775d':'#aa394c';
@@ -125,23 +148,40 @@
     ctx.fillStyle='#fff';ctx.fillText(caption,px+6,py+12);
    });
    const tags=[];
+   const levelColors={sl:'#ff4057',entry:'#ffa51d',tp1:'#16dc91',tp2:'#16dc91',tp3:'#16dc91',tp4:'#13a99e',tp5:'#14c9e2'};
    if(Number.isFinite(overlay?.solid)){
-    const sy=y(overlay.solid);
-    ctx.strokeStyle=side==='BUY'?'#8affc9':'#ff9cac';
-    ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(startX,sy);ctx.lineTo(w-right,sy);ctx.stroke();ctx.setLineDash([]);
-    tags.push({label:'SOLID '+fmt(overlay.solid),yy:sy,color:ctx.strokeStyle});
+    const yy=y(overlay.solid),color=side==='BUY'?'#199d68':'#e74054';
+    ctx.setLineDash([6,5]);line(startX(overlay.solidStartedAt??overlay.startedAt),yy,labelX,yy,color,1.5);ctx.setLineDash([]);
+    tags.push({label:'SOLID '+side+' '+fmt(overlay.solid),yy,color,ink:'#fff'});
    }
-   for(const k of levels){
-    const yy=y(plan[k]),color=k==='sl'?'#f47788':k==='entry'?'#e2ecf7':'#4bd8b4';ctx.strokeStyle=color;ctx.lineWidth=.9;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(startX,yy);ctx.lineTo(w-right+3,yy);ctx.stroke();ctx.setLineDash([]);tags.push({label:k.toUpperCase()+' '+fmt(plan[k]),yy,color});
+   for(const key of levels){
+    const yy=y(plan[key]),color=levelColors[key];
+    line(startX(overlay.startedAt),yy,labelX,yy,color,1.5);
+    tags.push({label:(key==='entry'?'ENTRY '+side:key.toUpperCase())+' '+fmt(plan[key]),yy,color,ink:'#131719'});
    }
-   tags.sort((a,b)=>a.yy-b.yy);let prior=-100;
-   for(const tag of tags){const yy=Math.min(bottom,Math.max(topY,tag.yy,prior+14));prior=yy;ctx.fillStyle='#091923';ctx.fillRect(w-right+3,yy-9,right-5,14);ctx.fillStyle=tag.color;ctx.font='bold 10px system-ui';ctx.fillText(tag.label,w-right+7,yy+2);}
+   tags.sort((a,b)=>a.yy-b.yy);
+   let previous=topY-18;
+   for(const [i,tag] of tags.entries()){
+    const yy=Math.min(bottom-9-(tags.length-i-1)*18,Math.max(previous+18,tag.yy));
+    previous=yy;
+    ctx.font='bold 10px system-ui';
+    const width=Math.min(right-labelX-2,ctx.measureText(tag.label).width+16);
+    line(labelX,tag.yy,labelX+6,yy,tag.color);
+    ctx.fillStyle=tag.color;
+    ctx.beginPath();ctx.moveTo(labelX,yy);ctx.lineTo(labelX+6,yy-8);ctx.lineTo(labelX+width,yy-8);
+    ctx.lineTo(labelX+width,yy+8);ctx.lineTo(labelX+6,yy+8);ctx.closePath();ctx.fill();
+    ctx.fillStyle=tag.ink;ctx.fillText(tag.label,labelX+8,yy+3,width-10);
+   }
+   const priceY=y(price),priceColor=last.close>=last.open?'#15957f':'#e44951';
+   ctx.setLineDash([2,4]);line(left,priceY,right,priceY,priceColor);ctx.setLineDash([]);
+   ctx.fillStyle=priceColor;ctx.fillRect(right+2,priceY-8,w-right-4,16);
+   ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.fillText(fmt(price),right+7,priceY+3);
    if(waveHeight){
     const waves=data.flatMap(p=>[p.waveTrend1,p.waveTrend2]).filter(Number.isFinite);
     const a=Math.min(0,...waves),b=Math.max(0,...waves);
     const waveY=v=>bottom+15+(b-v)*39/Math.max(1,b-a);
-    ctx.strokeStyle='#263c46';ctx.beginPath();ctx.moveTo(left,bottom+5);ctx.lineTo(w-right,bottom+5);ctx.stroke();
-    ctx.fillStyle='#a7bfca';ctx.font='10px system-ui';ctx.fillText('WaveTrend',w-right+6,bottom+19);
+    ctx.strokeStyle='#263c46';ctx.beginPath();ctx.moveTo(left,bottom+5);ctx.lineTo(right,bottom+5);ctx.stroke();
+    ctx.fillStyle='#a7bfca';ctx.font='10px system-ui';ctx.fillText('WaveTrend',right+6,bottom+19);
     for(const [key,color] of [['waveTrend1','#5fe1cc'],['waveTrend2','#f2bd78']]){
      ctx.strokeStyle=color;ctx.beginPath();let prev=null;
      data.forEach((p,i)=>{
