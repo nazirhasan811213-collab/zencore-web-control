@@ -692,3 +692,12 @@ body.dashboard-settings-view .settings-panel input[type="number"],
  .dashboard-scanner .scanner-grid {grid-template-columns:minmax(0,1fr)}
  .dashboard-scanner .scanner-dial {width:min(100%,216px)}
 }
+
+.dashboard-scanner .scanner-entry-price,.dashboard-scanner .scanner-ai-guide {box-sizing:border-box;width:100%;border-radius:8px;padding:9px 12px}
+.dashboard-scanner .scanner-entry-price {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;border:1px solid #5e5847;background:#171f26;color:#f5e3b7}
+.dashboard-scanner .scanner-entry-price[hidden] {display:none}
+.dashboard-scanner .scanner-entry-price span,.dashboard-scanner .scanner-ai-guide span {font-size:12px;font-weight:700}
+.dashboard-scanner .scanner-entry-price small {color:#adc1c7;margin-left:5px}
+.dashboard-scanner .scanner-entry-price strong {font-size:clamp(17px,3vw,23px);font-variant-numeric:tabular-nums}
+.dashboard-scanner .scanner-ai-guide {border:1px solid #385b61;background:#11292d;color:#abddd3}
+.dashboard-scanner .scanner-ai-guide p {margin:3px 0 0;font-size:13px}
