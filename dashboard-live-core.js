@@ -14,7 +14,7 @@
   if(!pushed?.market)return polled;
   if(!polled?.market)return {...polled,...pushed,entryReady:pushed.entryReady===true};
   const at=view=>number(view.market.signalObservedAt)??number(view.market.receivedAt)??0;
-  return at(pushed)>at(polled)?{...polled,...pushed,entryReady:pushed.entryReady===true}:polled;
+  return at(pushed)>at(polled)?{...polled,...pushed,entryReady:pushed.entryReady===true,entryReadyUntil:pushed.entryReadyUntil,scannerPlan:pushed.scannerPlan}:polled;
  }
  function context(view,now=Date.now()){
   if(!available(view,now))return null;
@@ -77,5 +77,235 @@
    tf1:positions?positions.filter(p=>(p.strategyMode||'TF2_SCALPING')==='TF2_SCALPING').length:null,
    tf15:positions?positions.filter(p=>p.strategyMode==='TF15_INTRA').length:null};
  }
- return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis};
+ function pineEvidence(m={},side){
+  const n=m.strategyNormal??{},s=n.sop??{},meta=m.setupMeta??{},advisor=s.advisor??meta.dashboardAi??{};
+  const dashboard=advisor.dashboard??m.dashboard??{},signals=advisor.chartSignals??{},management=m.positionManagement??{};
+  const fmt=value=>number(value)===null?'—':number(value).toLocaleString('en-US',{maximumFractionDigits:3});
+  const label=value=>typeof value==='string'&&value.trim()?value.trim():'—';
+  const change=(a,b,up,down)=>number(a)===null||number(b)===null?'—':number(a)>number(b)?up:number(a)<number(b)?down:'Mendatar';
+  const state=value=>value===true?'Lulus':value===false?'Tunggu':'—';
+  const move=(name,buy,sell)=>side==='BUY'?buy?name:'':side==='SELL'?sell?name:'':'';
+  const bar=s.currentBar??m;
+  const open=number(bar.open),close=number(bar.close);
+  const wt1=m.waveTrend1??s.hema1?.waveTrend1,wt2=m.waveTrend2??s.hema1?.waveTrend2;
+  const hema=change(m.hemaFast??m.hema20,m.hemaSlow??m.hema40,'BUY','SELL');
+  const wave=change(wt1,wt2,'BUY','SELL');
+  const forecast=label(s.forecast??m.normal3Forecast);
+  const checklist=[
+   ['WaveTrend',m.normal3Sop1],['Harga vs Basis',m.normal3Sop2],['Trend HEMA',m.normal3Sop3],
+   ['Warna candle',m.normal3Sop4],['HEMA rujukan',m.normal3Sop5]
+  ];
+  const against=[move('HEMA',hema==='SELL',hema==='BUY'),move('WaveTrend',wave==='SELL',wave==='BUY'),
+   move('Forecast',/^BEARISH/i.test(forecast),/^BULLISH/i.test(forecast))].filter(Boolean);
+  const setupSide=['BUY','SELL'].includes(side)?side:null;
+  const sameSopSide=!!setupSide&&(!m.normal3Side||m.normal3Side===side);
+  const failed=sameSopSide?checklist.filter(([,pass])=>pass===false).map(([name])=>name):[];
+  const activeSignals=[
+   signals.primaryBuy===true?'Primary BUY':'',signals.primarySell===true?'Primary SELL':'',
+   signals.solidPulse===true?'SOLID':'',signals.momentumBuy===true?'Momentum BUY':'',
+   signals.momentumSell===true?'Momentum SELL':'',signals.reentry&&signals.reentry!=='NONE'?label(signals.reentry):''
+  ].filter(Boolean);
+  return {against,failed,groups:[
+   ['Trend dan momentum',[
+    ['HEMA',hema],['WaveTrend',wave],['WT1 / WT2',fmt(wt1)+' / '+fmt(wt2)],
+    ['EMA 9 / 20 / 50',[m.ema9,m.ema20,m.ema50].map(fmt).join(' / ')],
+    ['Basis',fmt(m.basis)],['RSI',fmt(m.rsi)],
+    ['Candle',open===null||close===null?'—':change(close,open,'Bullish','Bearish')],
+    ['OHLC',[bar.open,bar.high,bar.low,bar.close].map(fmt).join(' / ')],
+    ['Status candle',bar.confirmed===true?'Tutup':bar.confirmed===false?'Sedang berjalan':'—'],
+    ['Trend MTF',label(advisor.mtfOverall)],['Skor MTF',fmt(s.mtfScore??advisor.mtfScore)],
+    ['Ringkasan MTF',label(advisor.mtfSummary)],['Forecast / Power',forecast+' / '+fmt(s.marketPower??m.normal3MarketPower)]
+   ]],
+   ['Struktur dan volum',[
+    ['Struktur market',label(dashboard.structure??advisor.trend)],['Permintaan',label(dashboard.demand)],
+    ['Zon bekalan / permintaan',label(dashboard.supplyDemand)],['Order block',label(dashboard.obPrediction)],
+    ['Chop Index',fmt(m.chopIndex??s.chopIndex??dashboard.chop)],['ATR',fmt(s.atrReference??m.atr)],
+    ['Volume relatif',fmt(m.relativeVolume??dashboard.relativeVolume)],['Volume',fmt(dashboard.volume)],
+    ['Risiko Pine',label(dashboard.risk)],['DXY',label(dashboard.dxy)],['Whales',label(dashboard.whales)],
+    ['Tiga candle seterusnya',label(dashboard.next3Bars)],['Bintang confluence',fmt(m.confluenceStars??dashboard.stars)]
+   ]],
+   ['SOP dan pengurusan Pine',[
+    ...checklist.map(([name,value])=>[name,sameSopSide?state(value):'—']),
+    ['Harga lepas SOLID',sameSopSide?state(m.normal3PricePastEntry):'—'],
+    ['Sekatan libas',s.entrySafety?.chopBlocked===true?'Disekat':s.entrySafety?.chopBlocked===false?'Lepas':'—'],
+    ['Signal carta',activeSignals.join(' · ')||'—'],
+    ['Kitaran',label(s.cycleKind??meta.cycleKind)],['Status setup',label(n.lifecycleState??s.lifecycleState)],
+    ['StepLock carta',label(management.slLockLabel??m.slLockLabel)],
+    ['SL aktif carta',fmt(management.activeSl??m.activeSl)],['Baki posisi carta',m.exitRemainingPct==null?'—':fmt(m.exitRemainingPct)+'%'],
+    ['Arahan exit Pine',label(management.action??m.positionExitAction)],
+    ['Sebab exit Pine',label(management.reason??m.exitReason)]
+   ]]
+  ]};
+ }
+ function setupEvidence(view,entryReady){
+  const m=view.market,n=m?.strategyNormal||{},side=(entryReady?view.scannerPlan?.side:null)??n.side;
+  const plan=(entryReady?view.scannerPlan:null)??n.plan;
+  const setup=view.assessment;
+  const qualified=setup?.status==='AVAILABLE'&&setup.side===side;
+  const market=view.marketAssessment?.status==='AVAILABLE'?view.marketAssessment:null;
+  const assessment=qualified?setup:market;
+  const samePlan=qualified&&['entry','sl','tp1','tp2','tp3'].every(k=>number(plan?.[k])!==null&&number(plan[k])===number(setup.plan?.[k]));
+  const score=number(setup?.overall);
+  const liveBalance=samePlan&&setup.coverage===100&&score!==null&&score>=0&&score<=100
+   ?{support:score,unmet:100-score}:null;
+  const range=samePlan&&setup.range?.structureAvailable&&Number.isFinite(setup.range.low)&&Number.isFinite(setup.range.high)
+   ?setup.range:null;
+  const lines=Array.isArray(assessment?.groups)?assessment.groups.map(g=>g.name+' '+(g.score===null?'—':g.score+'/'+g.weight)):[];
+  const tf=Number(view.timeframe);
+  const at=number(m?.signalObservedAt)??number(m?.receivedAt);
+  const lag=number(view.transportLagMs)??(at!==null&&number(m?.receivedAt)!==null?Math.max(0,m.receivedAt-at):null);
+  const coverage=number(assessment?.coverage);
+  const atr=number(assessment?.inputs?.atr??m?.atr);
+  const nearest=view.nearbyLevels??{};
+  return {side,assessment,range,liveBalance,pine:pineEvidence(m,side),scope:qualified?'Setup':'Market',lines,lag,coverage,atr,tf,
+   obstacle:range?number(setup.geometry?.directionalObstacle):null,
+   support:number(nearest.supports?.[0]),resistance:number(nearest.resistances?.[0]),
+   warnings:Array.isArray(assessment?.warnings)?assessment.warnings:[],
+   missing:assessment?[]:(setup?.missing??[]),at};
+ }
+ function scanner(view,{live=false,entryReady=false,mt5Ready=false,autoOn=null}={}){
+  const m=view?.market||{},n=m.strategyNormal||{},s=n.sop||{};
+  const candidateSide=(entryReady?view?.scannerPlan?.side:null)??n.side;
+  const side=['BUY','SELL'].includes(candidateSide)?candidateSide:null;
+  const solid=live&&!!side&&(n.solid===true||s.solidHoldActive===true||m.setupMeta?.solidHoldActive===true);
+  const direction=(a,b)=>{
+   const x=number(a),y=number(b);
+   return x===null||y===null?'—':x>y?'BUY':x<y?'SELL':'Mendatar';
+  };
+  const power=number(s.marketPower);
+  const forecast=s.forecast&&s.forecast!=='—'?String(s.forecast)+(power!==null&&power>=0&&power<=100?' · '+power+'%':''):'—';
+  const readings={
+   hema:live?direction(m.hemaFast??m.hema20,m.hemaSlow??m.hema40):'—',
+   wave:live?direction(m.waveTrend1,m.waveTrend2):'—',
+   momentum:live?(m.momentum||s.advisor?.momentum||'—'):'—',
+   forecast:live?forecast:'—'
+  };
+  const plan=live?((entryReady?view?.scannerPlan:null)??n.plan):null;
+  const levels={...plan};
+  const entry=number(plan?.entry),exitLock=s.exitLockVersion??m.setupMeta?.exitLockVersion;
+  if(entry!==null&&side&&m.symbol==='XAUUSD'&&Number(view.timeframe)===1&&exitLock==='TF1_XAU_FIXED_STEPLOCK_V5'){
+   const sign=side==='BUY'?1:-1;
+   levels.tp4=entry+sign*6;
+   levels.tp5=entry+sign*8;
+  }
+  const steps=[live?'pass':'wait',solid?'pass':'wait','wait'];
+  const guide=(title,detail,suggestion,{entryPrice=null,status=side?'Bias '+side:'Menunggu setup',tone='wait'}={})=>
+   ({title,detail,suggestion,entryPrice,readings,levels,steps,status,tone});
+  if(!live)return guide('Jangan masuk dahulu','Data Pine belum segar.',
+   'Tunggu data baharu.',{status:'Data belum segar'});
+
+  if(entryReady&&side){
+   steps.fill('pass');
+   const sign=side==='BUY'?1:-1,sl=number(plan?.sl),tp1=number(plan?.tp1),price=number(m.price);
+   if(!(entry>0&&sl>0&&tp1>0&&sign*(entry-sl)>0&&sign*(tp1-entry)>0&&price>0)){
+    return guide('Tunggu harga lengkap','Pelan harga belum lengkap.',
+     'Tunggu entry, SL dan TP1.');
+   }
+   if(sign*(price-sl)<=0||sign*(price-tp1)>=0){
+    const stopped=sign*(price-sl)<=0;
+    return guide('Tunggu setup baharu',stopped?'Paras batal disentuh.':'TP1 sudah dicapai.',
+     'Semak posisi di MT5.');
+   }
+   if(!mt5Ready)return guide('Semak sambungan MT5','MT5 belum bersambung.',
+    'Semak Connector.');
+   const qualified={entryPrice:entry,status:'SOP lulus · '+side,tone:side.toLowerCase()};
+   if(autoOn===true)return guide('Semak order '+side+' di MT5','Auto Trade aktif.',
+    'Elakkan buka order manual yang sama.',qualified);
+   if(autoOn===null)return guide('Semak status Auto Trade','Setup '+side+' dikesan.',
+    'Semak posisi di MT5 dahulu.',qualified);
+   return guide('Semak pelan '+side,'Auto Trade tidak aktif.',
+    'Jika harga sudah jauh dari entry, tunggu.',qualified);
+  }
+
+  const reason=typeof n.reason==='string'?n.reason.trim():'';
+  const expired=n.lifecycleState==='EVENT_EXPIRED'||s.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(reason);
+  if(expired)return guide('Tunggu setup baharu','Signal lama sudah tamat.',
+   'Tunggu signal baharu.');
+  if(!solid)return guide('Tunggu signal SOLID','Tiada SOLID BUY atau SELL.',
+   'Semak semula bila signal muncul.');
+  const against=[['trend HEMA',readings.hema],['momentum WaveTrend',readings.wave]]
+   .filter(([,reading])=>['BUY','SELL'].includes(reading)&&reading!==side).map(([label])=>label);
+  return guide('Tunggu pengesahan entry','Signal '+side+' belum disahkan.',
+   against.length?'Tunggu '+against.join(' dan ')+' menyokong arah '+side+'.':'Tunggu harga entry.');
+
+ }
+ function tradeGuide(view,scan,{evidence,outlook}={}){
+  const m=view?.market||{},s=m.strategyNormal?.sop||{};
+  const entry=scan.entryPrice,sl=number(scan.levels.sl),tp=number(scan.levels.tp1),price=number(m.price);
+  const side=scan.tone==='buy'?'BUY':scan.tone==='sell'?'SELL':null;
+  const sign=side==='BUY'?1:-1;
+  const qualified=entry>0&&!!side;
+  const rewardRisk=qualified?{planned:(tp-entry)/(entry-sl),current:(tp-price)/(price-sl)}:null;
+  const obstacle=number(evidence?.obstacle);
+  const obstruction=qualified&&obstacle>0&&sign*(obstacle-price)>0&&sign*(tp-obstacle)>0?obstacle:null;
+  const indicators=[['Trend HEMA',scan.readings.hema],['Momentum WaveTrend',scan.readings.wave]]
+   .filter(([,value])=>['BUY','SELL','Mendatar'].includes(value)).map(([name,value])=>name+' '+value);
+  if(scan.readings.forecast!=='—')indicators.push('Ramalan Pine '+scan.readings.forecast);
+  const context=qualified&&['BUY','SELL'].includes(outlook?.state)&&Number(view.timeframe)===1?outlook.state:null;
+  const higherTf=s.advisor?.mtfOverall;
+  if(indicators.length&&typeof higherTf==='string'&&higherTf.trim()&&higherTf!=='—')
+   indicators.push('Trend pelbagai timeframe '+higherTf);
+  const regime=view?.directionalStrength?.conditions?.regime;
+  const atr=number(evidence?.atr);
+  if(indicators.length&&typeof regime==='string'&&regime.trim())indicators.push('Keadaan pasaran '+regime);
+  if(indicators.length&&atr>0)indicators.push('ATR '+atr.toFixed(2)+' (julat turun naik)');
+  const guidance=!qualified&&indicators.length&&s.entrySafety?.chopBlocked===true?'Harga tidak stabil. Tunggu.'
+   :obstruction!==null?'Ada halangan sebelum TP1.'
+   :context&&context!==side?'Arah M1 bercanggah. Semak carta.'
+   :qualified&&sign*(price-entry)>0?'Elak entry lewat. Semak baki ke TP1.':null;
+  return {guidance,indicators,rewardRisk,obstruction,
+   plan:qualified?{stop:sl,target:tp}:null,
+   coverage:qualified&&evidence?.assessment?.status==='AVAILABLE'&&evidence.scope==='Setup'?evidence.coverage:null};
+ }
+ function projectThreeCandles(candles,market,tf,now=Date.now()){
+  const minutes=Number(tf),interval=minutes*60000;
+  if(![1,15].includes(minutes))return null;
+  const horizon=3*interval,from=Math.floor(now/horizon)*horizon,until=from+horizon;
+  const wait=reason=>({state:'WAIT',from,until,reason});
+  const price=number(market?.price);
+  if(!(price>0))return wait('Tunggu harga Pine terkini.');
+  const rows=candles.filter(c=>c.symbol===market.symbol&&String(c.timeframe)===String(tf));
+  const closed=rows.filter(c=>c.confirmed===true&&c.time<from);
+  const [previous,last]=closed.slice(-2);
+  if(last?.time!==from-interval||previous?.time!==from-2*interval)
+   return wait('Tunggu 2 candle tutup.');
+  const direction=c=>{
+   const fields=[c.close,c.open,c.low,c.high,c.hema20,c.hema40,c.waveTrend1,c.waveTrend2,c.basis,c.atr];
+   if(!fields.every(Number.isFinite)||c.atr<=0||c.chopIndex>=61.8)return 0;
+   const sign=Math.sign(c.hema20-c.hema40);
+   return sign*(c.waveTrend1-c.waveTrend2)>0&&sign*(c.close-c.basis)>0&&sign*(c.close-c.open)>0?sign:0;
+  };
+  const sign=direction(last);
+  if(!sign||direction(previous)!==sign||sign*(last.close-previous.close)<=0)
+   return wait('Dua candle belum searah.');
+  const invalidation=sign>0?Math.min(previous.low,last.low):Math.max(previous.high,last.high);
+  const reference=last.close,atr=last.atr;
+  const movement=sign*(reference-previous.close);
+  const barriers=closed.slice(-8,-2).map(c=>sign>0?c.high:c.low)
+   .filter(level=>Number.isFinite(level)&&sign*(level-reference)>0);
+  const gap=Math.min(atr+Math.min(movement,atr*.5),...barriers.map(level=>sign*(level-reference)));
+  if(gap<atr*.25)return wait('Halangan harga terlalu dekat.');
+  const target=reference+sign*gap,near=reference+sign*gap*.6;
+  const result={state:sign>0?'BUY':'SELL',from,until,invalidation,reference,
+   low:Math.min(near,target),high:Math.max(near,target),target,reason:'2 candle searah.'};
+  const elapsed=rows.filter(c=>c.time>=from&&c.time<=now);
+  const worst=sign>0?Math.min(price,...elapsed.map(c=>number(c.low)??price)):Math.max(price,...elapsed.map(c=>number(c.high)??price));
+  const best=sign>0?Math.max(price,...elapsed.map(c=>number(c.high)??price)):Math.min(price,...elapsed.map(c=>number(c.low)??price));
+  return threeCandleStatus(result,worst,best);
+ }
+ function threeCandleStatus(guide,adverse,favorable=adverse){
+  const sign=guide.state==='BUY'?1:guide.state==='SELL'?-1:0;
+  if(!sign)return guide;
+  if(sign*(adverse-guide.invalidation)<=0)return {...guide,state:'WAIT',reason:'Paras batal disentuh. Tunggu.'};
+  if(sign*(favorable-guide.target)>=0)return {...guide,state:'WAIT',reason:'Harga di hujung julat. Tunggu.'};
+  return guide;
+ }
+ function activeThreeCandleGuide(view,live,now=Date.now()){
+  const guide=view?.guide3;
+  const price=number(view?.market?.price);
+  if(!live||!(price>0))return {state:'WAIT',reason:'Tunggu data Pine baharu.'};
+  if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
+  return threeCandleStatus(guide,price);
+ }
+ return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence};
 });

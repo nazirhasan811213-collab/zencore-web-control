@@ -90,4 +90,20 @@ function diagnose(a,now=Date.now()){
  // Operational field names only: no credentials, accounts, users or raw feed payloads.
  console.info('Pine Strength health:',JSON.stringify(value));
 }
-module.exports={assess,evaluate,diagnose,VERSION};
+function compareDirections(m,now=Date.now()){
+ const score=side=>{
+  if(!m)return null;
+  const assessment=assess({...m,strategyNormal:{...m.strategyNormal,side}},now,[],{marketOnly:true});
+  return assessment.status==='AVAILABLE'?assessment.overall:null;
+ };
+ const buy=score('BUY'),sell=score('SELL');
+ const chop=m?.chopIndex??m?.strategyNormal?.sop?.chopIndex;
+ const conditions=buy===null||sell===null||!finite(chop)||chop<0||chop>100?null:{
+  trend:Math.round(clamp((61.8-chop)/(61.8-38.2))*100),
+  regime:chop>=61.8?'Mendatar':chop<=38.2?'Bertrend':'Peralihan',
+  chop
+ };
+ return {buy,sell,conditions};
+}
+
+module.exports={assess,compareDirections,evaluate,diagnose,VERSION};
