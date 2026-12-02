@@ -1,5 +1,71 @@
 (() => {
  'use strict';
+ function mount(card){
+  const scene=card.querySelector('[data-ai-scene]');
+  if(!scene)return null;
+  const viewport=scene.querySelector('[data-scene-viewport]'),world=scene.querySelector('[data-scene-world]');
+  const state=scene.querySelector('[data-scene-state]'),readout=scene.querySelector('[data-scene-readout]');
+  const motion=scene.querySelector('[data-scene-motion]'),choices=[...scene.querySelectorAll('[data-scene-focus]')];
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let focus='range',values=null,signature='';
+  const reset=()=>{
+   world.style.removeProperty('--zc-pitch');
+   world.style.removeProperty('--zc-yaw');
+  };
+  const describe=()=>{
+   readout.textContent=values?.[focus]??'Menunggu unjuran.';
+  };
+  for(const button of choices)button.addEventListener('click',()=>{
+   focus=button.dataset.sceneFocus;
+   scene.dataset.focus=focus;
+   for(const choice of choices)choice.setAttribute('aria-pressed',String(choice===button));
+   describe();
+  });
+  motion.addEventListener('click',()=>{
+   const running=motion.getAttribute('aria-pressed')==='true';
+   motion.setAttribute('aria-pressed',String(!running));
+   scene.dataset.motion=running?'off':'on';
+   if(running)reset();
+  });
+  viewport.addEventListener('pointermove',event=>{
+   if(event.pointerType==='touch'||reduced?.matches||scene.dataset.motion==='off')return;
+   const rect=viewport.getBoundingClientRect();
+   if(!rect.width||!rect.height)return;
+   const x=(event.clientX-rect.left)/rect.width-.5,y=(event.clientY-rect.top)/rect.height-.5;
+   world.style.setProperty('--zc-pitch',(-y*16).toFixed(2)+'deg');
+   world.style.setProperty('--zc-yaw',(x*20).toFixed(2)+'deg');
+  });
+  viewport.addEventListener('pointerleave',reset);
+  return {
+   update(guide,format){
+    const {state:direction,reference,low,high,invalidation,reason}=guide;
+    const ready=['BUY','SELL'].includes(direction)&&[reference,low,high,invalidation].every(Number.isFinite);
+    const key=ready?[direction,reference,low,high,invalidation].join('|'):'wait|'+reason;
+    if(key===signature)return;
+    signature=key;
+    scene.dataset.direction=ready?direction.toLowerCase():'wait';
+    state.textContent=ready?direction:'Tunggu';
+    if(ready){
+     const min=Math.min(reference,low,invalidation),max=Math.max(reference,high,invalidation);
+     const y=price=>(17+(max-price)*66/(max-min||1)).toFixed(2)+'%';
+     world.style.setProperty('--zc-reference',y(reference));
+     world.style.setProperty('--zc-low',y(low));
+     world.style.setProperty('--zc-high',y(high));
+     world.style.setProperty('--zc-center',y((low+high)/2));
+     world.style.setProperty('--zc-stop',y(invalidation));
+     values={reference:'Harga rujukan · '+format(reference),range:'Julat unjuran · '+format(low)+' – '+format(high),stop:'Unjuran batal di '+format(invalidation)};
+    }else{
+     values=null;
+    }
+    describe();
+   }
+  };
+ }
+ window.ZenCoreAIScene={mount};
+})();
+
+(() => {
+ 'use strict';
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
  let payload=null,failed=false,stopped=false,streams=[],pushedViews=new Map();
  let scannerMt5Ready=false,scannerAutoOn=null;
@@ -62,7 +128,7 @@
    const selector=document.querySelector('[data-chart-tf="'+fields.timeframe.value+'"]');
    selector?.click();
   };
-  cardsBySymbol.set(symbol,{card,fields,tape:Live.createTape()});
+  cardsBySymbol.set(symbol,{card,fields,tape:Live.createTape(),scene:window.ZenCoreAIScene?.mount(card)});
   card.hidden=symbol!==symbols[0];
   $('pairCards').append(card);
  }
@@ -206,7 +272,7 @@
  function render(){
   renderLive();const all=views();
   const live=all.filter(fresh).length;dot('feedDot',live>0);$('feedState').textContent=failed?'TERPUTUS':live?live+'/'+(symbols.length*2)+' FEED LIVE':'TUNGGU DATA';
-  for(const [symbol,{fields}] of cardsBySymbol){
+  for(const [symbol,{fields,scene}] of cardsBySymbol){
    const tf=Number(fields.timeframe.value),v=all.find(v=>v.symbol===symbol&&v.timeframe===tf);
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
    const context=available?Live.context(v):null;
@@ -264,9 +330,10 @@
    fields.nextSuggestion.textContent=scan.suggestion;
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
    const horizon=Live.activeThreeCandleGuide(v,current,now);
+   scene?.update(horizon,price=>format(price,symbol));
    const directional=['BUY','SELL'].includes(horizon.state);
    const timeframe='TF'+tf+' · '+(3*tf)+' min';
-   fields.nextHorizon.textContent=timeframe+' · '+(directional?horizon.state+' · Julat '+format(horizon.low,symbol)+' – '+format(horizon.high,symbol):'Tunggu');
+   fields.nextHorizon.textContent=timeframe+' · 3 candle';
    fields.nextContext.hidden=false;
    fields.nextContext.textContent=directional
     ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
