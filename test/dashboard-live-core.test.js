@@ -106,3 +106,20 @@ test('action guidance exposes the exact Pine entry for eligible BUY/SELL plans a
   assert.equal(scanner({...v,scannerPlan:{...v.scannerPlan,sl:null}},flags).entryPrice,null);
  }
 });
+
+test('trade guide compares planned and current ratios without carrying stale or wrong-timeframe context',()=>{
+ const {scanner,tradeGuide}=require('../dashboard-live-core');
+ const view={timeframe:1,scannerPlan:{side:'SELL',entry:100,sl:104,tp1:98},
+  market:{price:99,strategyNormal:{side:'SELL',solid:true},hema20:99,hema40:100}};
+ const flags={live:true,entryReady:true,mt5Ready:true};
+ const scan=scanner(view,flags);
+ const guide=tradeGuide(view,scan,{evidence:{obstacle:98.5},outlook:{state:'BUY'}});
+ assert.deepEqual(guide.rewardRisk,{planned:.5,current:.2});
+ assert.equal(guide.obstruction,98.5);
+ assert.match(guide.guidance,/halangan/);
+ assert.match(tradeGuide(view,scan,{outlook:{state:'BUY'}}).guidance,/bercanggah/);
+ assert.match(tradeGuide({...view,timeframe:15},scan,{outlook:{state:'BUY'}}).guidance,/entry lewat/);
+ assert.equal(tradeGuide(view,scan,{evidence:{obstacle:97}}).obstruction,null);
+ assert.equal(tradeGuide(view,scanner(view,{...flags,live:false})).rewardRisk,null);
+ assert.deepEqual(tradeGuide(view,scanner(view,{...flags,live:false})).indicators,[]);
+});
