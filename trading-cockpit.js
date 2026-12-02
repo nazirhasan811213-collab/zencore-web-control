@@ -262,6 +262,19 @@
    fields.nextEntrySymbol.textContent=symbol;
    fields.nextEntryPrice.textContent=format(scan.entryPrice,symbol);
    fields.nextSuggestion.textContent=scan.suggestion;
+   const guide=Live.tradeGuide(v,scan,{evidence,outlook});
+   fields.nextContext.hidden=!guide.guidance;
+   fields.nextContext.textContent=guide.guidance||'';
+   fields.nextMetrics.hidden=!guide.plan;
+   fields.nextStop.textContent=format(guide.plan?.stop,symbol);
+   fields.nextTarget.textContent=format(guide.plan?.target,symbol);
+   fields.nextRatio.textContent=guide.rewardRisk?guide.rewardRisk.current.toFixed(2)+':1':'—';
+   fields.nextEvidence.textContent=guide.indicators.length?guide.indicators.join(' · '):'Tunggu bacaan trend dan momentum dalam Bukti Pine.';
+   fields.nextGeometry.textContent=guide.rewardRisk
+    ?'Nisbah ke TP1 pada entry '+guide.rewardRisk.planned.toFixed(2)+':1. Pada harga Pine terbaru '+guide.rewardRisk.current.toFixed(2)+':1 (potensi ke TP1 bagi setiap 1 unit risiko ke SL).'+
+     (guide.obstruction===null?'':' Halangan sebelum TP1 di '+format(guide.obstruction,symbol)+'.')+
+     (guide.coverage===null?'':' Liputan data setup '+guide.coverage+'%.')
+    :'Semak semula pelan apabila harga entry, stop loss dan TP1 tersedia.';
    renderPineEvidence(fields.pineEvidence,pine);
    const labels=['Feed','SOLID','SOP'];
    for(const [index,key] of ['stepFeed','stepSolid','stepSop'].entries()){
