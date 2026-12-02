@@ -265,22 +265,22 @@
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
    const horizon=Live.activeThreeCandleGuide(v,current,now);
    const directional=['BUY','SELL'].includes(horizon.state);
-   const timeframe='TF'+tf+' · 3 candle ('+(3*tf)+' min)';
+   const timeframe='TF'+tf+' · '+(3*tf)+' min';
    fields.nextHorizon.textContent=timeframe+' · '+(directional?horizon.state+' · Julat '+format(horizon.low,symbol)+' – '+format(horizon.high,symbol):'Tunggu');
    fields.nextContext.hidden=false;
    fields.nextContext.textContent=directional
-    ?horizon.reason+' Paras batal '+format(horizon.invalidation,symbol)+'.'
+    ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
     :horizon.reason;
    fields.nextMetrics.hidden=!guide.plan;
    fields.nextStop.textContent=format(guide.plan?.stop,symbol);
    fields.nextTarget.textContent=format(guide.plan?.target,symbol);
    fields.nextRatio.textContent=guide.rewardRisk?guide.rewardRisk.current.toFixed(2)+':1':'—';
-   fields.nextEvidence.textContent=guide.indicators.length?guide.indicators.join(' · '):'Tunggu bacaan trend dan momentum dalam Bukti Pine.';
+   fields.nextEvidence.textContent=guide.indicators.length?guide.indicators.join(' · '):'Semak Bukti Pine.';
    fields.nextGeometry.textContent=guide.rewardRisk
-    ?'Nisbah ke TP1 pada entry '+guide.rewardRisk.planned.toFixed(2)+':1. Pada harga Pine terbaru '+guide.rewardRisk.current.toFixed(2)+':1 (potensi ke TP1 bagi setiap 1 unit risiko ke SL).'+
+    ?'Nisbah ke TP1 · Entry '+guide.rewardRisk.planned.toFixed(2)+':1 · Kini '+guide.rewardRisk.current.toFixed(2)+':1.'+
      (guide.obstruction===null?'':' Halangan sebelum TP1 di '+format(guide.obstruction,symbol)+'.')+
      (guide.coverage===null?'':' Liputan data setup '+guide.coverage+'%.')+(guide.guidance?' '+guide.guidance:'')
-    :'Semak semula pelan apabila harga entry, stop loss dan TP1 tersedia.';
+    :'Tunggu entry, SL dan TP1.';
    renderPineEvidence(fields.pineEvidence,pine);
    const labels=['Feed','SOLID','SOP'];
    for(const [index,key] of ['stepFeed','stepSolid','stepSop'].entries()){
