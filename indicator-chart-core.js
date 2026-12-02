@@ -75,20 +75,34 @@ function merge(points,next,tf,now=Date.now()){
 function aggregateM1(points,tf,symbol){
  const minutes=Number(tf),minute=60000;
  if(![3,5].includes(minutes))return [];
+ const bucketTime=time=>Math.floor(time/(minutes*minute))*minutes*minute;
  const buckets=new Map();
  for(const p of points){
   if(p.timeframe!=='1'||p.symbol!==symbol||p.confirmed!==true||p.time%minute!==0)continue;
-  const time=Math.floor(p.time/(minutes*minute))*minutes*minute;
+  const time=bucketTime(p.time);
   if(!buckets.has(time))buckets.set(time,[]);
   buckets.get(time).push(p);
  }
  const result=[];
  for(const [time,bars] of buckets){
   if(bars.length!==minutes||!bars.every((bar,index)=>bar.time===time+index*minute))continue;
+  const last=bars.at(-1);
+  const signals=bars.filter(bar=>['BUY','SELL'].includes(bar.solid));
+  const signal=signals.at(-1);
+  const annotations=bars.flatMap(bar=>(bar.annotations??[]).map(([at,price,label])=>[bucketTime(at),price,label]));
+  for(const prior of signals.slice(0,-1)){
+   const price=prior.solidPrice??prior.close;
+   const label='SOLID '+prior.solid+(finite(prior.solidPrice)?' · '+prior.solidPrice:'');
+   annotations.push([time,price,label]);
+  }
   result.push({
    time,timeframe:String(tf),symbol,confirmed:true,
    open:bars[0].open,high:Math.max(...bars.map(bar=>bar.high)),low:Math.min(...bars.map(bar=>bar.low)),
-   close:bars.at(-1).close,observedAt:Math.max(...bars.map(bar=>bar.observedAt))
+   close:last.close,observedAt:Math.max(...bars.map(bar=>bar.observedAt)),
+   hema20:last.hema20,hema40:last.hema40,basis:last.basis,barColor:last.barColor,
+   atr:last.atr,waveTrend1:last.waveTrend1,waveTrend2:last.waveTrend2,chopIndex:last.chopIndex,
+   solidTrail:last.solidTrail,annotations,
+   solid:signal?.solid??null,solidAt:signal?.solidAt??null,solidPrice:signal?.solidPrice??null
   });
  }
  return result;

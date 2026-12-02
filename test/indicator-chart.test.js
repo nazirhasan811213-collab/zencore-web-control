@@ -48,3 +48,27 @@ test('Gold and Bitcoin history stay separate for the same candle time in both ti
   assert.equal(history.snapshot(tf,now,'BTCUSD').candles[0].close,63750);
  }
 });
+
+test('TF3 and TF5 carry the Pine overlays and all signals into complete M1 groups',()=>{
+ const start=Math.floor((now-900000)/900000)*900000;
+ for(const tf of [3,5]){
+  const bars=Array.from({length:tf},(_,i)=>{
+   const time=start+i*60000,side=i===0?'BUY':i===tf-1?'SELL':null;
+   return Core.point({...frame('1',time),confirmed:true,signalObservedAt:time+60000,
+    hema20:4101+i,hema40:4100+i,basis:4099+i,waveTrend1:3+i,waveTrend2:1+i,
+    strategyNormal:{},
+    setupMeta:{chartVisual:{barColor:[10,20,i,0],solidTrail:4100+i,
+      labels:[[time,4102,'Pine label '+i]],solidEntry:side?{side,time,price:4101+i}:null}}});
+  });
+  const [c]=Core.aggregateM1(bars,tf,'XAUUSD');
+  assert.deepEqual([c.open,c.high,c.low,c.close],[4100,4103,4098,4102]);
+  for(const field of ['hema20','hema40','basis','waveTrend1','waveTrend2','solidTrail','barColor'])
+   assert.equal(c[field],bars.at(-1)[field]);
+  assert.equal(c.solid,'SELL');
+  assert.equal(c.solidAt,bars.at(-1).time);
+  assert.ok(c.annotations.some(a=>a[0]===start&&a[2]==='SOLID BUY · 4101'));
+  assert.ok(c.annotations.some(a=>a[0]===start&&a[2]==='Pine label '+(tf-1)));
+  assert.deepEqual(Core.aggregateM1(bars.slice(1),tf,'XAUUSD'),[]);
+  assert.deepEqual(Core.aggregateM1(bars,tf,'BTCUSD'),[]);
+ }
+});
