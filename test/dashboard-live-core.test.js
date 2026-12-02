@@ -123,3 +123,28 @@ test('trade guide compares planned and current ratios without carrying stale or 
  assert.equal(tradeGuide(view,scanner(view,{...flags,live:false})).rewardRisk,null);
  assert.deepEqual(tradeGuide(view,scanner(view,{...flags,live:false})).indicators,[]);
 });
+
+test('three-candle guidance preserves one projection across intrabar changes and refreshes at the window boundary',()=>{
+ const {projectThreeCandles,activeThreeCandleGuide}=require('../dashboard-live-core');
+ for(const tf of [1,15]){
+  const interval=tf*60000,horizon=3*interval,start=Math.floor(now/horizon)*horizon;
+  const row=(time,close,extra={})=>({time,timeframe:String(tf),symbol:'XAUUSD',confirmed:true,
+   open:close-.2,close,low:close-.4,high:close+.2,hema20:close+.2,hema40:close-.2,
+   waveTrend1:10,waveTrend2:5,basis:close-.4,atr:2,chopIndex:44,...extra});
+  const market={symbol:'XAUUSD',price:101};
+  const closed=[row(start-2*interval,100),row(start-interval,101)];
+  const guide=projectThreeCandles(closed,market,tf,start);
+  assert.equal(guide.state,'BUY');assert.equal(guide.until,start+horizon);
+  const intrabar=row(start,101.2,{confirmed:false,hema20:100,hema40:102,waveTrend1:1,waveTrend2:5});
+  assert.deepEqual(projectThreeCandles([...closed,intrabar],{...market,price:101.2},tf,start+interval),guide);
+  assert.equal(activeThreeCandleGuide({guide3:guide,market},false,start).state,'WAIT');
+  assert.equal(activeThreeCandleGuide({guide3:guide,market},true,start+horizon).state,'WAIT');
+  assert.match(activeThreeCandleGuide({guide3:guide,market:{...market,price:guide.invalidation}},true,start).reason,/Paras batal/);
+  assert.match(projectThreeCandles([...closed,{...intrabar,low:guide.invalidation,high:guide.target}],market,tf,start+1).reason,/Paras batal/);
+  assert.match(projectThreeCandles([...closed,{...intrabar,high:guide.target}],market,tf,start+1).reason,/hujung julat/);
+  const candles=[...closed,row(start+interval,103),row(start+2*interval,104)];
+  assert.equal(projectThreeCandles(candles,{...market,price:104},tf,start+horizon).reference,104);
+  assert.equal(projectThreeCandles([closed[0],{...closed[1],confirmed:false}],market,tf,start).state,'WAIT');
+  assert.equal(projectThreeCandles([closed[0],{...closed[1],symbol:'BTCUSD'}],market,tf,start).state,'WAIT');
+ }
+});
