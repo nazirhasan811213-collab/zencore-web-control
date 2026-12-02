@@ -47,3 +47,37 @@ test('actual entry pipeline persists plan, then dashboard emits TP without entry
  await ingestMarket(restored,{...market,feedChannel:'DASHBOARD',receivedAt:f.now+2,signalObservedAt:f.now+2,price:plan.tp2});a.equal(restored.events.length,0);
  await ingestMarket(restored,{...market,feedChannel:'DASHBOARD',receivedAt:f.now+3,signalObservedAt:f.now+3,price:plan.tp2-1});a.equal(restored.events.length,0,'retracement without closed reversal evidence is suppressed');
 });
+
+for(const side of ['BUY','SELL'])test(`V7.18 ${side} Telegram uses the verified SOLID tick and tracks all five targets`,async()=>{
+ const {AnalysisAlerts}=require('../analysis-alert-service'),{ingestMarket}=require('../analysis-alert-input');
+ const {entrySopAllowed,entryFresh}=require('../analysis-telegram');
+ const service=new AnalysisAlerts();service.ready=true;
+ const f=fixture(side),sign=side==='BUY'?1:-1,bar=Math.floor(f.now/60000)*60000,source=4100-sign;
+ Object.assign(f.row,{1:bar,10:4100-sign,11:4100,23:4100-sign*3,24:4100-sign*3,
+  25:4100+sign*1.5,26:4100+sign*3,27:4100+sign*4.5,38:false,39:false,40:false,41:false,42:'NEUTRAL',43:62});
+ f.row[65].tf1.fast=4100-sign;
+ Object.assign(f.row[66],{entryPolicyVersion:S.NATIVE_POLICY,cycleKind:'INITIAL',sourceEntry:source,planMode:'Fixed Distance',
+  riskPlanVersion:S.FIVE_TARGETS_V5_RISK,exitLockVersion:S.FIVE_TARGETS_V5_LOCK,setupAt:bar,entryEvent:false,
+  decisionTimingVersion:'TF1_BAR_CLOSE_V1',nativeSolid:{pulse:true,barTime:bar,basis:source,rsi:50},
+  solidEntryTick:{setupAt:bar-60000,trigger:'NATIVE_SOLID_ORIGINAL_ENTRY_V1'}});
+ const market=Hub.ingest(f.batch,f.now)[0];
+ await ingestMarket(service,{...market,feedChannel:'DASHBOARD'});
+ await ingestMarket(service,{...market,waveTrend1:-sign,receivedAt:f.now+1});
+ a.equal(service.events.length,0);
+ await ingestMarket(service,{...market,receivedAt:f.now+2});
+ const entry=service.events[0],text=telegramMessage(entry);
+ a.equal(entry.kind,'ENTRY');a.ok(entrySopAllowed(entry));a.ok(entryFresh(entry,f.now+2));
+ a.match(text,new RegExp(`SOLID ${side} TF1`));
+ a.match(text,/TP4 .*TP5/);
+ a.match(text,/Bacaan sokongan: HEMA (hijau|merah) \| Forecast NEUTRAL · skor 62\/100/);
+ a.match(text,/Menunggu pengesahan posisi MT5/);
+ a.doesNotMatch(text,/TIDAK DISAHKAN|Checklist belum cukup/i);
+ await ingestMarket(service,{...market,receivedAt:f.now+3});
+ a.equal(service.events.length,1);
+ const snapshot={...market,feedChannel:'DASHBOARD',receivedAt:f.now+4,signalObservedAt:f.now+4,price:entry.telegramPlan.tp5};
+ await ingestMarket(service,snapshot);
+ a.deepEqual(service.events.slice(1).map(e=>e.targetNumber),[1,2,3,4,5]);
+ a.match(telegramMessage(service.events.at(-1)),/StepLock Pine → SL/);
+ await ingestMarket(service,{...snapshot,receivedAt:f.now+5,signalObservedAt:f.now+5});
+ a.equal(service.events.length,6);
+});

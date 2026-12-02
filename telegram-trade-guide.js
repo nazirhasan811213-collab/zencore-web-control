@@ -56,6 +56,8 @@ function assess(m,candles,now,tf){
 const price=v=>v.toFixed(2);
 function buildGuide(tf,m,candles,now,slot=Math.floor(now/INTERVALS[tf])*INTERVALS[tf],symbol=m?.symbol||'XAUUSD'){
  const a=assess(m,candles,now,tf),end=slot+INTERVALS[tf];
+ const usesOriginalSolid=tf==='1'&&symbol==='XAUUSD'&&m?.setupMeta?.scriptRevision==='TF1-NATIVE-SOLID-V7.18-ORIGINAL';
+ const entrySignal=usesOriginalSolid?'signal SOLID Asal V7.18':'signal SOP';
  const date=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(slot));
  const lines=[`📊 ZENCORE • TF${tf}`,tf==='1'?'PANDUAN 30 MINIT':'PANDUAN 1 JAM',`${date} • ${symbol}`,`🕙 ${clock(slot)}–${clock(end)} MYT`,a.fresh?`Data ${clock(m.signalObservedAt)} MYT • Candle tutup ${clock(a.closedAt)} MYT`:'Data belum segar / candle tutup belum cukup',''];
  if(!a.fresh)lines.push('🔴 DATA BELUM CUKUP / TIDAK SEGAR','ELAK ENTRY BAHARU berdasarkan report ini.','','🛡️ PANDUAN ZENCORE','Tunggu data candle tutup yang sah. Jika pegang posisi, semak SL dan sambungan MT5.');
@@ -82,7 +84,7 @@ function buildGuide(tf,m,candles,now,slot=Math.floor(now/INTERVALS[tf])*INTERVAL
   }
   if(a.late)lines.push('', '⚠️ Entry asal sudah melepasi TP1. Tunggu setup baharu.');
   lines.push('', '👤 PANDUAN POSISI','• Pegang BUY: lindungi profit ikut SOP; jika support pecah, awasi risiko turun.','• Pegang SELL: lindungi profit ikut SOP; jika resistance pecah, awasi risiko naik.',
-   '• Belum masuk: tunggu signal SOP yang sah. Jangan kejar candle panjang.', '', '🛡️ PANDUAN ZENCORE',
+   `• Belum masuk: tunggu ${entrySignal} yang sah. Jangan kejar candle panjang.`, '', '🛡️ PANDUAN ZENCORE',
    a.highRisk?'Market kuat libas. Jaga modal dahulu. Jangan tambah posisi atau longgarkan SL.':'Elakkan entry di tengah kawasan sempit atau dekat halangan. Jangan tambah posisi untuk cover rugi.',
    '', '% profit belum disahkan. Skor indikator bukan kebarangkalian untung.', 'Panduan terbatal lebih awal jika struktur berubah.');
  }
@@ -105,10 +107,11 @@ function buildGuide(tf,m,candles,now,slot=Math.floor(now/INTERVALS[tf])*INTERVAL
   if(a.outlook==='SELL'&&finite(resistance))compact.push(`Pandangan turun batal jika candle TF${tf} tutup atas ${price(resistance)}.`);
   compact.push(finite(support)?`Pegang BUY: lindungi jika ${price(support)} pecah.`:'Pegang BUY: support dekat belum jelas; ikut SL dan signal exit.',
    finite(resistance)?`Pegang SELL: lindungi jika ${price(resistance)} ditembusi.`:'Pegang SELL: resistance dekat belum jelas; ikut SL dan signal exit.',
-   a.late?'Belum entry: harga sudah lepas TP1 setup asal. Tunggu setup baharu.':'Belum entry: tunggu signal SOP; jangan kejar candle panjang.',
+   a.late?'Belum entry: harga sudah lepas TP1 setup asal. Tunggu setup baharu.':`Belum entry: tunggu ${entrySignal}. Jangan kejar candle panjang.`,
    'Panduan ZenCore — '+(a.highRisk?'Market kuat libas. Tunggu, jaga modal.':a.late||a.nearBarrier?'Jangan kejar harga. Tunggu pullback dan SOP.':'Tunggu SOP. Jika pegang posisi, jaga profit.'),
    `Data: ${clock(m.signalObservedAt)} MYT • Candle TF${tf} tutup ${clock(a.closedAt)} MYT.`,
    'Panduan sahaja • bukan signal entry atau jaminan arah.');
+  if(usesOriginalSolid)compact.push('HEMA dan Forecast menerangkan keadaan pasaran. SOLID Asal TF1 boleh muncul semasa candle berjalan.');
  }
 
  compact.push(...require('./telegram-dashboard-context').compactLines(dashboardContext,tf));

@@ -34,6 +34,8 @@ const {entryQuality}=require('./analysis-execution-contract');
 function messageQuality(m){return entryQuality(m);}
 const SOP_VERSION='SOLID_TF1_3GREEN_HEMA13_V2';
 function entrySopAllowed(e){
+ if(e.telegramOriginalSolid)return e.symbol==='XAUUSD'&&e.timeframe==='1'&&
+  !/^(1|true|yes|on)$/i.test(process.env.ZENCORE_ENTRY_SIGNALS_PAUSED||'');
  if(e.symbol==='BTCUSD')return !/^(1|true|yes|on)$/i.test(process.env.ZENCORE_ENTRY_SIGNALS_PAUSED||'')&&
    ['1','15'].includes(e.timeframe)&&e.telegramMarket?.pineDirect===true&&e.telegramSop?.entryPolicyVersion==='PINE_NATIVE_SOLID_ENTRY_V7';
  if(e.timeframe==='1'&&e.telegramSop?.entryCandle&&!require('./tf2-ribbon-scalping').candlePass(e.telegramSop.entryCandle,e.side,e.telegramMarket?.sourceBarTime))return false;
@@ -137,6 +139,33 @@ function entryAnalysis(e,s){
  if(waiting.length)lines.push(`Perhatian: ${waiting.join('; ')}.`);
  return lines;
 }
+function originalSolidMessage(e,p,time){
+ const buy=e.side==='BUY', direction=buy?'atas':'bawah', s=e.telegramOriginalSolid;
+ const market=e.telegramSop||{}, reading=market.pineReading||{};
+ const fast=numeric(reading.hemaFast),slow=numeric(reading.hemaSlow);
+ const hema=fast===null||slow===null?null:fast>slow?'hijau':fast<slow?'merah':'mendatar';
+ const forecast=['NEUTRAL','BULLISH','BEARISH','CHOPPY'].includes(market.forecast)?market.forecast:null;
+ const power=numeric(market.power);
+ const context=[hema&&`HEMA ${hema}`,forecast&&`Forecast ${forecast}${power!==null&&power>=0&&power<=100?` · skor ${power}/100`:''}`].filter(Boolean);
+ return [
+  `${buy?'🟢':'🔴'} ZENCORE | SOLID ${e.side} TF1`,
+  'XAUUSD • V7.18 SOLID Asal', '',
+  `Entry rujukan ${price(p.entry)}  |  SL awal ${price(p.sl)}`,
+  `TP1 ${price(p.tp1)}  |  TP2 ${price(p.tp2)}  |  TP3 ${price(p.tp3)}`,
+  `TP4 ${price(p.tp4)}  |  TP5 ${price(p.tp5)}`, '',
+  'SEBAB ENTRY',
+  `• Harga di ${direction} paras SOLID ${price(s.sourceEntry)} dan Basis SMA20 ${price(s.basis)}.`,
+  `• WT1 ${s.wt1.toFixed(1)} ${buy?'>':'<'} WT2 ${s.wt2.toFixed(1)} • RSI ${s.rsi.toFixed(1)} (syarat ${buy?'< 75':'> 25'}).`,
+  ...(context.length?[`• Bacaan sokongan: ${context.join(' | ')}.`]:[]), '',
+  'PANDUAN ZENCORE',
+  'Semak harga semasa dan SL di MT5. Jika harga sudah melepasi TP1, tunggu setup baharu.',
+  'StepLock Pine: TP1 → SL ke entry, TP2–TP5 → SL ke TP sebelumnya.',
+  'Selepas TP5 + USD 3.00 searah, SL ke TP5.', '',
+  'Status: Signal Pine • Menunggu pengesahan posisi MT5.',
+  `🕒 ${time} MYT • ZC-${e.id}`
+ ].join('\n');
+}
+
 function currentPineMessage(e,p,s={},time){
  const tf=e.timeframe||'1',reentry=s.cycleKind==='FOLLOWUP'||/REENTRY/.test(e.entryType||''),buy=e.side==='BUY';
  const reason=entryAnalysis(e,s).map(x=>x.replace(/^Sebab entry: /,'')).join('\n');
@@ -150,6 +179,7 @@ function currentPineMessage(e,p,s={},time){
   `${buy?'🟢':'🔴'} ZENCORE | ${reentry?'PELUANG RE-ENTRY':'PELUANG ENTRY'} TF${tf} • ${tf==='15'?'INTRA':'SCALP'}`,
   `${e.symbol} • ${e.side}`,'','Pelan Pine • Harga rujukan sebelum MT5:',
   `Entry: ${price(p.entry)} • Overall Setup Strength ${strength(a?.overall)}`,`SL: ${price(p.sl)}`,`TP1: ${price(p.tp1)} • Strength ${strength(a?.targets?.tp1)}`,`TP2: ${price(p.tp2)} • Strength ${strength(a?.targets?.tp2)}`,`TP3: ${price(p.tp3)} • Strength ${strength(a?.targets?.tp3)}`,
+  ...(Number.isFinite(p.tp5)?[`TP4: ${price(p.tp4)} | TP5: ${price(p.tp5)}`]:[]),
   `🎯 Jangkauan setup: ${range}`,'',
   'Sebab entry:',...reason.split(/;\s*|\n/).filter(Boolean).map(t=>'• '+t),'',
   '📊 ANALISIS PINE',
@@ -181,9 +211,14 @@ function telegramMessageBody(e){
   if(['TP_HIT','PULLBACK'].includes(e.kind)){
     if(!require('./telegram-progress').allowed(e))return `ZENCORE | PERGERAKAN TIDAK DISAHKAN\n${footer}`;
     const p=e.telegramPlan;
-    if(e.kind==='TP_HIT')return [`✅ ZENCORE | TP${e.targetNumber} DILEPASI`,`${e.symbol} • TF${e.timeframe} • ${e.side}`,
-     `TP${e.targetNumber}: ${price(p['tp'+e.targetNumber])} | Harga: ${price(e.currentPrice)}`,
-     'Panduan ZenCore — Jaga profit ikut SOP.',`🕒 ${time} MYT • ZC-${e.id}`].join('\n');
+    if(e.kind==='TP_HIT'){
+     const target=e.targetNumber, lock=target===1?p.entry:p['tp'+(target-1)];
+     const step=Number.isFinite(p.tp5)?`StepLock Pine → SL ${price(lock)}. Semak paras SL di MT5.`:
+      'Panduan ZenCore — Jaga profit ikut SOP.';
+     return [`✅ ZENCORE | TP${target} DILEPASI`,`${e.symbol} • TF${e.timeframe} • ${e.side}`,
+      `TP${target}: ${price(p['tp'+target])} | Harga: ${price(e.currentPrice)}`,
+      step,`🕒 ${time} MYT • ZC-${e.id}`].join('\n');
+    }
     const buy=e.side==='BUY',proof=e.reversalEvidence;
     const cause=proof.priceBreak?`Candle tutup ${buy?'di bawah low':'di atas high'} candle sebelumnya.`:`Dua candle berturut-turut tutup ${buy?'menurun':'menaik'}.`;
     const momentum=proof.momentumAgainst?`WT tidak lagi menyokong posisi ${e.side}.`:`Kekuatan WT ${e.side} berkurang.`;
@@ -198,6 +233,8 @@ function telegramMessageBody(e){
   }
   if(e.kind!=='ENTRY')return closeMessage(e,time);
   const p=e.telegramPlan, q=e.telegramQuality;
+  if(e.telegramOriginalSolid)return entrySopAllowed(e)&&p
+   ?originalSolidMessage(e,p,time):`ZENCORE | ENTRY TIDAK DISAHKAN\n\n${footer}`;
   if(['NORMAL_20261001_TF1_RIBBON_V1','NORMAL_20261001_TF3_RIBBON_V1','NORMAL_20261001_TF15_RIBBON_V1'].includes(e.telegramSop?.version)){
     const s=e.telegramSop;if(!entrySopAllowed(e)||!p)return `ZENCORE | ENTRY TIDAK DISAHKAN\n\n${footer}`;
     return currentPineMessage(e,p,s,time);
@@ -240,7 +277,7 @@ function telegramMessageBody(e){
 // Plain-text separators render consistently in Telegram without parse-mode markup.
 function telegramMessage(e){
   let message=telegramMessageBody(e);
-  if(e.kind==='ENTRY'&&e.telegramPlan&&!message.includes('ENTRY TIDAK DISAHKAN')){
+  if(e.kind==='ENTRY'&&!e.telegramOriginalSolid&&e.telegramPlan&&!message.includes('ENTRY TIDAK DISAHKAN')){
    const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(e.time));
    message=currentPineMessage(e,e.telegramPlan,e.telegramSop||{},time);
   }

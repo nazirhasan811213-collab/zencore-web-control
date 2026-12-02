@@ -36,3 +36,19 @@ test('current TF1 own-timeframe HEMA metadata is recognized in diagnostics',()=>
  const d=createFeedMetadataDiagnostics();d.record(b,['XAUUSD']);
  assert.equal(d.snapshot().channels[0].latest.hasLiveHema,true);
 });
+
+test('observed Gold feed reports accepted TF1 Execution revision despite rejected or dashboard copies',()=>{
+ let at=1250;
+ const diagnostics=createFeedMetadataDiagnostics({now:()=>at++});
+ assert.equal(diagnostics.observedGoldFeed({timeframe:'1',receivedAt:1000}).receivedAt,1000);
+ const execution=batch(true,'EXECUTION');
+ Object.assign(execution.markets[0][66],{entryRuleVersion:'TF1_SOLID_RIBBON_V1',scriptRevision:'TF1-NATIVE-SOLID-V7.18-ORIGINAL'});
+ diagnostics.record(execution,['XAUUSD']);
+ diagnostics.record(batch(),['XAUUSD']);
+ diagnostics.record(batch(false,'EXECUTION'));
+ assert.deepEqual(diagnostics.observedGoldFeed(),{
+  timeframe:'1',channel:'EXECUTION',rule:'TF1_SOLID_RIBBON_V1',
+  scriptRevision:'TF1-NATIVE-SOLID-V7.18-ORIGINAL',receivedAt:1250
+ });
+ assert.equal(diagnostics.snapshot().channels[0].latest.accepted,false);
+});

@@ -6,6 +6,8 @@ const SPLIT_CONFIRM_GRACE=15000;
 const SOLID_TICK_WINDOW_MS=10000;
 const SOLID_CONDITION_TRIGGER='NATIVE_SOLID_CONDITION_V1';
 const SOLID_SOP_ENTRY_TRIGGER='NATIVE_SOLID_SOP_ENTRY_V1';
+const SOLID_ORIGINAL_ENTRY_TRIGGER='NATIVE_SOLID_ORIGINAL_ENTRY_V1';
+const usesTickQuote=trigger=>trigger===SOLID_SOP_ENTRY_TRIGGER||trigger===SOLID_ORIGINAL_ENTRY_TRIGGER;
 const POLICY='PINE_DIRECT_FILL_GAP4_V1';
 const NO_DEADLINE=253402300799000; // finite compatibility timestamp; no trading TTL
 function isEvent(m={}) {
@@ -50,8 +52,8 @@ function splitDecision(m) {
 function solidTickTriggerPass(m, tick, sign, entry) {
  const {nativeSolid,sourceEntry}=m.setupMeta;
  if(![m.close,sourceEntry].every(Number.isFinite)||sourceEntry<=0||sign*(m.close-sourceEntry)<=0)return false;
- if(tick.trigger===SOLID_SOP_ENTRY_TRIGGER?entry!==m.close:entry!==sourceEntry)return false;
- if(tick.trigger===SOLID_CONDITION_TRIGGER||tick.trigger===SOLID_SOP_ENTRY_TRIGGER){
+ if(usesTickQuote(tick.trigger)?entry!==m.close:entry!==sourceEntry)return false;
+ if(tick.trigger===SOLID_CONDITION_TRIGGER||usesTickQuote(tick.trigger)){
   const {basis,rsi}=nativeSolid;
   return [basis,rsi,m.waveTrend1,m.waveTrend2].every(Number.isFinite)&&
    sign*(m.close-basis)>0&&sign*(m.waveTrend1-m.waveTrend2)>0&&
@@ -79,7 +81,7 @@ function decision(m={}) {
   !Number.isFinite(m.low)||!Number.isFinite(m.high)||m.low>p.entry||m.high<p.entry||
   !Number.isFinite(meta.solidRetestSopClose)||meta.solidRetestSopClose<=0||
   !Number.isFinite(m.time)||m.time<meta.solidRetestSopClose||meta.completedAt<=meta.solidRetestSopClose))return null;
- if(tf==='1'&&!hemaAligned(m,side))return null;
+ if(tf==='1'&&tick?.trigger!==SOLID_ORIGINAL_ENTRY_TRIGGER&&!hemaAligned(m,side))return null;
  if(!sign||!m.setupKey||![meta.completedAt,m.entryAuthorizedAt,m.signalObservedAt].every(x=>Number.isFinite(x)&&x>0)||
   m.entryAuthorizedAt!==meta.completedAt||m.entryAuthorizedAt>m.signalObservedAt||
   !Object.values(p).every(x=>Number.isFinite(x)&&x>0)||sign*(p.entry-p.sl)<=0||
@@ -94,11 +96,11 @@ function decision(m={}) {
   confirmationEvidence:{owner:'PINE',executionPolicy:POLICY}};
  if(tick!=null){
   const acceptUntil=m.entryAuthorizedAt+SOLID_TICK_WINDOW_MS;
-  snapshot.solidEntryTick=tick.trigger===SOLID_SOP_ENTRY_TRIGGER
+  snapshot.solidEntryTick=usesTickQuote(tick.trigger)
    ? {setupAt:tick.setupAt,acceptUntil,expiresAt:NO_DEADLINE}
    : {setupAt:tick.setupAt,expiresAt:acceptUntil};
  }
  const identity=tick!=null?['SOLID_PRICE_CROSS',tick.setupAt]:[m.setupKey,meta.completedAt];
  return {signalKey:[POLICY,tf,m.symbol,side,...identity].join('|'),snapshot};
 }
-module.exports={SOLID_SPLIT,POLICY,NO_DEADLINE,isEvent,isCommand,decision,hemaAligned};
+module.exports={SOLID_SPLIT,SOLID_ORIGINAL_ENTRY_TRIGGER,POLICY,NO_DEADLINE,isEvent,isCommand,decision,hemaAligned};

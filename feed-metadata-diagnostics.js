@@ -35,10 +35,23 @@ function createFeedMetadataDiagnostics({now=Date.now}={}){
   channels.set(key,{timeframe:tf,channel,count:(previous?.count||0)+1,
    revisedCount:(previous?.revisedCount||0)+(revised?1:0),
    unversionedCount:(previous?.unversionedCount||0)+(revised?0:1),latest:sample,
-   lastRevised:revised?sample:previous?.lastRevised||null});
+   lastRevised:revised?sample:previous?.lastRevised||null,
+   lastAccepted:sample.accepted?sample:previous?.lastAccepted||null});
  }
- function snapshot(){return {version:'INGRESS_METADATA_V1',sinceProcessStart:true,channels:[...channels.values()].map(d=>({...d,latest:{...d.latest},lastRevised:d.lastRevised?{...d.lastRevised}:null}))};}
- return {record,snapshot};
+ function snapshot(){return {version:'INGRESS_METADATA_V1',sinceProcessStart:true,channels:[...channels.values()].map(d=>({...d,latest:{...d.latest},lastRevised:d.lastRevised?{...d.lastRevised}:null,lastAccepted:d.lastAccepted?{...d.lastAccepted}:null}))};}
+ function observedGoldFeed(legacy){
+  const accepted=[...channels.values()].filter(d=>d.lastAccepted)
+   .sort((a,b)=>b.lastAccepted.receivedAt-a.lastAccepted.receivedAt);
+  const latest=accepted.find(d=>d.timeframe==='1'&&d.channel==='EXECUTION')||
+   accepted.find(d=>d.timeframe==='1')||accepted[0];
+  const sample=latest?.lastAccepted;
+  if(sample)return {timeframe:latest.timeframe,channel:latest.channel,rule:sample.rule,
+   scriptRevision:sample.scriptRevision,receivedAt:sample.receivedAt};
+  return {timeframe:legacy?.timeframe||null,channel:legacy?.feedChannel||null,
+   rule:legacy?.setupMeta?.entryRuleVersion||null,scriptRevision:legacy?.setupMeta?.scriptRevision||null,
+   receivedAt:legacy?.receivedAt||null};
+ }
+ return {record,snapshot,observedGoldFeed};
 }
 module.exports={createFeedMetadataDiagnostics};
 

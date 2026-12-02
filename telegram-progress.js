@@ -8,23 +8,32 @@ function validPlan(side,p){
  return !!sign&&p&&['entry','sl','tp1','tp2','tp3'].every(k=>finite(p[k])&&p[k]>0)&&
   sign*(p.entry-p.sl)>0&&sign*(p.tp1-p.entry)>0&&sign*(p.tp2-p.tp1)>0&&sign*(p.tp3-p.tp2)>0;
 }
+function targetNumbers(tf,side,p){
+ const sign=side==='BUY'?1:-1;
+ return tf==='1'&&finite(p.tp4)&&finite(p.tp5)&&sign*(p.tp4-p.tp3)>0&&sign*(p.tp5-p.tp4)>0
+  ? [1,2,3,4,5] : [1,2,3];
+}
 function allowed(e,at=Date.now()){
  const maximum=MAX_AGE[String(e.timeframe)];
  if(![1,2].includes(e.telegramProgressVersion)||e.symbol!=='XAUUSD'||!maximum||!validPlan(e.side,e.telegramPlan)||
   !fresh(e.time,at,maximum)||!fresh(e.observedAt,at,maximum)||!finite(e.currentPrice)||e.currentPrice<=0||!e.setupKey)return false;
  const sign=e.side==='BUY'?1:-1;
- if(e.kind==='TP_HIT')return [1,2,3].includes(e.targetNumber)&&sign*(e.currentPrice-e.telegramPlan['tp'+e.targetNumber])>=0;
- if(e.kind==='PULLBACK')return e.telegramProgressVersion===2&&Number.isInteger(e.pullbackStage)&&e.pullbackStage>=0&&e.pullbackStage<=3&&Turn.allowed(e);
+ const targets=targetNumbers(String(e.timeframe),e.side,e.telegramPlan);
+ if(e.kind==='TP_HIT')return targets.includes(e.targetNumber)&&sign*(e.currentPrice-e.telegramPlan['tp'+e.targetNumber])>=0;
+ if(e.kind==='PULLBACK')return e.telegramProgressVersion===2&&Number.isInteger(e.pullbackStage)&&e.pullbackStage>=0&&e.pullbackStage<=targets.length&&Turn.allowed(e);
  return false;
 }
 function progress(previous,next,market,events,at=Date.now()){
  const tf=String(next.timeframe),maximum=MAX_AGE[tf];
- if(tf==='1'&&require('./tf2-bar-close').applies(market)&&!require('./tf2-bar-close').confirmed(market)){next.telegramProgress=previous?.telegramProgress||null;return [];}
  const opened=events.find(e=>e.kind==='ENTRY'&&!e.telegramDuplicate);
  const closed=events.some(e=>e.kind==='CLOSE'&&e.percent===100);
  const active=opened?{side:opened.side,setupKey:opened.setupKey,plan:opened.telegramPlan,atrReference:opened.telegramSop?.riskAtrReference||opened.telegramSop?.atrReference}:previous?.activePlan;
  let state=previous?.telegramProgress?{...previous.telegramProgress,hits:[...(previous.telegramProgress.hits||[])],warned:[...(previous.telegramProgress.warned||[])]}:null;
  if(!maximum||next.symbol!=='XAUUSD'||!active||!validPlan(active.side,active.plan)){
+  next.telegramProgress=closed?null:state;return [];
+ }
+ const targets=targetNumbers(tf,active.side,active.plan);
+ if(tf==='1'&&targets.length===3&&require('./tf2-bar-close').applies(market)&&!require('./tf2-bar-close').confirmed(market)){
   next.telegramProgress=closed?null:state;return [];
  }
  const key=active.setupKey||['PLAN',tf,active.side,...['entry','sl','tp1','tp2','tp3'].map(k=>active.plan[k])].join('|');
@@ -39,7 +48,7 @@ function progress(previous,next,market,events,at=Date.now()){
  state.bestPrice=sign*price>sign*state.bestPrice?price:state.bestPrice;
  const base={symbol:next.symbol,timeframe:tf,time:next.time,side:state.side,setupKey:key,telegramPlan:{...state.plan},telegramProgressVersion:1,observedAt:observed,currentPrice:price};
  const result=[];
- for(const targetNumber of [1,2,3])if(!state.hits.includes(targetNumber)&&sign*(price-state.plan['tp'+targetNumber])>=0){
+ for(const targetNumber of targets)if(!state.hits.includes(targetNumber)&&sign*(price-state.plan['tp'+targetNumber])>=0){
   state.hits.push(targetNumber);result.push({...base,kind:'TP_HIT',targetNumber,message:`${next.symbol} • TF${tf} • TP${targetNumber} DILEPASI • ${state.side}`});
  }
  const stage=state.hits.length?Math.max(...state.hits):0;
