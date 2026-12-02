@@ -38,6 +38,20 @@
  function quote(views,now=Date.now()){
   return views.filter(v=>fresh(v,now)&&number(v.market?.price)>0).sort((a,b)=>(number(b.market.signalObservedAt)??number(b.market.receivedAt))-(number(a.market.signalObservedAt)??number(a.market.receivedAt))||Number(a.timeframe)-Number(b.timeframe))[0]||null;
  }
+ function lastQuote(views,now=Date.now()){
+  let newest=null;
+  const keep=(price,at,timeframe)=>{
+   if(number(price)>0&&number(at)>0&&at<=now+5000&&now-at<=5*60*60*1000&&(!newest||at>newest.at))
+    newest={price:Number(price),at:Number(at),timeframe};
+  };
+  for(const view of views){
+   if(view?.status==='INVALID_TIME')continue;
+   const market=view?.market;
+   if(market)keep(market.price,market.signalObservedAt??market.receivedAt,view.timeframe);
+   if(view?.lastChartQuote)keep(view.lastChartQuote.price,view.lastChartQuote.at,view.timeframe);
+  }
+  return newest;
+ }
  function createTape(){let samples=[];return {
   push(view){const price=number(view?.market?.price),at=number(view?.market?.signalObservedAt)??number(view?.market?.receivedAt);if(!(price>0&&at>0))return null;
    const last=samples.at(-1);if(last&&at<=last.at)return null;
@@ -307,5 +321,5 @@
   if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
- return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence};
+ return {fresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence};
 });

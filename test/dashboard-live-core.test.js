@@ -81,3 +81,14 @@ test('new SSE analysis replaces older polling data without borrowing another tim
  assert.equal(latestView(pushed,polled).market.price,4001);
  assert.equal(latestView(undefined,pushed).market.price,4001);
 });
+
+test('last available quote shows the real historical price without promoting it to live',()=>{
+ const {lastQuote}=require('../dashboard-live-core');
+ const old={timeframe:1,status:'STALE',market:{price:3014,signalObservedAt:now-62000,receivedAt:now-60000}};
+ const missing={timeframe:15,status:'WAITING',market:null,lastChartQuote:{price:3012,at:now-92000}};
+ assert.equal(quote([old,missing],now),null);
+ assert.deepEqual(lastQuote([missing,old],now),{price:3014,at:now-62000,timeframe:1});
+ assert.deepEqual(lastQuote([missing],now),{price:3012,at:now-92000,timeframe:15});
+ assert.equal(lastQuote([{...old,status:'INVALID_TIME'}],now),null);
+ assert.equal(lastQuote([missing],now+5*60*60*1000),null);
+});

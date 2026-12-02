@@ -192,16 +192,19 @@
  function renderLive(){
   const now=Date.now();
   for(const [symbol,{fields,tape}] of cardsBySymbol){
+   const sourceViews=views().filter(v=>v.symbol===symbol);
    const q=Live.quote(quotesFor(symbol),now);
    if(q)tape.push(q);
-   const last=tape.points().at(-1);
+   const lastLive=tape.points().at(-1);
+   const retained=Live.lastQuote(sourceViews,now);
+   const last=q?lastLive:retained&&(!lastLive||retained.at>lastLive.at)?retained:lastLive;
    fields.price.textContent=format(last?.price,symbol);
-   fields.quoteStatus.textContent=q?'FEED LIVE':last?'DATA LAMA':'TUNGGU DATA';
+   fields.quoteStatus.textContent=q?'FEED LIVE':last?'HARGA TERAKHIR':'TUNGGU DATA';
    fields.quoteStatus.classList.toggle('live',!!q);
    const delta=q?last?.delta:null;
    fields.delta.textContent=delta==null?'':(delta>0?'↑ +':delta<0?'↓ −':'')+format(Math.abs(delta),symbol)+' USD';
    fields.delta.className=delta>0?'buy':delta<0?'sell':'';
-   fields.source.textContent=last?'Pine TF'+last.timeframe+' · '+new Date(last.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT':'Menunggu data Pine';
+   fields.source.textContent=last?(q?'Pine TF':'Harga Pine terakhir · TF')+last.timeframe+' · '+new Date(last.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT':'Menunggu data Pine';
   }
   const chartSymbol=$('chartPair').value;
   const chartQuotes=quotesFor(chartSymbol).sort((a,b)=>Number(b.market.signalObservedAt||b.market.receivedAt)-Number(a.market.signalObservedAt||a.market.receivedAt));
