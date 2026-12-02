@@ -261,6 +261,7 @@
   }));
  }
  function render(){
+  const now=Date.now();
   renderLive();const all=views();
   const live=all.filter(fresh).length;dot('feedDot',live>0);$('feedState').textContent=failed?'TERPUTUS':live?live+'/'+(symbols.length*2)+' FEED LIVE':'TUNGGU DATA';
   for(const [symbol,{fields,scene}] of cardsBySymbol){
@@ -268,7 +269,7 @@
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
    const context=available?Live.context(v):null;
    const m1=all.find(view=>view.symbol===symbol&&view.timeframe===1);
-   const outlook=fresh(m1)&&m1.outlook5?.until>Date.now()?m1.outlook5:null;
+   const outlook=fresh(m1)&&m1.outlook5?.until>now?m1.outlook5:null;
    const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
    fields.outlookBias.textContent=confirmed?outlook.state:'TUNGGU';
    fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
