@@ -2,7 +2,7 @@
  'use strict';
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
  let payload=null,failed=false,stopped=false,streams=[],pushedViews=new Map();
- let scannerMt5Ready=false,scannerAutoOn=false;
+ let scannerMt5Ready=false,scannerAutoOn=null;
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const format=(v,symbol)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:symbol==='XAUUSD'?3:2});
@@ -257,11 +257,11 @@
    fields.guidance.dataset.tone=scan.tone;
    fields.nextAction.textContent=scan.title;
    const pine=evidence?.pine;
-   const observations=[
-    pine?.against.length?'Melawan arah setup · '+pine.against.join(', '):'',
-    !entryReady&&pine?.failed.length?'Checklist menunggu · '+pine.failed.join(', '):''
-   ].filter(Boolean);
-   fields.nextDetail.textContent=[scan.detail,...observations].join(' ');
+   fields.nextDetail.textContent=scan.detail;
+   fields.nextEntryBox.hidden=scan.entryPrice===null;
+   fields.nextEntrySymbol.textContent=symbol;
+   fields.nextEntryPrice.textContent=format(scan.entryPrice,symbol);
+   fields.nextSuggestion.textContent=scan.suggestion;
    renderPineEvidence(fields.pineEvidence,pine);
    const labels=['Feed','SOLID','SOP'];
    for(const [index,key] of ['stepFeed','stepSolid','stepSop'].entries()){
@@ -517,7 +517,7 @@
   $('tradeState').textContent=!account?'STATUS BELUM ADA':paused===true?'PAUSED':state==='ON'&&paused===null?'ON • SEMAK STATUS':state.replaceAll('_',' ');
   dot('tradeDot',!!account&&state==='ON'&&paused===false);
   scannerMt5Ready=account?.connection?.ready===true||account?.connection?.state==='READY';
-  scannerAutoOn=!!account&&state==='ON'&&paused===false;
+  scannerAutoOn=!account||(state==='ON'&&paused==null)?null:state==='ON'&&paused===false;
   render();
   const p=alerts.status==='fulfilled'?alerts.value.settings:null;
   const enabled=p?.verified&&p.telegramEnabled&&p.telegramAvailable;
