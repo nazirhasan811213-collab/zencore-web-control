@@ -1,7 +1,74 @@
 (() => {
  'use strict';
+ function mount(card){
+  const scene=card.querySelector('[data-ai-scene]');
+  if(!scene)return null;
+  const viewport=scene.querySelector('[data-scene-viewport]'),world=scene.querySelector('[data-scene-world]');
+  const state=scene.querySelector('[data-scene-state]'),readout=scene.querySelector('[data-scene-readout]');
+  const motion=scene.querySelector('[data-scene-motion]'),choices=[...scene.querySelectorAll('[data-scene-focus]')];
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let focus='range',values=null,signature='';
+  const reset=()=>{
+   world.style.removeProperty('--zc-pitch');
+   world.style.removeProperty('--zc-yaw');
+  };
+  const describe=()=>{
+   readout.textContent=values?.[focus]??'Menunggu unjuran.';
+  };
+  for(const button of choices)button.addEventListener('click',()=>{
+   focus=button.dataset.sceneFocus;
+   scene.dataset.focus=focus;
+   for(const choice of choices)choice.setAttribute('aria-pressed',String(choice===button));
+   describe();
+  });
+  motion.addEventListener('click',()=>{
+   const running=motion.getAttribute('aria-pressed')==='true';
+   motion.setAttribute('aria-pressed',String(!running));
+   scene.dataset.motion=running?'off':'on';
+   if(running)reset();
+  });
+  viewport.addEventListener('pointermove',event=>{
+   if(event.pointerType==='touch'||reduced?.matches||scene.dataset.motion==='off')return;
+   const rect=viewport.getBoundingClientRect();
+   if(!rect.width||!rect.height)return;
+   const x=(event.clientX-rect.left)/rect.width-.5,y=(event.clientY-rect.top)/rect.height-.5;
+   world.style.setProperty('--zc-pitch',(-y*16).toFixed(2)+'deg');
+   world.style.setProperty('--zc-yaw',(x*20).toFixed(2)+'deg');
+  });
+  viewport.addEventListener('pointerleave',reset);
+  return {
+   update(guide,format){
+    const {state:direction,reference,low,high,invalidation,reason}=guide;
+    const ready=['BUY','SELL'].includes(direction)&&[reference,low,high,invalidation].every(Number.isFinite);
+    const key=ready?[direction,reference,low,high,invalidation].join('|'):'wait|'+reason;
+    if(key===signature)return;
+    signature=key;
+    scene.dataset.direction=ready?direction.toLowerCase():'wait';
+    state.textContent=ready?direction:'Tunggu';
+    if(ready){
+     const min=Math.min(reference,low,invalidation),max=Math.max(reference,high,invalidation);
+     const y=price=>(17+(max-price)*66/(max-min||1)).toFixed(2)+'%';
+     world.style.setProperty('--zc-reference',y(reference));
+     world.style.setProperty('--zc-low',y(low));
+     world.style.setProperty('--zc-high',y(high));
+     world.style.setProperty('--zc-center',y((low+high)/2));
+     world.style.setProperty('--zc-stop',y(invalidation));
+     values={reference:'Harga rujukan · '+format(reference),range:'Julat unjuran · '+format(low)+' – '+format(high),stop:'Unjuran batal di '+format(invalidation)};
+    }else{
+     values=null;
+    }
+    describe();
+   }
+  };
+ }
+ window.ZenCoreAIScene={mount};
+})();
+
+(() => {
+ 'use strict';
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
  let payload=null,failed=false,stopped=false,streams=[],pushedViews=new Map();
+ let scannerMt5Ready=false,scannerAutoOn=null;
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const format=(v,symbol)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:symbol==='XAUUSD'?3:2});
@@ -23,7 +90,7 @@
  settingsFrame?.addEventListener('load',fitSettingsFrame);
  if(settingsFrame?.contentDocument?.readyState==='complete')fitSettingsFrame();
  function fresh(v){return !failed&&Live.fresh(v);}
- function ready(v){const observed=Number(v.market?.signalObservedAt);return fresh(v)&&v.entryReady&&Number.isFinite(observed)&&Date.now()-observed<=30000;}
+ function ready(v){const now=Date.now(),observed=Number(v.market?.signalObservedAt);return fresh(v)&&v.entryReady&&Number.isFinite(observed)&&now-observed<=30000&&now<(v.entryReadyUntil??Infinity);}
  function state(v){return !fresh(v)?'WAITING':ready(v)?'SOLID '+v.market.strategyNormal.side:v.displayState==='READY'?'WAIT CONFIRMATION':(v.displayState||v.market?.strategyNormal?.state||'WATCH').replaceAll('_',' ');}
  function tone(v){return ready(v)?v.market.strategyNormal.side==='BUY'?'buy':'sell':'';}
  function dot(id,live){$(id).classList.toggle('live',live);}
@@ -56,18 +123,74 @@
   fields.name.textContent=symbol==='XAUUSD'?'Gold':'Bitcoin';
   fields.timeframe.setAttribute('aria-label','Timeframe pelan '+symbol);
   fields.timeframe.onchange=render;
-  cardsBySymbol.set(symbol,{fields,tape:Live.createTape()});
+  fields.openChart.onclick=()=>{
+   $('chartPair').value=symbol;
+   const selector=document.querySelector('[data-chart-tf="'+fields.timeframe.value+'"]');
+   selector?.click();
+  };
+  cardsBySymbol.set(symbol,{card,fields,tape:Live.createTape(),scene:window.ZenCoreAIScene?.mount(card)});
+  card.hidden=symbol!==symbols[0];
   $('pairCards').append(card);
  }
+ const scannerTabs=[...document.querySelectorAll('[data-scanner-pair]')];
+ for(const tab of scannerTabs)tab.onclick=()=>{
+  const symbol=tab.dataset.scannerPair;
+  for(const choice of scannerTabs)choice.setAttribute('aria-pressed',String(choice===tab));
+  for(const [pair,{card}] of cardsBySymbol)card.hidden=pair!==symbol;
+ };
+ function selectScannerView(card,selected){
+  for(const tab of card.querySelectorAll('[data-scanner-view]')){
+   tab.setAttribute('aria-pressed',String(tab.dataset.scannerView===selected));
+  }
+  for(const panel of card.querySelectorAll('[data-scanner-panel]')){
+   panel.hidden=panel.dataset.scannerPanel!==selected;
+  }
+ }
+ for(const {card} of cardsBySymbol.values()){
+  for(const tab of card.querySelectorAll('[data-scanner-view]')){
+   tab.onclick=()=>selectScannerView(card,tab.dataset.scannerView);
+  }
+ }
+ function drawScannerDial(canvas,score,tone){
+  const key=score+'|'+tone;
+  if(canvas.dataset.rendered===key)return;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  canvas.dataset.rendered=key;
+  ctx.clearRect(0,0,440,240);
+  ctx.lineCap='round';
+  const arc=(end,color,width,y=206)=>{
+   ctx.beginPath();
+   ctx.lineWidth=width;
+   ctx.strokeStyle=color;
+   ctx.arc(220,y,171,Math.PI,end);
+   ctx.stroke();
+  };
+  arc(Math.PI*2,'#071117',36,218);
+  arc(Math.PI*2,'#253b42',32,215);
+  arc(Math.PI*2,'#344e54',28);
+  if(score>0){
+   const end=Math.PI*(1+score/100);
+   const palette={buy:['#e3ffce','#68e7a0','#23704e'],sell:['#ffe0d6','#ff8f86','#9e3d49'],wait:['#fff0be','#ebc276','#89613a']}[tone];
+   const gloss=ctx.createLinearGradient(0,15,0,230);
+   palette.forEach((color,index)=>gloss.addColorStop(index/2,color));
+   arc(end,palette[2],33,214);
+   ctx.shadowColor=palette[1];
+   ctx.shadowBlur=11;
+   arc(end,gloss,26);
+   ctx.shadowBlur=0;
+  }
+ }
  const dashboardCharts=new Map();
+ const chartTimeframes=[1,3,5,15];
  let chartTf=1;
  function selectChart(){
   const symbol=$('chartPair').value;
-  for(const pair of symbols)for(const tf of [1,15]){
+  for(const pair of symbols)for(const tf of chartTimeframes){
    const host=$(pair==='XAUUSD'?'dashboardChart'+tf:'dashboardBitcoinChart'+tf);
    const key=pair+'|'+tf;
    host.hidden=pair!==symbol||tf!==chartTf;
-   if(pair===symbol&&!dashboardCharts.has(key))dashboardCharts.set(key,window.ZenCoreIndicatorChart?.mount(host,tf,pair));
+   if(pair===symbol&&tf===chartTf&&!dashboardCharts.has(key))dashboardCharts.set(key,window.ZenCoreIndicatorChart?.mount(host,tf,pair));
   }
   renderLive();
   dashboardCharts.get(symbol+'|'+chartTf)?.resize();
@@ -93,8 +216,14 @@
    fields.source.textContent=last?'Pine TF'+last.timeframe+' · '+new Date(last.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT':'Menunggu data Pine';
   }
   const chartSymbol=$('chartPair').value;
-  const latest=quotesFor(chartSymbol).filter(v=>Number(v.timeframe)===chartTf).sort((a,b)=>Number(b.market.signalObservedAt||b.market.receivedAt)-Number(a.market.signalObservedAt||a.market.receivedAt))[0];
-  dashboardCharts.get(chartSymbol+'|'+chartTf)?.update(latest?.market||null,!!latest&&Live.fresh(latest));
+  const chartQuotes=quotesFor(chartSymbol).sort((a,b)=>Number(b.market.signalObservedAt||b.market.receivedAt)-Number(a.market.signalObservedAt||a.market.receivedAt));
+  for(const tf of chartTimeframes){
+   const chart=dashboardCharts.get(chartSymbol+'|'+tf);
+   if(!chart)continue;
+   const sourceTf=tf===3||tf===5?1:tf;
+   const latest=chartQuotes.find(v=>Number(v.timeframe)===sourceTf);
+   chart.update(latest?.market||null,!!latest&&Live.fresh(latest));
+  }
   const all=views();
   document.dispatchEvent(new CustomEvent('zencore:dashboard',{detail:{views:all.filter(v=>v.symbol==='XAUUSD'),failed}}));
   $('liveTfSummary').replaceChildren(...all.filter(v=>v.symbol===chartSymbol).map(v=>el('span',chartSymbol+' · TF'+v.timeframe+' · '+state(v),tone(v))));
@@ -124,30 +253,125 @@
    stream.addEventListener('unavailable',disconnected);stream.onerror=disconnected;
   }
  }
+ function renderPineEvidence(panel,pine){
+  const groups=pine?.groups??[];
+  const key=JSON.stringify(groups);
+  if(panel.dataset.evidence===key)return;
+  panel.dataset.evidence=key;
+  panel.replaceChildren(...groups.map(([title,rows])=>{
+   const section=el('section'),heading=el('h4',title),list=el('dl',undefined,'scanner-signals');
+   for(const [name,value] of rows){
+    const row=el('div');
+    row.append(el('dt',name),el('dd',value));
+    list.append(row);
+   }
+   section.append(heading,list);
+   return section;
+  }));
+ }
  function render(){
   renderLive();const all=views();
   const live=all.filter(fresh).length;dot('feedDot',live>0);$('feedState').textContent=failed?'TERPUTUS':live?live+'/'+(symbols.length*2)+' FEED LIVE':'TUNGGU DATA';
-  for(const [symbol,{fields}] of cardsBySymbol){
+  for(const [symbol,{fields,scene}] of cardsBySymbol){
    const tf=Number(fields.timeframe.value),v=all.find(v=>v.symbol===symbol&&v.timeframe===tf);
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
-   const n=available?v.market.strategyNormal:null,context=available?Live.context(v):null;
-   const plan=n?.plan,assessment=current?(v.assessment?.status==='AVAILABLE'?v.assessment:v.marketAssessment):null;
-   const setup=ready(v)?'Signal '+n?.side:n?.side?'Menunggu entry · '+n.side:'Menunggu setup';
-   fields.state.textContent=current?setup:available?'Analisis terakhir · '+context.ageSeconds+'s · '+(n?.side||'Tunggu setup'):'Menunggu data Pine';
-   fields.state.className='dashboard-pair-state '+tone(v);
-   for(const key of ['entry','sl','tp1','tp2','tp3'])fields[key].textContent=format(plan?.[key],symbol);
-   const range=assessment?.range;
+   const context=available?Live.context(v):null;
+   const m1=all.find(view=>view.symbol===symbol&&view.timeframe===1);
+   const outlook=fresh(m1)&&m1.outlook5?.until>Date.now()?m1.outlook5:null;
+   const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
+   fields.outlookBias.textContent=confirmed?outlook.state:'TUNGGU';
+   fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
+   fields.outlookRange.textContent=confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol):'—';
+   fields.outlookInvalidation.textContent=format(outlook?.invalidation,symbol);
+   fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Semak posisi semasa sebelum mempertimbangkan entry baharu.'
+    :outlook?.reason??'Menunggu pandangan daripada candle M1 tertutup.';
+   const entryReady=ready(v);
+   const evidence=current?Live.setupEvidence(v,entryReady):null;
+   const assessment=evidence?.assessment;
+   const scan=Live.scanner(v,{live:current,entryReady,mt5Ready:scannerMt5Ready,autoOn:scannerAutoOn});
+   const strength=current?v.directionalStrength:null;
+   const regime=strength?.conditions;
+   fields.buyStrength.textContent=Number.isFinite(strength?.buy)?strength.buy+'%':'—';
+   fields.sellStrength.textContent=Number.isFinite(strength?.sell)?strength.sell+'%':'—';
+   fields.marketRegime.textContent=regime?regime.regime+' · '+regime.trend+'% trend':'—';
+   fields.liveScoreNote.textContent=regime
+    ?'BUY dan SELL dinilai berasingan daripada bacaan Pine semasa. Skor trend pasaran berpandukan Chop Index '+regime.chop.toFixed(1)+'.'
+    :current?'Menunggu bacaan indikator yang lengkap.':'Menunggu data Pine yang segar.';
+   const range=evidence?.range;
+   const price=Number(v.market?.price);
+   const progressed=range&&Number.isFinite(price)&&price>0&&(evidence.side==='BUY'?price>range.high:price<range.low);
+   const stoppedAt=Number(scan.levels.sl);
+   const invalid=range&&Number.isFinite(price)&&price>0&&stoppedAt>0&&(evidence.side==='BUY'?price<=stoppedAt:price>=stoppedAt);
+   fields.priceRange.textContent=range&&!progressed&&!invalid?format(range.low,symbol)+' – '+format(range.high,symbol):'—';
+   fields.roadblock.textContent=format(evidence?.obstacle,symbol);
+   fields.projectionNote.textContent=invalid?'Harga sudah melepasi paras pembatalan pelan. Tunggu setup baharu.'
+    :progressed?'Harga sudah melepasi julat anggaran. Semak pelan dan status posisi semasa.'
+    :range?'Anggaran '+(tf===1?'30':'60')+' minit daripada ATR dan struktur searah. Paras TP penuh di bawah.'
+    :current?'Julat belum tersedia untuk pelan ini. Semak paras Pine dan struktur semasa.':'Tunggu data Pine terkini.';
+   fields.dataEvidence.textContent=evidence?[
+    'Feed '+(context?.ageSeconds??'—')+'s lalu',
+    evidence.lag===null?'':'Latensi '+(evidence.lag/1000).toFixed(1)+'s',
+    evidence.coverage===null?'':'Liputan input '+evidence.coverage+'%',
+    evidence.atr===null?'':'ATR '+format(evidence.atr,symbol),
+    evidence.support===null?'':'Support '+format(evidence.support,symbol),
+    evidence.resistance===null?'':'Resistance '+format(evidence.resistance,symbol)
+   ].filter(Boolean).join(' · '):'';
+   fields.technicalEvidence.textContent=evidence
+    ?[...evidence.lines,...evidence.warnings,evidence.missing.length?'Data belum lengkap '+evidence.missing.join(', '):''].filter(Boolean).join(' · '):'';
+   fields.state.textContent=scan.status;
+   fields.strengthPanel.dataset.tone=scan.tone;
+   fields.guidance.dataset.tone=scan.tone;
+   fields.nextAction.textContent=scan.title;
+   const pine=evidence?.pine;
+   fields.nextDetail.textContent=scan.detail;
+   fields.nextEntryBox.hidden=scan.entryPrice===null;
+   fields.nextEntrySymbol.textContent=symbol;
+   fields.nextEntryPrice.textContent=format(scan.entryPrice,symbol);
+   fields.nextSuggestion.textContent=scan.suggestion;
+   const guide=Live.tradeGuide(v,scan,{evidence,outlook});
+   const horizon=Live.activeThreeCandleGuide(v,current,now);
+   scene?.update(horizon,price=>format(price,symbol));
+   const directional=['BUY','SELL'].includes(horizon.state);
+   const timeframe='TF'+tf+' · '+(3*tf)+' min';
+   fields.nextHorizon.textContent=timeframe+' · 3 candle';
+   fields.nextContext.hidden=false;
+   fields.nextContext.textContent=directional
+    ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
+    :horizon.reason;
+   fields.nextMetrics.hidden=!guide.plan;
+   fields.nextStop.textContent=format(guide.plan?.stop,symbol);
+   fields.nextTarget.textContent=format(guide.plan?.target,symbol);
+   fields.nextRatio.textContent=guide.rewardRisk?guide.rewardRisk.current.toFixed(2)+':1':'—';
+   fields.nextEvidence.textContent=guide.indicators.length?guide.indicators.join(' · '):'Semak Bukti Pine.';
+   fields.nextGeometry.textContent=guide.rewardRisk
+    ?'Nisbah ke TP1 · Entry '+guide.rewardRisk.planned.toFixed(2)+':1 · Kini '+guide.rewardRisk.current.toFixed(2)+':1.'+
+     (guide.obstruction===null?'':' Halangan sebelum TP1 di '+format(guide.obstruction,symbol)+'.')+
+     (guide.coverage===null?'':' Liputan data setup '+guide.coverage+'%.')+(guide.guidance?' '+guide.guidance:'')
+    :'Tunggu entry, SL dan TP1.';
+   renderPineEvidence(fields.pineEvidence,pine);
+   const labels=['Feed','SOLID','SOP'];
+   for(const [index,key] of ['stepFeed','stepSolid','stepSop'].entries()){
+    fields[key].dataset.state=scan.steps[index];
+    fields[key].textContent=labels[index]+(scan.steps[index]==='pass'?' · Lulus':' · Tunggu');
+   }
+   for(const [key,value] of Object.entries(scan.readings)){
+    fields[key].textContent=value;
+    fields[key].dataset.direction=value==='BUY'||value==='SELL'?value:'';
+   }
+   for(const key of ['entry','sl','tp1','tp2','tp3','tp4','tp5']){
+    const level=format(scan.levels[key],symbol);
+    fields[key].textContent=level;
+    if(key==='tp4'||key==='tp5')fields[key].parentElement.hidden=level==='—';
+   }
    const technicalScore=assessment?.status==='AVAILABLE'&&Number.isFinite(assessment.overall)?assessment.overall:null;
-   const score=technicalScore??context?.score;
-   const scored=score!==null&&score!==undefined;
-   fields.strengthTf.textContent='TF'+tf+(technicalScore===null&&scored?' · Pine':'');
-   fields.strengthScore.textContent=scored?score+'%':'—';
-   fields.strengthPanel.classList.toggle('has-score',scored);
-   fields.strength.textContent=scored
-    ?range?'Julat '+format(range.low,symbol)+'–'+format(range.high,symbol):''
-    :assessment?.reason||n?.reason||'';
-   fields.analysisSummary.textContent=context?'TF'+tf+' · '+context.summary:'Menunggu bacaan Pine TF'+tf+'.';
-   fields.analysisReason.textContent=available?n?.reason||context.guide:'';
+   const rawScore=technicalScore??context?.score;
+   const score=current&&Number.isFinite(rawScore)&&rawScore>=0&&rawScore<=100?Math.round(rawScore):null;
+   fields.strengthTf.textContent='TF'+tf+(score===null?'':technicalScore===null?' · Skor Pine':' · '+evidence.scope+(assessment.side?' '+assessment.side:''));
+   fields.strengthScore.textContent=score===null?'—':score+'/100';
+   fields.strength.textContent=score===null?'':'Skor sokongan teknikal';
+   drawScannerDial(fields.dial,score,scan.tone);
+   fields.analysisSummary.textContent=context&&current?context.summary:'Menunggu bacaan Pine TF'+tf+'.';
+   fields.analysisReason.textContent=context&&current?context.advice:'';
    fields.analysis.href=link(symbol,tf);
   }
  }
@@ -378,6 +602,9 @@
   if(paused!==null&&paused!==undefined){autoPaused=paused;renderAutoControls();}
   $('tradeState').textContent=!account?'STATUS BELUM ADA':paused===true?'PAUSED':state==='ON'&&paused===null?'ON • SEMAK STATUS':state.replaceAll('_',' ');
   dot('tradeDot',!!account&&state==='ON'&&paused===false);
+  scannerMt5Ready=account?.connection?.ready===true||account?.connection?.state==='READY';
+  scannerAutoOn=!account||(state==='ON'&&paused==null)?null:state==='ON'&&paused===false;
+  render();
   const p=alerts.status==='fulfilled'?alerts.value.settings:null;
   const enabled=p?.verified&&p.telegramEnabled&&p.telegramAvailable;
   $('telegramState').textContent=enabled?'AKTIF':p?.telegramAvailable?'BELUM DIAKTIFKAN':p?'BELUM ADA':'STATUS BELUM ADA';

@@ -81,3 +81,70 @@ test('new SSE analysis replaces older polling data without borrowing another tim
  assert.equal(latestView(pushed,polled).market.price,4001);
  assert.equal(latestView(undefined,pushed).market.price,4001);
 });
+
+test('action guidance exposes the exact Pine entry for eligible BUY/SELL plans and distinguishes Auto Trade states',()=>{
+ const {scanner}=require('../dashboard-live-core');
+ for(const side of ['BUY','SELL']){
+  const sign=side==='BUY'?1:-1;
+  const v={timeframe:1,scannerPlan:{side,entry:3635.445,sl:3635.445-sign*3,tp1:3635.445+sign*1.5},
+   market:{price:3635.445+sign*.2,strategyNormal:{side,solid:true,plan:{side,entry:3500}}}};
+  const flags={live:true,entryReady:true,mt5Ready:true};
+  const auto=scanner(v,{...flags,autoOn:true});
+  assert.equal(auto.entryPrice,3635.445);
+  assert.equal(auto.title,'Semak order '+side+' di MT5');
+  assert.match(auto.suggestion,/Elakkan buka order manual/);
+  assert.equal(scanner(v,{...flags,autoOn:false}).title,'Semak pelan '+side);
+  assert.equal(scanner(v,flags).title,'Semak status Auto Trade');
+  for(const price of [v.scannerPlan.sl,v.scannerPlan.tp1]){
+   const passed=scanner({...v,market:{...v.market,price}},flags);
+   assert.equal(passed.title,'Tunggu setup baharu');
+   assert.equal(passed.entryPrice,null);
+  }
+  for(const override of [{live:false},{entryReady:false},{mt5Ready:false}]){
+   assert.equal(scanner(v,{...flags,...override}).entryPrice,null);
+  }
+  assert.equal(scanner({...v,scannerPlan:{...v.scannerPlan,sl:null}},flags).entryPrice,null);
+ }
+});
+
+test('trade guide compares planned and current ratios without carrying stale or wrong-timeframe context',()=>{
+ const {scanner,tradeGuide}=require('../dashboard-live-core');
+ const view={timeframe:1,scannerPlan:{side:'SELL',entry:100,sl:104,tp1:98},
+  market:{price:99,strategyNormal:{side:'SELL',solid:true},hema20:99,hema40:100}};
+ const flags={live:true,entryReady:true,mt5Ready:true};
+ const scan=scanner(view,flags);
+ const guide=tradeGuide(view,scan,{evidence:{obstacle:98.5},outlook:{state:'BUY'}});
+ assert.deepEqual(guide.rewardRisk,{planned:.5,current:.2});
+ assert.equal(guide.obstruction,98.5);
+ assert.match(guide.guidance,/halangan/);
+ assert.match(tradeGuide(view,scan,{outlook:{state:'BUY'}}).guidance,/bercanggah/);
+ assert.match(tradeGuide({...view,timeframe:15},scan,{outlook:{state:'BUY'}}).guidance,/entry lewat/);
+ assert.equal(tradeGuide(view,scan,{evidence:{obstacle:97}}).obstruction,null);
+ assert.equal(tradeGuide(view,scanner(view,{...flags,live:false})).rewardRisk,null);
+ assert.deepEqual(tradeGuide(view,scanner(view,{...flags,live:false})).indicators,[]);
+});
+
+test('three-candle guidance preserves one projection across intrabar changes and refreshes at the window boundary',()=>{
+ const {projectThreeCandles,activeThreeCandleGuide}=require('../dashboard-live-core');
+ for(const tf of [1,15]){
+  const interval=tf*60000,horizon=3*interval,start=Math.floor(now/horizon)*horizon;
+  const row=(time,close,extra={})=>({time,timeframe:String(tf),symbol:'XAUUSD',confirmed:true,
+   open:close-.2,close,low:close-.4,high:close+.2,hema20:close+.2,hema40:close-.2,
+   waveTrend1:10,waveTrend2:5,basis:close-.4,atr:2,chopIndex:44,...extra});
+  const market={symbol:'XAUUSD',price:101};
+  const closed=[row(start-2*interval,100),row(start-interval,101)];
+  const guide=projectThreeCandles(closed,market,tf,start);
+  assert.equal(guide.state,'BUY');assert.equal(guide.until,start+horizon);
+  const intrabar=row(start,101.2,{confirmed:false,hema20:100,hema40:102,waveTrend1:1,waveTrend2:5});
+  assert.deepEqual(projectThreeCandles([...closed,intrabar],{...market,price:101.2},tf,start+interval),guide);
+  assert.equal(activeThreeCandleGuide({guide3:guide,market},false,start).state,'WAIT');
+  assert.equal(activeThreeCandleGuide({guide3:guide,market},true,start+horizon).state,'WAIT');
+  assert.match(activeThreeCandleGuide({guide3:guide,market:{...market,price:guide.invalidation}},true,start).reason,/Paras batal/);
+  assert.match(projectThreeCandles([...closed,{...intrabar,low:guide.invalidation,high:guide.target}],market,tf,start+1).reason,/Paras batal/);
+  assert.match(projectThreeCandles([...closed,{...intrabar,high:guide.target}],market,tf,start+1).reason,/hujung julat/);
+  const candles=[...closed,row(start+interval,103),row(start+2*interval,104)];
+  assert.equal(projectThreeCandles(candles,{...market,price:104},tf,start+horizon).reference,104);
+  assert.equal(projectThreeCandles([closed[0],{...closed[1],confirmed:false}],market,tf,start).state,'WAIT');
+  assert.equal(projectThreeCandles([closed[0],{...closed[1],symbol:'BTCUSD'}],market,tf,start).state,'WAIT');
+ }
+});
