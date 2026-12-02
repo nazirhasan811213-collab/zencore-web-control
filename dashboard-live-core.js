@@ -191,42 +191,42 @@
   const steps=[live?'pass':'wait',solid?'pass':'wait','wait'];
   const guide=(title,detail,suggestion,{entryPrice=null,status=side?'Bias '+side:'Menunggu setup',tone='wait'}={})=>
    ({title,detail,suggestion,entryPrice,readings,levels,steps,status,tone});
-  if(!live)return guide('Jangan masuk dahulu','Data pasaran belum dikemas kini.',
-   'Tunggu feed Pine kembali segar sebelum semak setup.',{status:'Data belum segar'});
+  if(!live)return guide('Jangan masuk dahulu','Data Pine belum segar.',
+   'Tunggu data baharu.',{status:'Data belum segar'});
 
   if(entryReady&&side){
    steps.fill('pass');
    const sign=side==='BUY'?1:-1,sl=number(plan?.sl),tp1=number(plan?.tp1),price=number(m.price);
    if(!(entry>0&&sl>0&&tp1>0&&sign*(entry-sl)>0&&sign*(tp1-entry)>0&&price>0)){
-    return guide('Tunggu harga lengkap','Harga semasa atau paras pelan belum lengkap.',
-     'Tunggu harga entry, stop loss dan sasaran pertama dipaparkan dengan jelas.');
+    return guide('Tunggu harga lengkap','Pelan harga belum lengkap.',
+     'Tunggu entry, SL dan TP1.');
    }
    if(sign*(price-sl)<=0||sign*(price-tp1)>=0){
     const stopped=sign*(price-sl)<=0;
-    return guide('Tunggu setup baharu',stopped?'Harga sudah menyentuh paras batal.':'Harga sudah sampai ke sasaran pertama.',
-     'Semak posisi sedia ada di MT5 dan tunggu signal baharu sebelum buka posisi lagi.');
+    return guide('Tunggu setup baharu',stopped?'Paras batal disentuh.':'TP1 sudah dicapai.',
+     'Semak posisi di MT5.');
    }
-   if(!mt5Ready)return guide('Semak sambungan MT5','Setup dikesan. Status sambungan MT5 belum sedia.',
-    'Semak Connector dan tunggu MT5 bersambung sebelum hantar sebarang order.');
+   if(!mt5Ready)return guide('Semak sambungan MT5','MT5 belum bersambung.',
+    'Semak Connector.');
    const qualified={entryPrice:entry,status:'SOP lulus · '+side,tone:side.toLowerCase()};
-   if(autoOn===true)return guide('Semak order '+side+' di MT5','Auto Trade aktif. Harga di bawah ialah paras entry dalam pelan Pine.',
-    'Semak Order dan Posisi di MT5 dahulu. Elakkan buka order manual bagi setup yang sama.',qualified);
-   if(autoOn===null)return guide('Semak status Auto Trade','Setup '+side+' dikesan. Status Auto Trade belum dapat disahkan.',
-    'Semak Auto Trade dan posisi di MT5 sebelum pertimbangkan sebarang order.',qualified);
-   return guide('Semak pelan '+side,'Auto Trade tidak aktif. Setup ini mempunyai paras entry dan stop loss.',
-    'Bandingkan harga semasa dengan harga entry. Jika harga sudah bergerak jauh, tunggu setup baharu.',qualified);
+   if(autoOn===true)return guide('Semak order '+side+' di MT5','Auto Trade aktif.',
+    'Elakkan buka order manual yang sama.',qualified);
+   if(autoOn===null)return guide('Semak status Auto Trade','Setup '+side+' dikesan.',
+    'Semak posisi di MT5 dahulu.',qualified);
+   return guide('Semak pelan '+side,'Auto Trade tidak aktif.',
+    'Jika harga sudah jauh dari entry, tunggu.',qualified);
   }
 
   const reason=typeof n.reason==='string'?n.reason.trim():'';
   const expired=n.lifecycleState==='EVENT_EXPIRED'||s.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(reason);
-  if(expired)return guide('Tunggu setup baharu','Signal terdahulu sudah tidak digunakan.',
-   'Tunggu signal baharu bersama harga entry sebelum mempertimbangkan order.');
-  if(!solid)return guide('Tunggu signal SOLID','Belum ada signal SOLID BUY atau SELL yang aktif.',
-   'Pantau kad ini sehingga signal muncul dan semakan setup selesai.');
+  if(expired)return guide('Tunggu setup baharu','Signal lama sudah tamat.',
+   'Tunggu signal baharu.');
+  if(!solid)return guide('Tunggu signal SOLID','Tiada SOLID BUY atau SELL.',
+   'Semak semula bila signal muncul.');
   const against=[['trend HEMA',readings.hema],['momentum WaveTrend',readings.wave]]
    .filter(([,reading])=>['BUY','SELL'].includes(reading)&&reading!==side).map(([label])=>label);
-  return guide('Tunggu pengesahan entry','Signal '+side+' dikesan. Syarat untuk entry belum lengkap.',
-   against.length?'Tunggu '+against.join(' dan ')+' menyokong arah '+side+'.':'Tunggu sehingga kad ini memaparkan harga entry yang disahkan.');
+  return guide('Tunggu pengesahan entry','Signal '+side+' belum disahkan.',
+   against.length?'Tunggu '+against.join(' dan ')+' menyokong arah '+side+'.':'Tunggu harga entry.');
 
  }
  function tradeGuide(view,scan,{evidence,outlook}={}){
@@ -249,10 +249,10 @@
   const atr=number(evidence?.atr);
   if(indicators.length&&typeof regime==='string'&&regime.trim())indicators.push('Keadaan pasaran '+regime);
   if(indicators.length&&atr>0)indicators.push('ATR '+atr.toFixed(2)+' (julat turun naik)');
-  const guidance=!qualified&&indicators.length&&s.entrySafety?.chopBlocked===true?'Pergerakan harga tidak stabil. Tunggu sekatan libas dilepaskan.'
-   :obstruction!==null?'Ada paras halangan sebelum TP1. Semak zon itu pada carta sebelum masuk.'
-   :context&&context!==side?'Pandangan M1 lima minit bercanggah dengan setup. Semak carta dahulu sebelum tambah posisi.'
-   :qualified&&sign*(price-entry)>0?'Harga sudah bergerak dari entry menuju TP1. Bandingkan baki sasaran dengan jarak ke stop loss sebelum mempertimbangkan entry lewat.':null;
+  const guidance=!qualified&&indicators.length&&s.entrySafety?.chopBlocked===true?'Harga tidak stabil. Tunggu.'
+   :obstruction!==null?'Ada halangan sebelum TP1.'
+   :context&&context!==side?'Arah M1 bercanggah. Semak carta.'
+   :qualified&&sign*(price-entry)>0?'Elak entry lewat. Semak baki ke TP1.':null;
   return {guidance,indicators,rewardRisk,obstruction,
    plan:qualified?{stop:sl,target:tp}:null,
    coverage:qualified&&evidence?.assessment?.status==='AVAILABLE'&&evidence.scope==='Setup'?evidence.coverage:null};
@@ -268,7 +268,7 @@
   const closed=rows.filter(c=>c.confirmed===true&&c.time<from);
   const [previous,last]=closed.slice(-2);
   if(last?.time!==from-interval||previous?.time!==from-2*interval)
-   return wait('Tunggu dua candle berturutan yang sudah tutup.');
+   return wait('Tunggu 2 candle tutup.');
   const direction=c=>{
    const fields=[c.close,c.open,c.low,c.high,c.hema20,c.hema40,c.waveTrend1,c.waveTrend2,c.basis,c.atr];
    if(!fields.every(Number.isFinite)||c.atr<=0||c.chopIndex>=61.8)return 0;
@@ -277,17 +277,17 @@
   };
   const sign=direction(last);
   if(!sign||direction(previous)!==sign||sign*(last.close-previous.close)<=0)
-   return wait('Arah dua candle tutup belum sepadan. Tunggu semakan seterusnya.');
+   return wait('Dua candle belum searah.');
   const invalidation=sign>0?Math.min(previous.low,last.low):Math.max(previous.high,last.high);
   const reference=last.close,atr=last.atr;
   const movement=sign*(reference-previous.close);
   const barriers=closed.slice(-8,-2).map(c=>sign>0?c.high:c.low)
    .filter(level=>Number.isFinite(level)&&sign*(level-reference)>0);
   const gap=Math.min(atr+Math.min(movement,atr*.5),...barriers.map(level=>sign*(level-reference)));
-  if(gap<atr*.25)return wait('Halangan harga terlalu dekat. Tunggu ruang yang lebih jelas.');
+  if(gap<atr*.25)return wait('Halangan harga terlalu dekat.');
   const target=reference+sign*gap,near=reference+sign*gap*.6;
   const result={state:sign>0?'BUY':'SELL',from,until,invalidation,reference,
-   low:Math.min(near,target),high:Math.max(near,target),target,reason:'Dua candle tutup searah dengan HEMA, WaveTrend dan Basis.'};
+   low:Math.min(near,target),high:Math.max(near,target),target,reason:'2 candle searah.'};
   const elapsed=rows.filter(c=>c.time>=from&&c.time<=now);
   const worst=sign>0?Math.min(price,...elapsed.map(c=>number(c.low)??price)):Math.max(price,...elapsed.map(c=>number(c.high)??price));
   const best=sign>0?Math.max(price,...elapsed.map(c=>number(c.high)??price)):Math.min(price,...elapsed.map(c=>number(c.low)??price));
@@ -296,15 +296,15 @@
  function threeCandleStatus(guide,adverse,favorable=adverse){
   const sign=guide.state==='BUY'?1:guide.state==='SELL'?-1:0;
   if(!sign)return guide;
-  if(sign*(adverse-guide.invalidation)<=0)return {...guide,state:'WAIT',reason:'Paras batal disentuh. Tunggu semakan seterusnya.'};
-  if(sign*(favorable-guide.target)>=0)return {...guide,state:'WAIT',reason:'Harga sudah sampai ke hujung julat. Jangan kejar harga.'};
+  if(sign*(adverse-guide.invalidation)<=0)return {...guide,state:'WAIT',reason:'Paras batal disentuh. Tunggu.'};
+  if(sign*(favorable-guide.target)>=0)return {...guide,state:'WAIT',reason:'Harga di hujung julat. Tunggu.'};
   return guide;
  }
  function activeThreeCandleGuide(view,live,now=Date.now()){
   const guide=view?.guide3;
   const price=number(view?.market?.price);
-  if(!live||!(price>0))return {state:'WAIT',reason:'Tunggu feed Pine kembali segar.'};
-  if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Menunggu semakan dua candle yang sudah tutup.'};
+  if(!live||!(price>0))return {state:'WAIT',reason:'Tunggu data Pine baharu.'};
+  if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
  return {fresh,available,latestView,context,quote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence};
