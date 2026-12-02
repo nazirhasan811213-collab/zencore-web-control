@@ -81,3 +81,28 @@ test('new SSE analysis replaces older polling data without borrowing another tim
  assert.equal(latestView(pushed,polled).market.price,4001);
  assert.equal(latestView(undefined,pushed).market.price,4001);
 });
+
+test('action guidance exposes the exact Pine entry for eligible BUY/SELL plans and distinguishes Auto Trade states',()=>{
+ const {scanner}=require('../dashboard-live-core');
+ for(const side of ['BUY','SELL']){
+  const sign=side==='BUY'?1:-1;
+  const v={timeframe:1,scannerPlan:{side,entry:3635.445,sl:3635.445-sign*3,tp1:3635.445+sign*1.5},
+   market:{price:3635.445+sign*.2,strategyNormal:{side,solid:true,plan:{side,entry:3500}}}};
+  const flags={live:true,entryReady:true,mt5Ready:true};
+  const auto=scanner(v,{...flags,autoOn:true});
+  assert.equal(auto.entryPrice,3635.445);
+  assert.equal(auto.title,'Semak order '+side+' di MT5');
+  assert.match(auto.suggestion,/Elakkan buka order manual/);
+  assert.equal(scanner(v,{...flags,autoOn:false}).title,'Semak pelan '+side);
+  assert.equal(scanner(v,flags).title,'Semak status Auto Trade');
+  for(const price of [v.scannerPlan.sl,v.scannerPlan.tp1]){
+   const passed=scanner({...v,market:{...v.market,price}},flags);
+   assert.equal(passed.title,'Tunggu setup baharu');
+   assert.equal(passed.entryPrice,null);
+  }
+  for(const override of [{live:false},{entryReady:false},{mt5Ready:false}]){
+   assert.equal(scanner(v,{...flags,...override}).entryPrice,null);
+  }
+  assert.equal(scanner({...v,scannerPlan:{...v.scannerPlan,sl:null}},flags).entryPrice,null);
+ }
+});
