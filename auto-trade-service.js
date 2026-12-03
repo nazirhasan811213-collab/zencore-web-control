@@ -405,6 +405,24 @@ function createAutoTradeService(options = {}) {
     };
   }
 
+  function selectedScalpingTimeframe(profile) {
+    if (!profile || profile.strategyMode==='TF15_INTRA') return null;
+    return profile.scalpingTimeframe==='3'?'3':'1';
+  }
+
+  function entryTimeframeAllowed(profile, timeframe) {
+    return !options.scalpingChoices || selectedScalpingTimeframe(profile)===String(timeframe);
+  }
+
+  function scalpingReadiness(profile, pod) {
+    if (!options.scalpingChoices) return null;
+    const timeframe=selectedScalpingTimeframe(profile);
+    if (!timeframe) return {code:'SCALPING_STRATEGY_REQUIRED', message:'Simpan pilihan TF1 atau TF3 untuk aktifkan entry.'};
+    if (timeframe==='3' && (!pod?.accountFingerprint || m3Pods.get(pod.id)!==pod.accountFingerprint))
+      return {code:'EA_NATIVE_M3_UPGRADE_REQUIRED', message:'TF3 memerlukan EA 2.59 dan Connector 2.1.60 atau lebih baharu.'};
+    return null;
+  }
+
   async function state(userId) {
     let [profile, pod, positions, audit, pairing, hostedAccount, recentCommands] = await Promise.all([
       store.getProfile(userId),
@@ -438,6 +456,7 @@ function createAutoTradeService(options = {}) {
     const connection = hostedAccount ? hostedConnectionState(hostedAccount) : podConnection;
     const settings = profile ? {
       strategyMode: profile.strategyMode,
+      scalpingTimeframe: selectedScalpingTimeframe(profile),
       entryExitStrategy: profile.entryExitStrategy || 'NORMAL',
       modeSettings: profile.modeSettings,
       tradingSchedule: Core.malaysiaTradingSchedule(profile.tradingSchedule?.enabled === true, profile.tradingSchedule?.skipNews),
@@ -456,13 +475,15 @@ function createAutoTradeService(options = {}) {
     const effectiveState = !pod && !hostedAccount ? 'UNPROVISIONED' : (profile?.effectiveState || 'STOPPED');
     const desiredState = profile?.desiredState || 'STOPPED';
     const entryWindow=Core.tradingWindow(profile?.tradingSchedule,now());
-    const strategyReady=profile?.strategyMode==='TF2_SCALPING'||!profile?.strategyMode||(!hostedAccount&&isLocalEa(pod)&&['1.2.0-ea-local','1.3.0-ea-local','1.4.0-ea-local'].includes(pod?.connectorVersion));
+    const strategyIssue=scalpingReadiness(profile,pod);
+    const strategyReady=options.scalpingChoices?!strategyIssue:profile?.strategyMode==='TF2_SCALPING'||!profile?.strategyMode||(!hostedAccount&&isLocalEa(pod)&&['1.2.0-ea-local','1.3.0-ea-local','1.4.0-ea-local'].includes(pod?.connectorVersion));
     const exitPolicyReady = !(profile?.strategyMode!=='TF15_INTRA' && profile?.strategyExitPolicies?.TF2_SCALPING) || (!hostedAccount && isLocalEa(pod) && ['1.1.0-ea-local','1.2.0-ea-local','1.3.0-ea-local','1.4.0-ea-local'].includes(pod?.connectorVersion));
     const retiredStrategy = profile?.entryExitStrategy === 'LOW_RISK';
     const settingsReady = !!profile && Core.validateSettings(profile).ok && !!profile.riskAcknowledgedAt;
     const closeAll = manualCloseAllState(pod);
     return {
       ok: true,
+      scalpingTimeframe: Number(selectedScalpingTimeframe(profile) || options.scalpingTimeframe || 1),
       mode: hostedAccount?.tradeMode || pod?.tradeMode || 'UNPAIRED',
       supportedAccountModes: ['DEMO', 'REAL'],
       realAccountTransport: 'TRADER_OWNED_EA_LOCAL',
@@ -478,7 +499,7 @@ function createAutoTradeService(options = {}) {
         lastError: profile?.lastError || null,
         tradingWindow: entryWindow,
         strategyReady,
-        strategyReason: strategyReady?null:'TF15/Both memerlukan EA/Connector 1.2.',
+        strategyReason: strategyIssue?.message || (strategyReady?null:'TF15/Both memerlukan EA/Connector 1.2.'),
         exitPolicyReady,
         entryStrategyReason: retiredStrategy ? RETIRED_ENTRY_STRATEGY_MESSAGE : null,
         exitPolicyReason: exitPolicyReady ? null : 'Rule TF1 memerlukan EA/Connector 1.1; entry menunggu kemas kini.',
@@ -551,7 +572,7 @@ function createAutoTradeService(options = {}) {
         podCommandKeyIsPerPod: true,
         riskWarningOnly: true,
         stopKeepsExitManagement: true,
-        postCloseReentry:{version:Reentry.VERSION,timeframe:'1',layerFraction:.5,rounding:'FLOOR',
+        postCloseReentry:{version:Reentry.VERSION,timeframe:options.scalpingTimeframe==='3'?'3':'1',layerFraction:.5,rounding:'FLOOR',
           enabled:!!pod&&reentryCapability.get(userId)?.podId===pod.id&&now()-reentryCapability.get(userId).at<=15000,
           ribbonGapAtrMinimum:.10,momentum:'WT_DIRECTIONAL',minimumSopPassed:'5/6',anchor:Reentry.FILL},
         emergencyRequiresStepUp: true
@@ -977,12 +998,16 @@ function createAutoTradeService(options = {}) {
     }
     const localEa = isLocalEa(await store.getPodForUser(userId));
     const previous = await store.getProfile(userId);
+    if(options.scalpingChoices && input.scalpingTimeframe==null && (input.strategyMode==='TF15_INTRA'||previous?.strategyMode==='TF15_INTRA')){
+      throw serviceError('SCALPING_STRATEGY_REQUIRED','Pilih TF1 atau TF3.',400);
+    }
     if (localEa && (!Array.isArray(input.symbols) || !input.symbols.length ||
         input.symbols.some(symbol => options.allowMt5Symbols ? !Core.validTradeSymbol(String(symbol).trim().toUpperCase()) : !allowedDemoSymbols.includes(Core.normaliseSymbol(symbol))))) {
       throw serviceError('DEMO_SYMBOL_NOT_VALIDATED', 'Pilih pair daripada skop broker yang disahkan.', 400);
     }
     const validation = Core.validateSettings({
       ...input,
+      ...(options.scalpingChoices ? {strategyMode: 'TF2_SCALPING', scalpingTimeframe: input.scalpingTimeframe ?? selectedScalpingTimeframe(previous) ?? '1'} : {}),
       manualExit:input.manualExit ?? previous?.manualExit,
       entryExitStrategy:input.entryExitStrategy ?? previous?.entryExitStrategy,
       tradingSchedule: input.tradingSchedule ?? previous?.tradingSchedule,
@@ -995,7 +1020,9 @@ function createAutoTradeService(options = {}) {
         riskAcknowledged: 'Tandakan pengesahan risiko untuk menyimpan.'
       });
     }
-    const modeChanged = previous && (previous.strategyMode || 'TF2_SCALPING') !== validation.value.strategyMode;
+    const modeChanged = previous && (options.scalpingChoices
+      ? selectedScalpingTimeframe(previous) !== validation.value.scalpingTimeframe
+      : (previous.strategyMode || 'TF2_SCALPING') !== validation.value.strategyMode);
     if (modeChanged && (previous.desiredState === 'ON' || (await store.listPositions(userId)).length > 0)) {
       throw serviceError('STOP_BEFORE_STRATEGY_CHANGE', 'STOP ENTRY dan tunggu posisi sedia ada selesai sebelum menukar strategi.', 409);
     }
@@ -1055,7 +1082,9 @@ function createAutoTradeService(options = {}) {
       (hostedAccount || !isLocalEa(pod) || !['1.1.0-ea-local','1.2.0-ea-local','1.3.0-ea-local','1.4.0-ea-local'].includes(pod?.connectorVersion))) {
       throw serviceError('TF1_EA_UPGRADE_REQUIRED','Rule TF1 memerlukan EA/Connector 1.1 sebelum entry boleh dihidupkan.',409);
     }
-    if(['TF15_INTRA','BOTH'].includes(profile?.strategyMode)&&(hostedAccount||!isLocalEa(pod)||!['1.2.0-ea-local','1.3.0-ea-local','1.4.0-ea-local'].includes(pod?.connectorVersion)))throw serviceError('EA_STRATEGY_UPGRADE_REQUIRED','TF15/Both memerlukan EA/Connector 1.2.',409);
+    const strategyIssue=scalpingReadiness(profile,pod);
+    if(strategyIssue)throw serviceError(strategyIssue.code,strategyIssue.message,409);
+    if(!options.scalpingChoices&&['TF15_INTRA','BOTH'].includes(profile?.strategyMode)&&(hostedAccount||!isLocalEa(pod)||!['1.2.0-ea-local','1.3.0-ea-local','1.4.0-ea-local'].includes(pod?.connectorVersion)))throw serviceError('EA_STRATEGY_UPGRADE_REQUIRED','TF15/Both memerlukan EA/Connector 1.2.',409);
     if (hostedAccount) {
       const hostedConnection = hostedConnectionState(hostedAccount);
       const settingsValidation = Core.validateSettings(profile || {});
@@ -1230,6 +1259,7 @@ function createAutoTradeService(options = {}) {
   const manualOrderPods=new Map();
   const manualCloseAllPods=new Map();
   const expandedEntryPods=new Set();
+  const m3Pods=new Map();
   const btcChartPods=new Set();
   const dualPairPods=new Set();
   function pairAllowed(profile,podId,symbol){
@@ -1278,12 +1308,13 @@ function createAutoTradeService(options = {}) {
     else fixedTf1Pods.delete(pod.id);
     if(input.solidSplitVersion===PineDirect.SOLID_SPLIT)solidSplitPods.set(pod.id,updated.accountFingerprint);
     else solidSplitPods.delete(pod.id);
+    if(input.m3SolidVersion==='NATIVE_SOLID_M3_V1')m3Pods.set(pod.id,updated.accountFingerprint);else m3Pods.delete(pod.id);
     if(input.directEntryPolicy===PineDirect.POLICY)directEntryPods.add(pod.id);else directEntryPods.delete(pod.id);
-    const cycleBefore=['1','3'].includes(options.scalpingTimeframe)&&isLocalEa(pod)?await store.listPositions(pod.userId):[];
+    const cycleBefore=(options.scalpingChoices||['1','3'].includes(options.scalpingTimeframe))&&isLocalEa(pod)?await store.listPositions(pod.userId):[];
     if (!await store.replacePositions(pod.userId, heartbeatValidation.value.positions, seenAt, {id:pod.id,tokenHash:pod.tokenHash})) throw serviceError('INVALID_POD_TOKEN','Pautan lama telah dibatalkan.',401);
     for(const mode of ['TF2_SCALPING','TF15_INTRA']){
       const newPositions=heartbeatValidation.value.positions.filter(p=>p.origin!=='MANUAL'&&(p.strategyMode||'TF2_SCALPING')===mode&&!cycleBefore.some(old=>old.ticket===p.ticket));
-      if(input.terminalConnected===true&&newPositions.length&&['1','3'].includes(options.scalpingTimeframe)&&isLocalEa(pod))await store.appendAudit(pod.userId,'MT5_POSITION_OBSERVED',{timeframe:mode==='TF15_INTRA'?'15':options.scalpingTimeframe,observedAt:seenAt,layers:newPositions.length,lifecycleState:'POSITION_OPEN'});
+      if(input.terminalConnected===true&&newPositions.length&&(options.scalpingChoices||['1','3'].includes(options.scalpingTimeframe))&&isLocalEa(pod))await store.appendAudit(pod.userId,'MT5_POSITION_OBSERVED',{timeframe:mode==='TF15_INTRA'?'15':options.scalpingTimeframe||selectedScalpingTimeframe(await store.getProfile(pod.userId)),observedAt:seenAt,layers:newPositions.length,lifecycleState:'POSITION_OPEN'});
     }
     const profile=await store.getProfile(pod.userId);
     const accountAccessAllowed=!options.entryAccessAllowed||await options.entryAccessAllowed(pod.userId);
@@ -1305,7 +1336,7 @@ function createAutoTradeService(options = {}) {
       try{await options.onConfirmedPositions({userId:pod.userId,podId:pod.id,accountFingerprint:updated.accountFingerprint,positions:heartbeatValidation.value.positions,observedAt:seenAt});}
       catch(_){console.error('Position Telegram observation unavailable');}
     }
-    if(input.terminalConnected===true&&fullSnapshot&&input.positions.length<50&&['1','3'].includes(options.scalpingTimeframe)&&isLocalEa(pod))await entryCycleReset.observe(pod.userId,pod.id,cycleBefore,heartbeatValidation.value.positions,seenAt);
+    if(input.terminalConnected===true&&fullSnapshot&&input.positions.length<50&&(options.scalpingChoices||['1','3'].includes(options.scalpingTimeframe))&&isLocalEa(pod))await entryCycleReset.observe(pod.userId,pod.id,cycleBefore,heartbeatValidation.value.positions,seenAt);
     const globalAutoEntryPaused = (await autoEntryPause()).paused;
     if(accountAccessAllowed&&input.reentryVersion===Reentry.VERSION&&input.fillRiskVersion===Reentry.FILL&&input.terminalConnected===true&&
       fullSnapshot&&connectionState(updated).ready&&profile?.desiredState==='ON'&&executionAllowed(pod.userId,updated)&&
@@ -1396,8 +1427,10 @@ function createAutoTradeService(options = {}) {
         await manualOrderAllowed(command.userId,pod);
     }
     if(command.type!=='PLACE_SETUP')return true;
+    if((options.nativeM3||options.scalpingChoices)&&command.payload?.analysisSnapshot?.executionTimeframe==='3'&&!PineDirect.isCommand(command))return false;
     if(['1','3'].includes(options.scalpingTimeframe)&&command.payload?.strategyMode!=='TF15_INTRA'&&(command.payload?.analysisSnapshot?.executionTimeframe!==options.scalpingTimeframe||options.scalpingTimeframe==='1'&&command.payload?.analysisSnapshot?.analysisSopVersion!=='NORMAL_20261001_TF1_RIBBON_V1'))return false;
     const profile=await store.getProfile(command.userId);
+    if(!entryTimeframeAllowed(profile,command.payload?.analysisSnapshot?.executionTimeframe))return false;
     if (profile?.entryExitStrategy === 'LOW_RISK' || command.payload?.analysisSnapshot?.cashLayerPolicy) {
       diagnostic.reason = 'ENTRY_STRATEGY_RETIRED'; return false;
     }
@@ -1408,7 +1441,7 @@ function createAutoTradeService(options = {}) {
       diagnostic.reason = 'ENTRY_SESSION_CHANGED'; return false;
     }
     const mode=command.payload?.strategyMode||'TF2_SCALPING';
-    if(isFixedLock(command.payload?.analysisSnapshot?.exitLockVersion) &&
+    if((isFixedLock(command.payload?.analysisSnapshot?.exitLockVersion)||command.payload?.analysisSnapshot?.executionTimeframe==='3'&&PineDirect.isCommand(command)) &&
        !supportsSetupExit(await store.getPodForUser(command.userId),command.payload)){
       diagnostic.reason='EA_TF1_FIXED_EXIT_UPGRADE_REQUIRED';return false;
     }
@@ -1462,6 +1495,7 @@ function createAutoTradeService(options = {}) {
   }
 
   function supportsSetupExit(pod, payload) {
+    if(payload.analysisSnapshot?.executionTimeframe==='3' && PineDirect.isCommand({type:'PLACE_SETUP',payload}) && (!pod?.accountFingerprint||m3Pods.get(pod.id)!==pod.accountFingerprint))return false;
     const requested=payload.analysisSnapshot?.exitLockVersion;
     if(!isFixedLock(requested))return true;
     const capability=fixedTf1Pods.get(pod?.id);
@@ -1833,7 +1867,7 @@ function createAutoTradeService(options = {}) {
         report.transport=hostedAccount?'HOSTED':isLocalEa(pod)?'EA_LOCAL':'OTHER';
         try { options.onDispatchDiagnostic(report); } catch (_) {}
       }
-      if(['TF15_INTRA','BOTH'].includes(profile.strategyMode)&&(hostedAccount||!isLocalEa(pod)||!['1.2.0-ea-local','1.3.0-ea-local','1.4.0-ea-local'].includes(pod?.connectorVersion)))continue;
+      if(!options.scalpingChoices&&['TF15_INTRA','BOTH'].includes(profile.strategyMode)&&(hostedAccount||!isLocalEa(pod)||!['1.2.0-ea-local','1.3.0-ea-local','1.4.0-ea-local'].includes(pod?.connectorVersion)))continue;
       if (hostedAccount ? !hostedConnection.ready : !connectionState(pod).ready){for(const m of markets)await reportEntryBlock(profile,m,'CONNECTION_NOT_READY');continue;}
       // Never dispatch new exit rules to a hosted worker or old EA that would silently ignore them.
       if(profile.strategyMode!=='TF15_INTRA' && profile.strategyExitPolicies?.TF2_SCALPING &&
@@ -1841,7 +1875,7 @@ function createAutoTradeService(options = {}) {
       // Re-entry is an authenticated MT5 close transition, never a webhook flag.
       // It is opt-in by the new EA capability and scalping range feed marker.
       const cap=reentryCapability.get(profile.userId);
-      if(!['1','3'].includes(options.scalpingTimeframe)&&typeof options.getLatestMarket==='function'&&!hostedAccount&&isLocalEa(pod)&&cap?.podId===pod.id&&now()-cap.at<=15000&&
+      if(!options.scalpingChoices&&!['1','3'].includes(options.scalpingTimeframe)&&typeof options.getLatestMarket==='function'&&!hostedAccount&&isLocalEa(pod)&&cap?.podId===pod.id&&now()-cap.at<=15000&&
         !positions.some(x=>x.origin!=='MANUAL'&&x.symbol==='XAUUSD'&&(x.strategyMode||'TF2_SCALPING')==='TF2_SCALPING')){
         const market=markets.find(m=>m.symbol==='XAUUSD'&&String(m.timeframe)==='1'&&
           (!pause.changedAt || (m.entryAuthorizedAt??m.signalObservedAt??m.receivedAt)>pause.changedAt));
@@ -1859,10 +1893,12 @@ function createAutoTradeService(options = {}) {
       }
       for (let market of Array.isArray(markets) ? markets : []) {
         if(pause.changedAt && !((market.entryAuthorizedAt??market.signalObservedAt??market.receivedAt)>pause.changedAt))continue;
+        if(!entryTimeframeAllowed(profile,market.timeframe))continue;
         const direct=PineDirect.isEvent(market);
+        if(options.scalpingChoices && (String(market.timeframe)==='3' ? !direct || market.setupMeta?.entryRuleVersion!=='TF1_SOLID_RIBBON_V1' : market.strategyNormal?.entrySopVersion!=='NORMAL_20261001_TF1_RIBBON_V1'))continue;
         if(direct&&(hostedAccount||!isLocalEa(pod)||!directEntryPods.has(pod.id))){await reportEntryBlock(profile,market,'EA_DIRECT_POLICY_UPGRADE_REQUIRED');continue;}
         const symbol = Core.normaliseSymbol(market?.symbol);
-        if(['1','3'].includes(options.scalpingTimeframe)&&(![options.scalpingTimeframe,'15'].includes(String(market.timeframe))||String(market.timeframe)==='1'&&market.strategyNormal?.entrySopVersion!=='NORMAL_20261001_TF1_RIBBON_V1'))continue;
+        if(['1','3'].includes(options.scalpingTimeframe)&&(![options.scalpingTimeframe,'15'].includes(String(market.timeframe))||String(market.timeframe)==='1'&&market.strategyNormal?.entrySopVersion!=='NORMAL_20261001_TF1_RIBBON_V1'||options.nativeM3&&String(market.timeframe)==='3'&&market.setupMeta?.entryRuleVersion!=='TF1_SOLID_RIBBON_V1'))continue;
         if (!direct&&(!market?.receivedAt || now() - market.receivedAt > require('./entry-data-age').maximumAge(market))) continue;
         if(direct && !pairAllowed(profile,pod.id,symbol)){
           if(profile.symbols.includes(symbol))await reportEntryBlock(profile,market,'EA_PAIR_CAPABILITY_UNAVAILABLE');
@@ -1889,7 +1925,7 @@ function createAutoTradeService(options = {}) {
            (!solidSplitPods.has(pod.id)||solidSplitPods.get(pod.id)!==pod.accountFingerprint)){
           await reportEntryBlock(profile,market,'EA_TF1_SOLID_SPLIT_UPGRADE_REQUIRED');continue;
         }
-        if(isFixedLock(setup.payload.analysisSnapshot?.exitLockVersion) &&
+        if((isFixedLock(setup.payload.analysisSnapshot?.exitLockVersion)||direct&&setup.payload.analysisSnapshot?.executionTimeframe==='3') &&
            (hostedAccount||!supportsSetupExit(pod,setup.payload))){
           await reportEntryBlock(profile,market,'EA_TF1_FIXED_EXIT_UPGRADE_REQUIRED');continue;
         }

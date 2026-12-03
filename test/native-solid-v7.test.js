@@ -67,10 +67,12 @@ test('XAUUSD M1 initial entry uses the native SOLID condition during the live ca
  a.match(script,/bool zc24_tick_event = barstate\.isrealtime and zc_gold_initial and zc_gold_solid_tick/);
  a.doesNotMatch(script,/zc_split_open|zc_split_close|zc_split_abort/);
 });
-for (const side of ['BUY', 'SELL']) test(`Original SOLID ${side} delivers an intrabar entry with opposite HEMA and low checklist`, () => {
- const {f,ingest,sign}=native('1',side);
- const enteredAt=f.now;
- const bar=Math.floor(enteredAt/60000)*60000;
+for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original SOLID TF${tf} ${side} delivers an intrabar entry with opposite HEMA and low checklist`,async () => {
+ const {f,sign}=native('1',side);
+ const period=Number(tf)*60000;
+ const bar=Math.floor(f.now/period)*period;
+ const enteredAt=bar+(tf==='3'?150000:30000);
+ Object.assign(f.batch,{timeframe:tf,feedVersion:`TF${tf}_REALTIME_V1`,emittedAt:enteredAt});
  const source=4100-sign;
  Object.assign(f.row,{
   1:bar,6:4100,10:4100-sign,11:4100,12:source,
@@ -81,14 +83,82 @@ for (const side of ['BUY', 'SELL']) test(`Original SOLID ${side} delivers an int
  f.batch.confirmed=false;
  Object.assign(f.row[66],{
   setupAt:bar,solidTriggeredAt:enteredAt,sourceEntry:source,entryEvent:false,
-  entryAuthorizedAt:enteredAt,planMode:'Fixed Distance',
+  entryAuthorizedAt:enteredAt,completedAt:enteredAt,planMode:'Fixed Distance',
   riskPlanVersion:'TF1_XAU_FIXED_300_150_300_450_600_800_V5',exitLockVersion:'TF1_XAU_FIXED_STEPLOCK_V5',
   nativeSolid:{pulse:true,barTime:bar,basis:source,rsi:50},
-  solidEntryTick:{setupAt:bar-60000,trigger:'NATIVE_SOLID_ORIGINAL_ENTRY_V1'}
+  solidEntryTick:{setupAt:bar-period,trigger:'NATIVE_SOLID_ORIGINAL_ENTRY_V1'}
  });
- const m=ingest(),Direct=require('../pine-direct-entry'),Core=require('../auto-trade-core');
+ delete require.cache[require.resolve('../tf2-ribbon-market-hub')];
+ const m=require('../tf2-ribbon-market-hub').ingest(f.batch,enteredAt)[0],Direct=require('../pine-direct-entry'),Core=require('../auto-trade-core');
  const command=Core.buildSetupCommand(m,{capitalUsd:500,lotPerLayer:.01,layers:8,symbols:['XAUUSD']},null,enteredAt);
  a.ok(command);
+ a.equal(command.payload.analysisSnapshot.executionTimeframe,tf);
+ if(tf==='3'){
+  a.equal(m.strategyNormal.tf,'3m');
+  a.match(m.setupKey,/^TF3[|]/);
+  const snapshot=command.payload.analysisSnapshot;
+  a.equal(snapshot.exitLockVersion,'TF1_XAU_FIXED_STEPLOCK_V5');
+  const alert=new (require('../analysis-alert-service').AnalysisAlerts)();alert.ready=true;
+  // The recorder uses the wall clock. Deliver a fresh observation for this branch.
+  const freshAt=Date.now(),freshBar=Math.floor(freshAt/period)*period;
+  const fresh={...m,time:freshBar,sourceBarTime:freshBar,receivedAt:freshAt,signalObservedAt:freshAt,entryAuthorizedAt:freshAt,
+   setupMeta:{...m.setupMeta,completedAt:freshAt,nativeSolid:{...m.setupMeta.nativeSolid,barTime:freshBar},
+    solidEntryTick:{...m.setupMeta.solidEntryTick,setupAt:freshBar-period}}};
+  await alert.ingest(fresh);
+  const event=alert.events.find(e=>e.kind==='ENTRY');a.ok(event);
+  a.match(require('../analysis-telegram').telegramMessage(event),/TF3/);
+  a.equal(event.telegramPlan.tp5,4100+sign*8);
+  a.ok(require('../pine-position-plan').valid({type:'PLACE_SETUP',payload:command.payload}));
+  const {MemoryAutoTradeStore}=require('../auto-trade-store');
+  const {createAutoTradeService,tokenHash}=require('../auto-trade-service');
+  const store=new MemoryAutoTradeStore(),token='zcpod_'+'m'.repeat(48),hash=tokenHash(token),user='native-m3-'+side;
+  const heartbeat={accountFingerprint:'a'.repeat(64),accountMask:'****1234',serverMask:'****Demo',brokerMask:'****MT5',
+   tradeMode:'DEMO',terminalConnected:true,terminalTradeAllowed:true,accountTradeAllowed:true,expertTradeAllowed:true,
+   demoExecutionUnlocked:true,connectorVersion:'1.4.0-ea-local',positions:[],symbolSpecs:[],
+   directEntryPolicy:Direct.POLICY,tf1FixedExitVersion:'TF1_XAU_FIXED_STEPLOCK_V5'};
+  const pod={...heartbeat,id:'m3pod-'+side,userId:user,tokenHash:hash,ownershipMode:'TRADER_OWNED_EA_LOCAL',lastSeenAt:enteredAt};
+  store.podsByUser.set(user,pod);store.podsByToken.set(hash,pod);
+  const service=createAutoTradeService({store,now:()=>enteredAt,scalpingChoices:true,localEaExecutionUserIds:[user],
+   allowedDemoSymbols:Core.TRADE_SYMBOLS,commandSigningKey:'a-test-signing-key-longer-than-thirty-two-bytes'});
+  const settings={capitalUsd:500,lotPerLayer:.01,layers:8,symbols:['XAUUSD'],riskAcknowledged:true};
+  await store.saveSettings(user,{...settings,strategyMode:'TF15_INTRA'});
+  await store.setControl(user,{desiredState:'ON',effectiveState:'ON'});
+  await service.heartbeat(token,heartbeat);
+  const retiredMarket=native('15',side).ingest();
+  a.ok(Core.buildSetupCommand(retiredMarket,{...settings,strategyMode:'TF15_INTRA'},null,retiredMarket.receivedAt));
+  a.equal((await service.dispatchMarkets([retiredMarket])).queued,0);
+  a.equal((await service.state(user)).control.canEnter,false);
+  await a.rejects(service.saveSettings(user,settings),e=>e.code==='SCALPING_STRATEGY_REQUIRED');
+  await store.setControl(user,{desiredState:'STOPPED',effectiveState:'STOPPED'});
+  await service.saveSettings(user,{...settings,scalpingTimeframe:'1'});
+  await store.setControl(user,{desiredState:'ON',effectiveState:'ON'});
+  await service.heartbeat(token,{...heartbeat,m3SolidVersion:'NATIVE_SOLID_M3_V1'});
+  a.equal((await service.dispatchMarkets([m])).queued,0,'TF1 profile ignores M3');
+  await a.rejects(service.saveSettings(user,{...settings,scalpingTimeframe:'3'}),e=>e.code==='STOP_BEFORE_STRATEGY_CHANGE');
+  await store.setControl(user,{desiredState:'STOPPED',effectiveState:'STOPPED'});
+  await a.rejects(service.saveSettings(user,{...settings,scalpingTimeframe:'15'}),e=>e.code==='VALIDATION_ERROR');
+  await service.saveSettings(user,{...settings,scalpingTimeframe:'3'});
+  a.equal((await store.getProfile(user)).scalpingTimeframe,'3');
+  await store.setControl(user,{desiredState:'ON',effectiveState:'ON'});
+  await service.heartbeat(token,heartbeat);
+  a.equal((await service.dispatchMarkets([m])).queued,0,'EA without native M3 capability must not receive the order');
+  await service.heartbeat(token,{...heartbeat,m3SolidVersion:'NATIVE_SOLID_M3_V1'});
+  a.equal((await service.dispatchMarkets([m])).queued,1);
+  a.equal((await service.dispatchMarkets([m])).queued,0);
+  const delivered=(await service.nextCommand(token)).command;
+  a.ok(delivered);
+  const {spawnSync}=require('node:child_process');
+  const connector=spawnSync('python',['-c',"import json,sys;sys.path.insert(0,'ea-local-connector');from protocol import command_fields;print(json.dumps(command_fields(json.load(sys.stdin),{'account':'123','server':'TEST','tradeMode':'DEMO'})))"],
+   {input:JSON.stringify(delivered),encoding:'utf8'});
+  a.equal(connector.status,0,connector.stderr);
+  const fields=JSON.parse(connector.stdout);
+  a.equal(fields.executionTimeframe,'3');
+  a.equal(fields.exitLockVersion,'TF1_XAU_FIXED_STEPLOCK_V5');
+  a.equal(require('../tf2-bar-close').confirmed({...m,time:bar,sourceBarTime:bar,confirmed:true,
+   signalObservedAt:bar+period,setupMeta:{decisionBarCloseAt:bar+period}}),true);
+  a.equal(require('../tf2-bar-close').confirmed({...m,time:bar,sourceBarTime:bar,confirmed:true,
+   signalObservedAt:bar+60000,setupMeta:{decisionBarCloseAt:bar+60000}}),false);
+ }
  a.equal(command.payload.side,side);
  a.equal(command.payload.entry,4100);
  a.equal(command.payload.layers,8);

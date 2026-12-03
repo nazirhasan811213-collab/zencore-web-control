@@ -42,8 +42,9 @@ function createFeedMetadataDiagnostics({now=Date.now}={}){
  function observedGoldFeed(legacy){
   const accepted=[...channels.values()].filter(d=>d.lastAccepted)
    .sort((a,b)=>b.lastAccepted.receivedAt-a.lastAccepted.receivedAt);
-  const latest=accepted.find(d=>d.timeframe==='1'&&d.channel==='EXECUTION')||
-   accepted.find(d=>d.timeframe==='1')||accepted[0];
+  const tf=process.env.ZENCORE_SCALPING_TIMEFRAME==='3'?'3':'1';
+  const latest=accepted.find(d=>d.timeframe===tf&&d.channel==='EXECUTION')||
+   accepted.find(d=>d.timeframe===tf)||accepted[0];
   const sample=latest?.lastAccepted;
   if(sample)return {timeframe:latest.timeframe,channel:latest.channel,rule:sample.rule,
    scriptRevision:sample.scriptRevision,receivedAt:sample.receivedAt};

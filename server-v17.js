@@ -3,6 +3,7 @@ const fs=require('fs');
 const path=require('path');
 const {acceptsSnapshot,acceptsFeedSource,effectiveReceivedAt}=require('./market-feed-sync');
 const {normalEntrySop}=require('./normal-entry-sop');
+const scalpingTf='1';
 const feedMetadataDiagnostics=require('./feed-metadata-diagnostics').createFeedMetadataDiagnostics();
 const tf1SetupTracker=require('./entry-setup-state').createEntrySetupTracker();
 const {chartTradePlan}=require('./chart-trade-plan');
@@ -631,7 +632,7 @@ function captureBody(body){
   let parsed=null;try{parsed=JSON.parse(body)}catch(_){}
   if(!parsed)return;
   parsed=require('./tf2-feed-source').normalizeTf1FeedSource(parsed);
-  if(parsed.feedVersion==='TF1_REALTIME_V1'&&parsed.markets?.some(r=>r?.[66]?.entryRuleVersion==='TF1_SOLID_RIBBON_V1')){
+  if(['TF1_REALTIME_V1','TF3_REALTIME_V1'].includes(parsed.feedVersion)&&parsed.markets?.some(r=>r?.[66]?.entryRuleVersion==='TF1_SOLID_RIBBON_V1')){
     const items=require('./tf2-ribbon-market-hub').ingest(parsed);
     feedMetadataDiagnostics.record(parsed,items.map(m=>m.symbol));
     for(const market of items)require('./analysis-alert-bus').emit('market',market);
@@ -682,7 +683,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='OPTIONS')return send(res,204,'');
   if(req.method==='GET'&&pathname==='/sop-version')return send(res,200,JSON.stringify({
     version:'PINE_3TRIGGERS_3OF4_CHOP50_V3',releaseVersion:'TF1_NATIVE_HEMA_20261119',
-    activeScalpingTimeframe:'1',activeEntryTimeframes:['1','15'],timeframes:['1','15'],legacyTf2EntryEnabled:false,
+    activeScalpingTimeframe:scalpingTf,activeEntryTimeframes:['1','3'],timeframes:['1','3'],legacyTf2EntryEnabled:false,
     tf1Policy:{...require('./tf2-ribbon-scalping').POLICY,entryPolicyVersion:'PINE_NATIVE_SOLID_ENTRY_V7',atrPeriod:8,slMaximumPrice:4,mandatoryTriggers:['NATIVE_SOLID','PRICE_PAST_SOLID','WT_DIRECTION','HEMA_COLOR_DIRECTION'],checklistMandatory:false,forecastRequired:false},legacyTf3ManagementOnly:true,executionAuthority:'TF1_EXECUTION_CHANNEL_ONLY',tf15Policy:require('./tf15-intraday').POLICY,
     entrySignalsPaused:/^(1|true|yes|on)$/i.test(process.env.ZENCORE_ENTRY_SIGNALS_PAUSED||''),
     feedIngress:feedMetadataDiagnostics.snapshot(),observedGoldFeed:feedMetadataDiagnostics.observedGoldFeed(latestBySymbol.get('XAUUSD')),

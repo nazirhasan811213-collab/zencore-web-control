@@ -38,7 +38,7 @@ for(const tf of ['1','15'])test(`V6 TF${tf} native close retains full-close acti
  const {f,ingest}=fixture(tf);Object.assign(f.row,{48:'CLOSED',49:'EXIT_ALL',52:0});f.row[66].nativeExitAll=true;
  const m=ingest();a.equal(m.nativeChartExitAll,true);const d=C.createManagementDecision(m);a.ok(d);a.equal(d.snapshot.actions[0].percent,100);
 });
-for(const tf of ['1','15'])for(const side of ['BUY','SELL'])test(`V6 TF${tf} ${side} re-entry requires fresh server candles AFTER broker close`,async()=>{
+for(const tf of ['1','3','15'])for(const side of ['BUY','SELL'])test(`Closed-bar TF${tf} ${side} re-entry requires fresh server candles AFTER broker close`,async()=>{
  H.rows.clear();const step=Number(tf)*60000,now=Date.now(),time=now-step,sign=side==='BUY'?1:-1;
  const b=(t,o,c,lo,hi)=>({time:t,timeframe:tf,open:o,close:c,low:lo,high:hi,confirmed:true,observedAt:t+step});
  // A pullback in signed close, followed by breakout of the previous extreme.

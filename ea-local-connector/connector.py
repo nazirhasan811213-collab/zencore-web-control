@@ -433,6 +433,8 @@ class Runner:
                 remaining_ms=signed['expiresAt']-server_now-(time.monotonic()-fetch_started)*1000+fetch_ms
                 direct=fields.get('executionPolicy')=='PINE_DIRECT_FILL_GAP4_V1'
                 if direct and local.get('directEntryPolicy')!='PINE_DIRECT_FILL_GAP4_V1':raise ValueError('EA_DIRECT_POLICY_UPGRADE_REQUIRED')
+                if direct and fields.get('executionTimeframe')=='3' and local.get('m3SolidVersion')!='NATIVE_SOLID_M3_V1':
+                    raise ValueError('EA_NATIVE_M3_UPGRADE_REQUIRED')
                 if remaining_ms <= 0 and (not direct or fields.get('type')=='PLACE_SOLID_SPLIT' or fields.get('exitLockVersion')==TF1_SOLID_RETEST_EXIT):
                     raise ValueError('COMMAND_EXPIRED')
                 fields['expiresAt']=int(time.time()*1000+remaining_ms)

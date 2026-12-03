@@ -2,7 +2,7 @@ name: ZenCore VPS 10-user Manager
 on:
   workflow_dispatch:
   push:
-    branches: ['release/tf1-steplock-v74', 'release/tf1-solid-split-710']
+    branches: ['release/tf1-steplock-v74', 'release/tf1-solid-split-710', 'release/tf1-tf3-v718']
   pull_request:
     paths: ['ea-local-connector/**', '.github/workflows/vps-connector-build.yml', 'scripts/build-vps-ex5.ps1']
 permissions:
@@ -30,7 +30,7 @@ jobs:
           $p = Start-Process dist/ZenCoreVPSManager.exe -ArgumentList '--self-test','--preview' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Manager packaged validation failed' }
           $v = Get-Content dist/vps-validation.json -Raw | ConvertFrom-Json
-          if (-not $v.ok -or $v.slots -ne 10 -or $v.eaVersion -ne '2.58' -or $v.managerVersion -ne '1.1.43' -or $v.connectorBuild -ne '2.1.59' -or -not $v.dpapi -or -not $v.compiledEaInstalled) { throw 'Manager validation incomplete' }
+          if (-not $v.ok -or $v.slots -ne 10 -or $v.eaVersion -ne '2.59' -or $v.managerVersion -ne '1.1.43' -or $v.connectorBuild -ne '2.1.60' -or -not $v.dpapi -or -not $v.compiledEaInstalled) { throw 'Manager validation incomplete' }
       - name: Build and smoke-test installer
         shell: pwsh
         run: |
@@ -63,7 +63,7 @@ jobs:
       - name: Upload dedicated XAUUSD EA
         uses: actions/upload-artifact@v4
         with:
-          name: ZenCore-EA-XAUUSD-2.58
+          name: ZenCore-EA-XAUUSD-2.59
           path: |
             dist/ZenCoreExecutor_XAUUSD.ex5
             ea-local-connector/PANDUAN_DUA_TERMINAL.txt
@@ -71,7 +71,7 @@ jobs:
       - name: Upload dedicated BTCUSD EA
         uses: actions/upload-artifact@v4
         with:
-          name: ZenCore-EA-BTCUSD-2.58
+          name: ZenCore-EA-BTCUSD-2.59
           path: |
             dist/ZenCoreExecutor_BTCUSD.ex5
             ea-local-connector/PANDUAN_DUA_TERMINAL.txt

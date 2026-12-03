@@ -102,7 +102,7 @@
       return String(market.timeframe)==='1'&&n.tf==='1m'&&n.solid===true&&s.solidHoldActive===true&&s.solidClosedAt==null&&adapter?.confirmations(n.side,s).pass&&adapter.planPass(n.side,n.plan,s);
     }
     if(n.entrySopVersion==='NORMAL_20261001_TF3_RIBBON_V1'){
-      const adapter=typeof module==='object'&&module.exports?require('./tf3-scalping'):globalThis.ZenCoreTf3;
+      const adapter=typeof module==='object'&&module.exports?require(market.setupMeta?.entryRuleVersion==='TF1_SOLID_RIBBON_V1'?'./tf2-ribbon-scalping':'./tf3-scalping'):market.setupMeta?.entryRuleVersion==='TF1_SOLID_RIBBON_V1'?globalThis.ZenCoreTf1Ribbon:globalThis.ZenCoreTf3;
       return String(market.timeframe)==='3'&&n.tf==='3m'&&n.solid===true&&s.solidHoldActive===true&&s.solidClosedAt==null&&adapter?.confirmations(n.side,s).pass&&adapter.planPass(n.side,n.plan,s);
     }
     if(solid80Tf1(n))return solid80Tf1Confirmations(n.side,s,['NORMAL_20261001_TF1_SOLID_HOLD_V15','NORMAL_20261001_TF1_SOLID_HOLD_V16'].includes(n.entrySopVersion),n.entrySopVersion==='NORMAL_20261001_TF1_SOLID_HOLD_V16'?5:6)&&String(market.timeframe)==='1'&&n.tf==='1m';
@@ -168,7 +168,7 @@
       const decision=adapter?.entryDecision(market);return decision?deepFreeze(decision):null;
     }
     if(normal.entrySopVersion==='NORMAL_20261001_TF3_RIBBON_V1'){
-      const adapter=typeof module==='object'&&module.exports?require('./tf3-scalping'):globalThis.ZenCoreTf3;
+      const adapter=typeof module==='object'&&module.exports?require(market.setupMeta?.entryRuleVersion==='TF1_SOLID_RIBBON_V1'?'./tf2-ribbon-scalping':'./tf3-scalping'):market.setupMeta?.entryRuleVersion==='TF1_SOLID_RIBBON_V1'?globalThis.ZenCoreTf1Ribbon:globalThis.ZenCoreTf3;
       const decision=adapter?.entryDecision(market);return decision?deepFreeze(decision):null;
     }
     if(['NORMAL_20261001_TF1_SOLID80_SCALP_CAP_V14','NORMAL_20261001_TF1_SOLID_HOLD_V15','NORMAL_20261001_TF1_SOLID_HOLD_V16'].includes(normal.entrySopVersion)&&

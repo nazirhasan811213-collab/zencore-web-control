@@ -1,6 +1,6 @@
 'use strict';
 const Turn=require('./telegram-turn-confirmation');
-const MAX_AGE={'1':60000,'15':30000};
+const MAX_AGE={'1':60000,'3':60000,'15':30000};
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 function fresh(time,at,maximum){return finite(time)&&time>0&&at-time>=-5000&&at-time<=maximum;}
 function validPlan(side,p){
@@ -10,7 +10,7 @@ function validPlan(side,p){
 }
 function targetNumbers(tf,side,p){
  const sign=side==='BUY'?1:-1;
- return tf==='1'&&finite(p.tp4)&&finite(p.tp5)&&sign*(p.tp4-p.tp3)>0&&sign*(p.tp5-p.tp4)>0
+ return ['1','3'].includes(tf)&&finite(p.tp4)&&finite(p.tp5)&&sign*(p.tp4-p.tp3)>0&&sign*(p.tp5-p.tp4)>0
   ? [1,2,3,4,5] : [1,2,3];
 }
 function allowed(e,at=Date.now()){
@@ -33,7 +33,7 @@ function progress(previous,next,market,events,at=Date.now()){
   next.telegramProgress=closed?null:state;return [];
  }
  const targets=targetNumbers(tf,active.side,active.plan);
- if(tf==='1'&&targets.length===3&&require('./tf2-bar-close').applies(market)&&!require('./tf2-bar-close').confirmed(market)){
+ if(['1','3'].includes(tf)&&targets.length===3&&require('./tf2-bar-close').applies(market)&&!require('./tf2-bar-close').confirmed(market)){
   next.telegramProgress=closed?null:state;return [];
  }
  const key=active.setupKey||['PLAN',tf,active.side,...['entry','sl','tp1','tp2','tp3'].map(k=>active.plan[k])].join('|');

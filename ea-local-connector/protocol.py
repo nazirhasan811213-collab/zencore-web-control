@@ -33,8 +33,8 @@ def supports_tf1_fixed_exit(capability, requested):
     return (requested not in versions or
             (capability in versions and versions.index(capability) >= versions.index(requested)))
 
-EA_VERSION = '2.58'
-CONNECTOR_BUILD = '2.1.59'
+EA_VERSION = '2.59'
+CONNECTOR_BUILD = '2.1.60'
 CONTRACT = 'ZENCORE_ANALYSIS_EXECUTION_V1'
 STRATEGY = 'NORMAL_3M_SOP_V32'
 SCHEMA = '32.3-EXIT-STEPLOCK'
@@ -221,7 +221,7 @@ def command_fields(command, identity):
                 if snap.get('entryPolicyVersion') in ('PINE_3TRIGGERS_4OF5_V2','PINE_3TRIGGERS_3OF4_CHOP50_V3'):
                     fixed_targets = TF1_FIXED_EXIT_TARGETS.get(snap.get('exitLockVersion'))
                     if fixed_targets:
-                        if symbol != 'XAUUSD' or execution_tf != '1' or mode != 'TF2_SCALPING':
+                        if symbol != 'XAUUSD' or (execution_tf != '1' and not (execution_tf == '3' and snap.get('exitLockVersion') == TF1_FIVE_TARGETS_V5_EXIT)) or mode != 'TF2_SCALPING':
                             raise ValueError('EXIT_POLICY_REJECTED')
                         sign = 1 if payload['side'] == 'BUY' else -1
                         entry = float(number(payload['entry']))
@@ -231,7 +231,7 @@ def command_fields(command, identity):
                     if not fixed_targets and not (snap.get('executionPolicy')=='PINE_DIRECT_FILL_GAP4_V1' and snap.get('exitLockVersion')=='MT5_FILL_STEPLOCK') and snap.get('exitLockVersion')!='PINE_STEPLOCK_150_TP3_PLUS3_V1' and not (snap.get('exitLockVersion')=='PINE_STEPLOCK_BE_TF15_V1' and mode=='TF15_INTRA' and execution_tf=='15' and snap.get('analysisSopVersion')=='NORMAL_20261001_TF15_RIBBON_V1'): raise ValueError('EXIT_POLICY_REJECTED')
                     fields['exitLockVersion']=snap['exitLockVersion']
             if snap.get('executionPolicy')=='PINE_DIRECT_FILL_GAP4_V1':
-                if snap.get('maxEntryGap')!=4 or execution_tf not in ('1','2','15'):raise ValueError('DIRECT_POLICY_REJECTED')
+                if snap.get('maxEntryGap')!=4 or execution_tf not in ('1','2','3','15'):raise ValueError('DIRECT_POLICY_REJECTED')
                 fields['executionPolicy']='PINE_DIRECT_FILL_GAP4_V1'
             split = snap.get('solidSplit')
             if split is not None or snap.get('exitLockVersion') == TF1_SOLID_SPLIT_EXIT:
@@ -316,7 +316,7 @@ def heartbeat(fields, selected_identity, now_ms=None):
       'accountMask':'****'+fields['account'][-4:].zfill(2),
       'serverMask':'****'+(re.sub(r'[^A-Za-z0-9._-]','',fields['server'])[-8:] if len(re.sub(r'[^A-Za-z0-9._-]','',fields['server']))>=2 else hashlib.sha256(fields['server'].encode()).hexdigest()[-8:]),
       'brokerMask':'****MT5', 'tradeMode':fields['tradeMode'], 'connectorVersion':(VERSION if fields.get('accountBindingVersion')=='ACCOUNT_SESSION_V1' else '1.3.0-ea-local') if fields.get('strategyExecutionVersion')=='TF2_TF15_V1' else ('1.1.0-ea-local' if fields.get('exitPolicyVersion')=='TF2_TIGHT_SL_3C_V1' else '1.0.0-ea-local'),
-      'connectorBuild':CONNECTOR_BUILD, 'eaVersion':fields.get('eaVersion','UNKNOWN'), 'terminalBuild':fields['terminalBuild'], 'terminalTradeAllowed':fields['terminalTradeAllowed']=='1',
+      'connectorBuild':CONNECTOR_BUILD, 'm3SolidVersion':fields.get('m3SolidVersion'), 'eaVersion':fields.get('eaVersion','UNKNOWN'), 'terminalBuild':fields['terminalBuild'], 'terminalTradeAllowed':fields['terminalTradeAllowed']=='1',
       'accountTradeAllowed':fields['accountTradeAllowed']=='1', 'expertTradeAllowed':fields['expertTradeAllowed']=='1',
       'demoExecutionUnlocked':True, 'manualExitVersion':fields.get('manualExitVersion',''), 'manualExitCustomSupported':fields.get('manualExitVersion') in ('MANUAL_TF2_EXIT_V3','MANUAL_STEPLOCK_V4','MANUAL_PAIR_STEPLOCK_V5'), 'manualExitEnabled':fields.get('manualExitEnabled')=='1', 'positions':[], 'symbolSpecs':[],
       'solidSplitVersion':fields.get('solidSplitVersion'), 'cashLayerPolicy':fields.get('cashLayerPolicy'), 'manualMarketOrderVersion':fields.get('manualMarketOrderVersion'), 'manualCloseAllVersion':fields.get('manualCloseAllVersion'), 'tf1FixedExitVersion':fields.get('tf1FixedExitVersion'), 'directEntryPolicy':fields.get('directEntryPolicy'), 'expandedEntryPolicy':fields.get('expandedEntryPolicy')=='1', 'btcUsdChart':fields.get('btcUsdChart')=='1', 'dualPairExecution':fields.get('dualPairExecution')=='1', 'terminalConnected':fields.get('terminalConnected')=='1', 'reentryVersion':fields.get('reentryVersion'), 'fillRiskVersion':fields.get('fillRiskVersion')
@@ -354,7 +354,7 @@ def broker_metadata(fields, selected_identity, now_ms=None):
 
 
 VALIDATION_CODES = frozenset((
- 'EA_MASTER_RESET_UPGRADE_REQUIRED','EA_DIRECT_POLICY_UPGRADE_REQUIRED','DIRECT_POLICY_REJECTED',
+ 'EA_MASTER_RESET_UPGRADE_REQUIRED','EA_DIRECT_POLICY_UPGRADE_REQUIRED','EA_NATIVE_M3_UPGRADE_REQUIRED','DIRECT_POLICY_REJECTED',
  'ACCOUNT_BINDING_CHANGED','INVALID_MT5_IDENTITY','EA_SESSION_INVALID','ENVELOPE_TOO_LARGE','SIGNATURE_REJECTED','ENVELOPE_MISMATCH','WRONG_POD',
  'INVALID_COMMAND_ID','COMMAND_EXPIRED','CLOCK_SKEW','INVALID_NUMBER',
  'STRATEGY_MODE_REJECTED','TIMEFRAME_MODE_MISMATCH','VOLUME_INVALID','LAYERS_INVALID','TF15_SNAPSHOT_REQUIRED','SYSTEM_CONTRACT_REJECTED',

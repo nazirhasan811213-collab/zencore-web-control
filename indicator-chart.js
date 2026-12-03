@@ -4,9 +4,9 @@
  if(!Core)return;
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
  const clock=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'}).format(t);
- function mount(host,tf,symbol='XAUUSD'){
+ function mount(host,tf,symbol='XAUUSD',native=false){
   let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0;
-  const derived=[3,5].includes(Number(tf)),sourceTf=derived?'1':String(tf);
+  const derived=!native&&[3,5].includes(Number(tf)),sourceTf=derived?'1':String(tf);
   const sourceLabel=derived?'Candle & elemen Pine M1':'Data Pine';
   const layers={hema:true,basis:false,plan:true,wave:false,labels:true};
   const fmt=v=>Number.isFinite(v)?v.toFixed(symbol==='XAUUSD'?3:2):'—';
@@ -44,7 +44,7 @@
    const data=candles.slice(-visible),last=data.at(-1);
    empty.hidden=!!last;
    const observed=last?.observedAt||0,age=Date.now()-observed;
-   const fresh=live&&age>=-5000&&age<=(Number(tf)===1?60000:30000);
+   const fresh=live&&age>=-5000&&age<=(Number(tf)!==15?60000:30000);
    badge.textContent=last?(derived?'CANDLE TUTUP':fresh?'FEED LIVE':'DATA TERAKHIR'):'TUNGGU FEED';badge.className='zc-chart-status'+(!derived&&fresh?' is-live':'');
    note.textContent=(loadFailed?'Sejarah belum tersedia; paparan daripada feed yang diterima. ':'Sejarah sejak server bermula · maksimum 5 jam. ')+(last?'Candle: '+data.length+' · '+clock(last.time)+' MYT. ':'')+'Pelan indikator, bukan pengesahan order MT5.';
    if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada candle M1 tutup. Indikator ikut M1 terakhir dalam blok; signal dan pelan daripada Pine M1.'+(last?' · Candle terakhir tutup '+clock(last.time+Number(tf)*60000)+' MYT.':'');
@@ -216,6 +216,7 @@
   const refresh=setInterval(load,60000);load();
   window.addEventListener('pagehide',()=>{closed=true;clearInterval(refresh);observer?.disconnect();},{once:true});
   return {
+   dispose(){closed=true;clearInterval(refresh);observer?.disconnect();box.remove();},
    update(m,isLive){market=m?.symbol===symbol&&String(m.timeframe)===sourceTf?m:null;live=!!market&&isLive;const p=Core.point(market);if(p)points=Core.merge(points,p,sourceTf);draw();},
    clear(pair=symbol){
     symbol=pair;points=[];market=null;live=false;loadFailed=false;hover=null;

@@ -13,6 +13,7 @@ function publicProfile(row) {
   const capital = row.capital_usd ?? row.capitalUsd;
   const lot = row.lot_per_layer ?? row.lotPerLayer;
   return {
+    scalpingTimeframe: (row.execution_settings ?? row).scalpingTimeframe ?? null,
     strategyMode: (row.execution_settings ?? row).strategyMode==='TF10_LONG'?'TF15_INTRA':((row.execution_settings ?? row).strategyMode || 'TF2_SCALPING'),
     modeSettings: {...((row.execution_settings ?? row).modeSettings||{}),TF15_INTRA:(row.execution_settings ?? row).modeSettings?.TF15_INTRA||(row.execution_settings ?? row).modeSettings?.TF10_LONG},
     tradingSchedule: (row.execution_settings ?? row).tradingSchedule || {enabled:false},
@@ -416,7 +417,7 @@ class PostgresAutoTradeStore {
        RETURNING *`,
       [userId, settings.capitalUsd, settings.lotPerLayer, settings.layers,
         JSON.stringify(settings.symbols), settings.riskAcknowledgedAt ? new Date(settings.riskAcknowledgedAt) : null,
-        JSON.stringify({strategyMode: settings.strategyMode, entryExitStrategy:settings.entryExitStrategy, modeSettings: settings.modeSettings, tradingSchedule: settings.tradingSchedule, strategyExitPolicies: settings.strategyExitPolicies, manualExit:settings.manualExit})]
+        JSON.stringify({strategyMode: settings.strategyMode, scalpingTimeframe: settings.scalpingTimeframe, entryExitStrategy:settings.entryExitStrategy, modeSettings: settings.modeSettings, tradingSchedule: settings.tradingSchedule, strategyExitPolicies: settings.strategyExitPolicies, manualExit:settings.manualExit})]
     );
     return publicProfile(result.rows[0]);
   }

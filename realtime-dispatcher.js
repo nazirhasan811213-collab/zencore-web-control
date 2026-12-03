@@ -8,7 +8,7 @@ const {createEntryDecision,entryConfirmationsPass,createManagementDecision}=requ
 function createRealtimeDispatcher({dispatch,fetchMarkets,onError=()=>{}}){
  const pending=new Map(),latest=new Map(),directPending=new Map(),closePending=new Map();
  // Ribbon Dashboard is display-only for BOTH TFs. Only EXECUTION can replace order authority.
- const tf1Ribbon=m=>['1','15'].includes(String(m?.timeframe))&&m?.strategyNormal?.entrySopVersion===`NORMAL_20261001_TF${m.timeframe}_RIBBON_V1`;
+ const tf1Ribbon=m=>(['1','15'].includes(String(m?.timeframe))||m?.strategyNormal?.sop?.nativeM3===true)&&m?.strategyNormal?.entrySopVersion===`NORMAL_20261001_TF${m.timeframe}_RIBBON_V1`;
  const executionInput=m=>!tf1Ribbon(m)||m.feedChannel==='EXECUTION';
  const key=m=>String(m?.symbol||'')+'|'+String(m?.timeframe||'');
  const tick=createCoalescingDispatcher(async()=>{

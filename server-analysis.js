@@ -28,8 +28,10 @@ let adminTelegram = null;
 let accountHandover = null;
 let signalOutcomes = null;
 let currentSignalRecords = null;
-require('./analysis-alert-bus').on('market', market => require('./analysis-alert-input').ingestMarket(analysisAlerts,market));
+require('./analysis-alert-bus').on('market', market => require('./analysis-alert-input').ingestMarket(analysisAlerts,market,'both'));
 
+const scalpingTf=1;
+const entryTimeframes=[1,3];
 const PUBLIC_PORT = Number(process.env.PORT || 8080);
 const V17_PORT = Number(process.env.ZENCORE_INTERNAL_V17_PORT || (process.env.NODE_ENV==='test'?PUBLIC_PORT+3:10003));
 const SITE_MODE = String(process.env.SITE_MODE || 'legacy').toLowerCase();
@@ -179,7 +181,7 @@ if (AUTH_ENABLED) {
     if(analysisAlerts.ready&&analysisAlerts.token){
       const guideScheduler=require('./telegram-trade-guide').createScheduler({getMarkets:fetchLocalAnalysisMarkets,
         history:(tf,at,symbol)=>require('./indicator-chart-history').history.snapshot(tf,at,symbol).candles,
-        record:event=>analysisAlerts.recordGuide(event)});
+        record:event=>analysisAlerts.recordGuide(event),timeframes:entryTimeframes.map(String)});
       const guideTimer=setInterval(()=>guideScheduler.tick().catch(()=>console.error('Scheduled trade guide unavailable')),15000);
       guideTimer.unref?.();
     }
@@ -266,7 +268,7 @@ if (AUTH_ENABLED) {
       autoTradeState.service = createAutoTradeService({
         store: autoStore,
         getAutoEntryPause: () => store.getAutoEntryPause(),
-        scalpingTimeframe: '1',
+        scalpingChoices:true,
         onConfirmedPositions: snapshot=>positionTelegram?.observe(snapshot),
         viewerAccount:async userId=>(await authState.store.findUserByIdForLogin(userId))?.role==='viewer',
         entryAccessAllowed:async userId=>{const u=await authState.store.findUserByIdForLogin(userId);return require('./account-access').allowed(u)&&require('./account-handover').canTrade(u);},
@@ -1835,6 +1837,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && pathname === '/downloads/ZenCore_Gold_065_MultiPair.pine') return sendAuthAsset(res, 'ZenCore_Multi_Pair_Feed_32_3.pine', 'text/plain; charset=utf-8');
   if (req.method === 'GET' && pathname === '/downloads/ZenCore_SOP_HEMA13.md') return sendAuthAsset(res, 'docs/LIVE_SOP_HEMA13.md', 'text/plain; charset=utf-8');
   if (req.method === 'GET' && pathname === '/downloads/ZenCore_2M_Main.pine') return sendAuthAsset(res, 'ZenCore_AI_Dashboard_Pro_WebBridge.pine', 'text/plain; charset=utf-8');
+  if (req.method === 'GET' && pathname === '/downloads/ZenCore_TF3_V7.18_SOLID_Asal.pine') return sendAuthAsset(res, 'ZenCore_TF3_V7.18_SOLID_Asal.pine', 'text/plain; charset=utf-8');
   if (req.method === 'GET' && pathname === '/downloads/ZenCore_TF1_SOP_V7.pine') return sendAuthAsset(res, 'ZenCore_TF1_SOP_V7.pine', 'text/plain; charset=utf-8');
   if (req.method === 'GET' && pathname === '/downloads/ZenCore_2M_MultiPair.pine') return sendAuthAsset(res, 'ZenCore_TF2_Realtime_Feed.pine', 'text/plain; charset=utf-8');
   if (req.method === 'GET' && pathname === '/downloads/ZenCore_TF2_Realtime_Feed.pine') return sendAuthAsset(res, 'ZenCore_TF2_Realtime_Feed.pine', 'text/plain; charset=utf-8');
@@ -2107,14 +2110,14 @@ const server = http.createServer(async (req, res) => {
   }
   if(req.method==='GET' && pathname==='/api/trading-cockpit') {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
-    try{return sendJson(res,200,require('./trading-cockpit-model').cockpit(await fetchLocalAnalysisMarkets()));}
+    try{return sendJson(res,200,require('./trading-cockpit-model').cockpit(await fetchLocalAnalysisMarkets(),Date.now(),scalpingTf,entryTimeframes));}
     catch(_){return sendJson(res,503,{ok:false,error:'Feed tidak tersedia.'});}
   }
 
   if(req.method==='GET' && pathname==='/api/analysis/chart'){
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=url.searchParams.get('symbol')||'XAUUSD',tf=url.searchParams.get('tf');
-    if(!require('./analysis-dual-model').SYMBOLS.includes(symbol)||!['1','15'].includes(tf))return sendJson(res,400,{ok:false,error:'Pair atau timeframe carta tidak disokong.'});
+    if(!require('./analysis-dual-model').SYMBOLS.includes(symbol)||!entryTimeframes.map(String).includes(tf))return sendJson(res,400,{ok:false,error:'Pair atau timeframe carta tidak disokong.'});
     return sendJson(res,200,require('./indicator-chart-history').history.snapshot(tf,Date.now(),symbol));
   }
 
@@ -2122,7 +2125,7 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
-    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:fetchLocalAnalysisMarkets});
+    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:fetchLocalAnalysisMarkets,scalpingTf,timeframes:entryTimeframes});
     return;
   }
 
@@ -2130,7 +2133,7 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
-    try{return sendJson(res,200,require('./analysis-dual-model').dualAnalysis(await fetchLocalAnalysisMarkets(),symbol));}
+    try{return sendJson(res,200,require('./analysis-dual-model').dualAnalysis(await fetchLocalAnalysisMarkets(),symbol,Date.now(),scalpingTf,entryTimeframes));}
     catch(_){return sendJson(res,503,{ok:false,error:'Feed tidak tersedia. Cuba lagi.'});}
   }
 

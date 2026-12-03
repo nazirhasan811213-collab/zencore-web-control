@@ -11,8 +11,8 @@ const usesTickQuote=trigger=>trigger===SOLID_SOP_ENTRY_TRIGGER||trigger===SOLID_
 const POLICY='PINE_DIRECT_FILL_GAP4_V1';
 const NO_DEADLINE=253402300799000; // finite compatibility timestamp; no trading TTL
 function isEvent(m={}) {
- const meta=m.setupMeta||{};
- return /^[A-Z0-9][A-Z0-9._#&+!-]{0,31}$/.test(m.symbol || '')&&['1','15'].includes(String(m.timeframe))&&
+ const meta=m?.setupMeta||{};
+ return /^[A-Z0-9][A-Z0-9._#&+!-]{0,31}$/.test(m?.symbol || '')&&['1','3','15'].includes(String(m.timeframe))&&(String(m.timeframe)!=='3'||meta.entryRuleVersion==='TF1_SOLID_RIBBON_V1')&&
   m.feedChannel==='EXECUTION'&&m.feedUpdateVersion==='SPLIT_CHANNEL_BOOTSTRAP_V2'&&
   (m.entryEvent===true||meta.solidSplit!=null||meta.solidEntryTick!=null)&&meta.entryPolicyVersion==='PINE_NATIVE_SOLID_ENTRY_V7';
 }
@@ -68,20 +68,21 @@ function decision(m={}) {
  const p={entry:m.normal3Entry,sl:m.initialSl,tp1:m.tp1,tp2:m.tp2,tp3:m.tp3};
  const fixedLock=fixedLockForRisk(meta.riskPlanVersion);
  const tick=meta.solidEntryTick;
+ if(tf==='3'&&meta.cycleKind==='FOLLOWUP'&&!require('./tf2-bar-close').confirmed(m))return null;
  if(tick!=null&&(
-   m.symbol!=='XAUUSD'||tf!=='1'||meta.cycleKind!=='INITIAL'||meta.nativeSolid?.pulse!==true||
+   m.symbol!=='XAUUSD'||!['1','3'].includes(tf)||(tf==='3'&&tick.trigger!==SOLID_ORIGINAL_ENTRY_TRIGGER)||meta.cycleKind!=='INITIAL'||meta.nativeSolid?.pulse!==true||
    meta.nativeSolid.barTime!==m.time||
    !Number.isSafeInteger(tick.setupAt)||tick.setupAt<=0||tick.setupAt>m.time||
    !Number.isSafeInteger(m.time)||m.time<=0||m.entryAuthorizedAt<m.time||
-   m.entryAuthorizedAt>m.time+65000||!solidTickTriggerPass(m,tick,sign,p.entry)||
+   m.entryAuthorizedAt>m.time+Number(tf)*60000+5000||!solidTickTriggerPass(m,tick,sign,p.entry)||
    fixedLock!=='TF1_XAU_FIXED_STEPLOCK_V5'
  ))return null;
- if((fixedLock||isFixedLock(meta.exitLockVersion))&&(m.symbol!=='XAUUSD'||tf!=='1'||meta.exitLockVersion!==fixedLock||!fixedPlanPass(side,p,fixedLock)))return null;
+ if((fixedLock||isFixedLock(meta.exitLockVersion))&&(m.symbol!=='XAUUSD'||(tf!=='1'&&!(tf==='3'&&fixedLock==='TF1_XAU_FIXED_STEPLOCK_V5'))||meta.exitLockVersion!==fixedLock||!fixedPlanPass(side,p,fixedLock)))return null;
  if(fixedLock===SOLID_RETEST_LOCK&&(!m.confirmed||p.entry!==meta.sourceEntry||
   !Number.isFinite(m.low)||!Number.isFinite(m.high)||m.low>p.entry||m.high<p.entry||
   !Number.isFinite(meta.solidRetestSopClose)||meta.solidRetestSopClose<=0||
   !Number.isFinite(m.time)||m.time<meta.solidRetestSopClose||meta.completedAt<=meta.solidRetestSopClose))return null;
- if(tf==='1'&&tick?.trigger!==SOLID_ORIGINAL_ENTRY_TRIGGER&&!hemaAligned(m,side))return null;
+ if(['1','3'].includes(tf)&&tick?.trigger!==SOLID_ORIGINAL_ENTRY_TRIGGER&&!hemaAligned(m,side))return null;
  if(!sign||!m.setupKey||![meta.completedAt,m.entryAuthorizedAt,m.signalObservedAt].every(x=>Number.isFinite(x)&&x>0)||
   m.entryAuthorizedAt!==meta.completedAt||m.entryAuthorizedAt>m.signalObservedAt||
   !Object.values(p).every(x=>Number.isFinite(x)&&x>0)||sign*(p.entry-p.sl)<=0||

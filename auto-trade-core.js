@@ -128,6 +128,8 @@
     if (input.tradingSchedule?.skipNews != null && typeof input.tradingSchedule.skipNews !== 'boolean') errors.tradingSchedule = 'Pilihan news mesti trade atau skip.';
     const tradingSchedule=malaysiaTradingSchedule(input.tradingSchedule?.enabled === true, input.tradingSchedule?.skipNews ?? (input.tradingSchedule?.enabled === true));
     const strategyMode = input.strategyMode || 'TF2_SCALPING';
+    const scalpingTimeframe = input.scalpingTimeframe;
+    if (scalpingTimeframe != null && !['1','3'].includes(scalpingTimeframe)) errors.scalpingTimeframe = 'Pilih TF1 atau TF3.';
     const entryExitStrategy = input.entryExitStrategy ?? 'NORMAL';
     if (entryExitStrategy !== 'NORMAL') errors.entryExitStrategy = 'Simpan konfigurasi untuk menggunakan Normal Auto Trade.';
     if (!STRATEGY_MODES.includes(strategyMode)) errors.strategyMode = 'Pilih TF1 Scalping, TF15 Intra atau Both.';
@@ -181,7 +183,7 @@
       ok: Object.keys(errors).length === 0,
       errors,
       value: {
-        strategyMode, entryExitStrategy, modeSettings, tradingSchedule, strategyExitPolicies, manualExit,
+        strategyMode, ...(scalpingTimeframe != null ? {scalpingTimeframe} : {}), entryExitStrategy, modeSettings, tradingSchedule, strategyExitPolicies, manualExit,
         capitalUsd: capitalUsd === null ? null : round(capitalUsd),
         lotPerLayer: lotPerLayer === null ? null : round(lotPerLayer, 5),
         layers,
@@ -482,6 +484,7 @@
     const tf = String(market.timeframe || market.strategyNormal?.tf || '').replace(/m$/, '');
     // Never reuse a TF1/legacy signal for a TF10 account.
     if(!['1','3','15'].includes(tf)||(selected!=='BOTH'&&selected!==mode))return null;
+    if (validation.value.scalpingTimeframe && tf !== validation.value.scalpingTimeframe) return null;
     const decision = direct || Contract.createEntryDecision(market);
     if (!validation.ok || !decision) return null;
     const { snapshot } = decision;

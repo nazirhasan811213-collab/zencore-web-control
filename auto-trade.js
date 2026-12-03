@@ -205,17 +205,16 @@
   }
 
   let modeDraft = null;
-  const editingMode=()=>byId('riskTimeframe')?.value==='15'?'TF15_INTRA':'TF2_SCALPING';
   const tradeFields = [
     ['TF2_SCALPING','XAUUSD','gold','lotPerLayer','layers','tf1Total'],
-    ['TF2_SCALPING','BTCUSD','fx','btcTf1Lot','btcTf1Layers','btcTf1Total'],
-    ['TF15_INTRA','XAUUSD','gold','tf15LotPerLayer','tf15Layers','tf15Total'],
-    ['TF15_INTRA','BTCUSD','fx','btcTf15Lot','btcTf15Layers','btcTf15Total']
+    ['TF2_SCALPING','BTCUSD','fx','btcTf1Lot','btcTf1Layers','btcTf1Total']
   ];
   function hydrateModeDraft(settings) {
     const normalized = Core.validateSettings(settings).value;
     byId('tradeSymbols').value = ['XAUUSD','BTCUSD'].filter(symbol=>normalized.symbols.includes(symbol)).join(',') || 'XAUUSD';
     modeDraft = normalized.modeSettings;
+    byId('scalpingStrategy').value=settings.strategyMode==='TF15_INTRA'?'':settings.scalpingTimeframe||'1';
+    byId('riskTimeframe').value=byId('scalpingStrategy').value||'1';
     for(const [mode,symbol,group,lotId,layerId] of tradeFields){
       const asset=modeDraft[mode][group];
       const enabled=(normalized.strategyMode==='BOTH'||normalized.strategyMode===mode)&&asset.enabled!==false&&normalized.symbols.includes(symbol);
@@ -227,7 +226,7 @@
     if(!modeDraft)return;
     const symbols=byId('tradeSymbols').value.split(',');
     for(const section of document.querySelectorAll('[data-auto-pair]'))section.hidden=!symbols.includes(section.dataset.autoPair);
-    const active={TF2_SCALPING:[],TF15_INTRA:[]};
+    const active={TF2_SCALPING:[]};
     for(const [mode,symbol,group,lotId,layerId,totalId] of tradeFields){
       const lot=byId(lotId).value,layers=byId(layerId).value,enabled=symbols.includes(symbol)&&lot!==''&&layers!=='';
       modeDraft[mode][group]={enabled,lotPerLayer:enabled?lot:null,layers:enabled?layers:null};
@@ -235,7 +234,7 @@
       setText(totalId,valid?(Number(lot)*Number(layers)).toFixed(3)+' lot':'—');
       if(enabled)active[mode].push(valid?'ENTRY AKTIF':'SEMAK INPUT');
     }
-    for(const [mode,statusId] of [['TF2_SCALPING','tf1EntryState'],['TF15_INTRA','tf15EntryState']]){
+    for(const [mode,statusId] of [['TF2_SCALPING','tf1EntryState']]){
       const states=active[mode];
       setText(statusId,states.includes('SEMAK INPUT')?'SEMAK INPUT':states.length?'ENTRY AKTIF':'TIADA ENTRY');
     }
@@ -256,8 +255,8 @@
     else if(enabled&&eaEnabled&&!['MANUAL_STEPLOCK_V4','MANUAL_PAIR_STEPLOCK_V5'].includes(state.pod?.manualExitVersion))message='EA LAMA • KEMAS KINI EA UNTUK STEP LOCK MANUAL';
     setText('manualExitStatus',message);
     const entryNotice = byId('entryStrategyNotice');
-    entryNotice.hidden = !state.control?.entryStrategyReason;
-    entryNotice.textContent = state.control?.entryStrategyReason || '';
+    entryNotice.textContent = state.control?.entryStrategyReason || state.control?.strategyReason || '';
+    entryNotice.hidden = !entryNotice.textContent;
     const settings = state.settings;
     if (!settings || settingsHydrated || settingsDirty) return;
     hydrateModeDraft(settings);
@@ -283,7 +282,8 @@
     }
     const settings = state.settings;
     setText('summaryExposure', settings?.totalLot == null ? '—' : Number(settings.totalLot).toFixed(3));
-    setText('summaryLayers', settings ? ['TF2_SCALPING','TF15_INTRA'].map(mode=>{const cfg=Core.effectiveSettings({...settings,strategyMode:mode},'XAUUSD');return (mode==='TF2_SCALPING'?'TF1':'TF15')+' '+(cfg.enabled?cfg.totalLot+' lot':'OFF');}).join(' · ') : 'Belum dikonfigurasi');
+    const cfg=settings&&Core.effectiveSettings({...settings,strategyMode:'TF2_SCALPING'},'XAUUSD');
+    setText('summaryLayers', settings?.scalpingTimeframe ? 'TF'+settings.scalpingTimeframe+' '+(cfg.enabled?cfg.totalLot+' lot':'OFF') : 'Belum dikonfigurasi');
   }
 
   function renderPositions(state) {
@@ -408,12 +408,12 @@
   }
 
   function selectedSettings() {
-    if (!modeDraft) hydrateModeDraft({capitalUsd:100,lotPerLayer:0.01,layers:3,symbols:['XAUUSD'],strategyMode:'BOTH',modeSettings:{TF2_SCALPING:{gold:{enabled:false}},TF15_INTRA:{gold:{enabled:false}}}});
+    if (!modeDraft) hydrateModeDraft({capitalUsd:100,lotPerLayer:0.01,layers:3,symbols:['XAUUSD'],strategyMode:'TF2_SCALPING',modeSettings:{TF2_SCALPING:{gold:{enabled:false}}}});
     storeModeFields();
     const symbols = byId('tradeSymbols').value.split(',').map(value=>value.trim()).filter(Boolean);
-    const active=Object.values(modeDraft).flatMap(mode=>Object.values(mode)).find(group=>group.enabled);
+    const active=Object.values(modeDraft.TF2_SCALPING).find(group=>group.enabled);
     return {
-      strategyMode: 'BOTH', modeSettings: modeDraft,
+      strategyMode: 'TF2_SCALPING', scalpingTimeframe: byId('scalpingStrategy').value, modeSettings: {TF2_SCALPING:modeDraft.TF2_SCALPING},
       entryExitStrategy: 'NORMAL',
       manualExit:{enabled:byId('manualExitEnabled').checked,pairScope:byId('manualExitPair').value,...Object.fromEntries(['tp1','tp2','tp3','sl'].map(k=>[k,byId('manual'+k[0].toUpperCase()+k.slice(1)).value]))},
       tradingSchedule: Core.malaysiaTradingSchedule(byId('tradingScheduleEnabled').checked, byId('newsTradingMode').value === 'skip'),
@@ -440,7 +440,7 @@
       if (symbols.includes(current)) select.value = current;
     }
     const symbol = select.value;
-    const effective = Core.effectiveSettings({...validation.value,strategyMode:editingMode()}, symbol);
+    const effective = Core.effectiveSettings(validation.value, symbol);
     setText('riskTotalLot', effective.totalLot == null ? '—' : effective.totalLot.toFixed(3));
     const selectedTf = byId('riskTimeframe').value;
     const market = markets.find(item => Core.normaliseSymbol(item.symbol) === symbol && String(item.timeframe || item.strategyNormal?.tf || '').replace(/m$/, '') === selectedTf);
@@ -561,12 +561,13 @@
     const riskSelect = byId('riskSymbol');
     if (!Core || !riskSelect) return;
     riskSelect.innerHTML = Core.TRADE_SYMBOLS.map(symbol => `<option value="${symbol}">${symbol}</option>`).join('');
-    hydrateModeDraft({capitalUsd:100,lotPerLayer:0.01,layers:3,symbols:['XAUUSD'],strategyMode:'BOTH',modeSettings:{TF2_SCALPING:{gold:{enabled:false}},TF15_INTRA:{gold:{enabled:false}}}});
+    hydrateModeDraft({capitalUsd:100,lotPerLayer:0.01,layers:3,symbols:['XAUUSD'],strategyMode:'TF2_SCALPING',modeSettings:{TF2_SCALPING:{gold:{enabled:false}}}});
     byId('settingsForm')?.addEventListener('input', event => {
       if (!event.target.matches('input, select')) return;
       if(event.target.closest('.symbol-fieldset'))return;
       const field=tradeFields.find(([, , ,lotId,layerId])=>[lotId,layerId].includes(event.target.id));
-      if(field){byId('riskTimeframe').value=field[0]==='TF15_INTRA'?'15':'1';byId('riskSymbol').value=field[1];}
+      if(field)byId('riskSymbol').value=field[1];
+      if(event.target.id==='scalpingStrategy')byId('riskTimeframe').value=event.target.value||'1';
       settingsDirty = true;
       updateRiskPreview();
     });

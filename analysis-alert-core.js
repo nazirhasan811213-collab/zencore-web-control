@@ -21,7 +21,7 @@ function signals(m, now = Date.now()) {
     wt1: m.waveTrend1,
     wt2: m.waveTrend2
   } : null;
-  const setupKey = originalSolid ? `TF1|XAUUSD|${entry.side}|${originalSolid.setupAt}` : entry?.setupKey || m.setupKey || null;
+  const setupKey = originalSolid ? `TF${tf}|XAUUSD|${entry.side}|${originalSolid.setupAt}` : entry?.setupKey || m.setupKey || null;
   const fiveTargets = entry?.exitLockVersion === FIVE_TARGETS_V5_LOCK;
   const sign = entry?.side === 'BUY' ? 1 : -1;
   const close = createManagementDecision(m)?.snapshot.actions.find(a => a.type === 'CLOSE_PERCENT');

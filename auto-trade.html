@@ -19,7 +19,7 @@
       <header class="portal-top autotrade-top">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true"><i class="brand-orbit"></i></div>
-          <div><b>ZenCore Precision Entry</b><span>TF1 / TF15 · REAL / DEMO</span></div>
+          <div><b>ZenCore Precision Entry</b><span >TF1 / TF3 · REAL / DEMO</span></div>
         </div>
 
         <nav class="top-nav" aria-label="Navigasi utama">
@@ -42,7 +42,7 @@
             <span id="masterStatusPill" class="master-pill stopped"><i></i> STOPPED</span>
           </div>
           <h1>Kawal Auto Trade MT5.</h1>
-          <p>Pilih strategi, set lot dan layer, lepas tu check connection MT5. TF1 dan TF15 jalan ikut SOP sendiri.</p>
+          <p >Pilih TF1 atau TF3, tetapkan lot dan layer, kemudian semak sambungan MT5.</p>
         </div>
         <div class="hero-mode">
           <span>ROLLOUT MODE</span>
@@ -157,7 +157,7 @@
               <div class="settings-fields dual-capital"><label><span>MODAL (USD)</span><input id="capitalUsd" name="capitalUsd" type="number" min="10" max="100000000" step="0.01" value="100" required></label></div>
               <div class="dual-trade-settings">
                 <section class="tf-setting-card" aria-labelledby="tf1Heading">
-                  <header><h3 id="tf1Heading">Scalping <b>TF1</b></h3><strong id="tf1EntryState">TIADA ENTRY</strong></header>
+                  <header><h3 id="tf1Heading">Saiz posisi scalping</h3><strong id="tf1EntryState">TIADA ENTRY</strong></header>
                   <div data-auto-pair="XAUUSD">
                     <h4>XAUUSD</h4>
                     <div class="tf-inputs">
@@ -175,25 +175,6 @@
                     <p>Jumlah lot <b id="btcTf1Total">—</b></p>
                   </div>
                 </section>
-                <section class="tf-setting-card" aria-labelledby="tf15Heading">
-                  <header><h3 id="tf15Heading">Intra <b>TF15</b></h3><strong id="tf15EntryState">TIADA ENTRY</strong></header>
-                  <div data-auto-pair="XAUUSD">
-                    <h4>XAUUSD</h4>
-                    <div class="tf-inputs">
-                      <label><span>Lot / layer</span><input id="tf15LotPerLayer" type="number" min="0.001" max="100" step="0.001" placeholder="Isi lot"></label>
-                      <label><span>Bilangan layer</span><input id="tf15Layers" type="number" min="1" step="1" placeholder="Isi layer"></label>
-                    </div>
-                    <p>Jumlah lot <b id="tf15Total">—</b></p>
-                  </div>
-                  <div data-auto-pair="BTCUSD" hidden>
-                    <h4>BTCUSD</h4>
-                    <div class="tf-inputs">
-                      <label><span>Lot / layer</span><input id="btcTf15Lot" type="number" min="0.001" max="100" step="0.001" placeholder="Isi lot"></label>
-                      <label><span>Bilangan layer</span><input id="btcTf15Layers" type="number" min="1" step="1" placeholder="Isi layer"></label>
-                    </div>
-                    <p>Jumlah lot <b id="btcTf15Total">—</b></p>
-                  </div>
-                </section>
               </div>
               <p class="tf-empty-note">Isi lot dan layer untuk aktifkan entry bagi pair dan timeframe tersebut.</p>
             </section>
@@ -201,6 +182,7 @@
               <h3 id="autoStrategyTitle" class="settings-group-title settings-compact-label">Pair dan waktu Auto Trade</h3>
               <small id="entryStrategyNotice" class="settings-group-title" hidden></small>
               <div class="settings-fields mt5-symbol-fields auto-pair-field">
+                <label><span>Strategi Auto Trade</span><select id="scalpingStrategy" required><option value="">Pilih strategi</option><option value="1" selected>TF1 · Scalping 1 minit</option><option value="3">TF3 · Scalping 3 minit</option></select></label>
                 <label><span>Pair Auto Trade</span><select id="tradeSymbols"><option value="XAUUSD">XAUUSD sahaja</option><option value="BTCUSD">BTCUSD sahaja</option><option value="XAUUSD,BTCUSD">XAUUSD + BTCUSD</option></select></label>
                 <label><span>Waktu news</span><select id="newsTradingMode" aria-describedby="newsPauseHours"><option value="trade">Trade waktu news</option><option value="skip">Skip waktu news</option></select></label>
                 <small id="newsPauseHours" class="settings-help">Jika skip, entry berehat pada 2:00–2:30 pagi, 8:30–9:00 malam dan 9:30–10:30 malam MYT.</small>
@@ -259,7 +241,7 @@
             <span id="riskLevel" class="risk-level pending">PENDING</span>
           </div>
           <label class="risk-symbol" for="riskSymbol"><span>PAIR RUJUKAN</span><select id="riskSymbol"></select></label>
-          <label class="risk-symbol" for="riskTimeframe"><span>TIMEFRAME</span><select id="riskTimeframe"><option value="1">TF1 Scalping</option><option value="15">TF15 Intraday</option></select></label>
+          <label class="risk-symbol" for="riskTimeframe"><span>TIMEFRAME</span><select id="riskTimeframe"><option value="1">TF1 Scalping</option><option value="3">TF3 Scalping</option></select></label>
           <div class="risk-figure">
             <span>ANGGARAN RISIKO</span>
             <b id="riskPercent">—</b>

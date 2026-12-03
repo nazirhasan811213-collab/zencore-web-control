@@ -100,7 +100,7 @@
   return r.json();
  }
  function views(){
-  return symbols.flatMap(symbol=>[1,15].map(timeframe=>{
+  return symbols.flatMap(symbol=>[1,3].map(timeframe=>{
    const view=payload?.pairs?.find(p=>p.symbol===symbol)?.views?.find(v=>Number(v.timeframe)===timeframe);
    const pushed=pushedViews.get(symbol)?.find(v=>Number(v.timeframe)===timeframe);
    return {...(Live.latestView(view,pushed)||{timeframe,status:'WAITING',displayState:'WAITING',market:null}),symbol,timeframe};
@@ -176,7 +176,7 @@
   }
  }
  const dashboardCharts=new Map();
- const chartTimeframes=[1,3,5,15];
+ const chartTimeframes=[1,3,5];
  let chartTf=1;
  function selectChart(){
   const symbol=$('chartPair').value;
@@ -184,7 +184,7 @@
    const host=$(pair==='XAUUSD'?'dashboardChart'+tf:'dashboardBitcoinChart'+tf);
    const key=pair+'|'+tf;
    host.hidden=pair!==symbol||tf!==chartTf;
-   if(pair===symbol&&tf===chartTf&&!dashboardCharts.has(key))dashboardCharts.set(key,window.ZenCoreIndicatorChart?.mount(host,tf,pair));
+   if(pair===symbol&&tf===chartTf&&!dashboardCharts.has(key))dashboardCharts.set(key,window.ZenCoreIndicatorChart?.mount(host,tf,pair,tf===3));
   }
   renderLive();
   dashboardCharts.get(symbol+'|'+chartTf)?.resize();
@@ -217,7 +217,7 @@
   for(const tf of chartTimeframes){
    const chart=dashboardCharts.get(chartSymbol+'|'+tf);
    if(!chart)continue;
-   const sourceTf=tf===3||tf===5?1:tf;
+   const sourceTf=tf===5?1:tf;
    const latest=chartQuotes.find(v=>Number(v.timeframe)===sourceTf);
    chart.update(latest?.market||null,!!latest&&Live.fresh(latest));
   }
@@ -274,15 +274,15 @@
    const tf=Number(fields.timeframe.value),v=all.find(v=>v.symbol===symbol&&v.timeframe===tf);
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
    const context=available?Live.context(v):null;
-   const m1=all.find(view=>view.symbol===symbol&&view.timeframe===1);
-   const outlook=fresh(m1)&&m1.outlook5?.until>now?m1.outlook5:null;
+   const scalp=all.find(view=>view.symbol===symbol&&view.timeframe===tf);
+   const outlook=fresh(scalp)&&scalp.outlook5?.until>now?scalp.outlook5:null;
    const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
    metric(fields.outlookBias,confirmed?outlook.state:'—');
    fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
    metric(fields.outlookRange,confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol):'—');
    metric(fields.outlookInvalidation,format(outlook?.invalidation,symbol));
    fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Semak posisi semasa sebelum mempertimbangkan entry baharu.'
-    :outlook?.reason??'Menunggu pandangan daripada candle M1 tertutup.';
+    :outlook?.reason??`Menunggu pandangan daripada candle M${tf} tertutup.`;
    const entryReady=ready(v);
    const evidence=current?Live.setupEvidence(v,entryReady):null;
    const assessment=evidence?.assessment;
@@ -378,7 +378,7 @@
  function renderAccount(a){
   const v=Live.accountOverview(a),set=(id,value)=>{if($(id))$(id).textContent=value;};
   set('overviewAccount',v.account);set('overviewServer',v.server);set('overviewPositions',v.count??'—');
-  set('overviewModes',v.count===null?'Menunggu laporan MT5':`TF1: ${v.tf1} • TF15: ${v.tf15}`);
+  set('overviewModes',v.count===null?'Menunggu laporan MT5':`Scalping: ${v.tf1}${v.tf15 ? " • Posisi TF15 sedia ada: " + v.tf15 : ""}`);
   const snapshotLabel={FRESH:'Snapshot MT5',DELAYED:'Snapshot MT5 · '+v.ageSeconds+'s lalu',
     STALE:'Snapshot MT5 tamat tempoh',UNAVAILABLE:'Status MT5 tidak tersedia',WAITING:'Menunggu snapshot MT5'}[v.snapshotStatus];
   set('overviewLot',v.lot===null?snapshotLabel:v.lot.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:3})+' total lot');

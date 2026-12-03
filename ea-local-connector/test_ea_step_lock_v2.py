@@ -16,7 +16,7 @@ const std::string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7";
 using string=std::string;
 using ulong=unsigned long;
 constexpr int POSITION_MAGIC=1,POSITION_TYPE=2,POSITION_PRICE_OPEN=3,POSITION_SL=4,POSITION_TP=5,POSITION_VOLUME=6,POSITION_IDENTIFIER=7,POSITION_COMMENT=8,POSITION_SYMBOL=9;
-enum ENUM_TIMEFRAMES {PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M2=2};
+enum ENUM_TIMEFRAMES {PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M2=2,PERIOD_M3=3};
 int PeriodSeconds(ENUM_TIMEFRAMES tf){return tf*60;}
 constexpr int POSITION_TIME=15,POSITION_TYPE_BUY=0,SYMBOL_TRADE_STOPS_LEVEL=10,SYMBOL_TRADE_FREEZE_LEVEL=11,SYMBOL_POINT=12,SYMBOL_VOLUME_STEP=13,FILE_COMMON=14,COPY_TICKS_INFO=16,POSITION_PROFIT=17;
 string channel="test";
@@ -137,7 +137,7 @@ int main(){
  // TF1 uses the completed M1 even when the completed M2 missed the target.
  for(int sign:{1,-1}){
   side=sign==1?POSITION_TYPE_BUY:1;
-  for(const string tf:{"1","","2"}){
+  for(const string tf:{"1","","2","3"}){
    files.clear();protectionTickets.clear();protectionTryAt.clear();closed=false;oldSl=100-sign*4;
    quote=100+sign*2;closedM1=100+sign*1.7;closedQuote=100+sign;
    files["fill-risk-77.tsv"]=Row("version","MT5_FILL_PLAN_V1")+Row("symbol","XAUUSD")+
@@ -145,8 +145,8 @@ int main(){
     Row("exitLockVersion","PINE_STEPLOCK_150_TP3_PLUS3_V1")+Row("tp1",std::to_string(100+sign*1.5))+
     Row("tp2",std::to_string(100+sign*2.5))+Row("tp3",std::to_string(100+sign*3.5));
    ManageLocalStepLock();
-   assert(requestedTimeframe==(tf=="2"?PERIOD_M2:PERIOD_M1));
-   assert(oldSl==(tf=="2"?100-sign*4:100+sign*1.5));
+   assert(requestedTimeframe==(tf=="3"?PERIOD_M3:tf=="2"?PERIOD_M2:PERIOD_M1));
+   assert(oldSl==((tf=="2" || tf=="3")?100-sign*4:100+sign*1.5));
   }
  }
  // Fixed XAUUSD uses live quotes for every SL stage, with closed candles below TP1.

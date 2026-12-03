@@ -2,7 +2,7 @@
  'use strict';
  const number=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
  function fresh(view,now=Date.now()){
-  const m=view?.market,received=number(m?.receivedAt),observed=number(m?.signalObservedAt)??received,limit=Number(view?.timeframe)===1?60000:30000;
+  const m=view?.market,received=number(m?.receivedAt),observed=number(m?.signalObservedAt)??received,limit=Number(view?.timeframe)!==15?60000:30000;
   return view?.status==='LIVE'&&received>0&&observed>0&&now-received>=-5000&&now-received<=limit&&now-observed>=-5000&&now-observed<=limit;
  }
  function available(view,now=Date.now()){
@@ -197,7 +197,7 @@
   const plan=live?((entryReady?view?.scannerPlan:null)??n.plan):null;
   const levels={...plan};
   const entry=number(plan?.entry),exitLock=s.exitLockVersion??m.setupMeta?.exitLockVersion;
-  if(entry!==null&&side&&m.symbol==='XAUUSD'&&Number(view.timeframe)===1&&exitLock==='TF1_XAU_FIXED_STEPLOCK_V5'){
+  if(entry!==null&&side&&m.symbol==='XAUUSD'&&[1,3].includes(Number(view.timeframe))&&exitLock==='TF1_XAU_FIXED_STEPLOCK_V5'){
    const sign=side==='BUY'?1:-1;
    levels.tp4=entry+sign*6;
    levels.tp5=entry+sign*8;
@@ -273,7 +273,7 @@
  }
  function projectThreeCandles(candles,market,tf,now=Date.now()){
   const minutes=Number(tf),interval=minutes*60000;
-  if(![1,15].includes(minutes))return null;
+  if(![1,3,15].includes(minutes))return null;
   const horizon=3*interval,from=Math.floor(now/horizon)*horizon,until=from+horizon;
   const wait=reason=>({state:'WAIT',from,until,reason});
   const price=number(market?.price);

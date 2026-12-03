@@ -20,7 +20,7 @@ function planOverlay(m){
  const {entry,sl,tp1,tp2,tp3}=candidate;
  if(![entry-sl,tp1-entry,tp2-tp1,tp3-tp2].every(delta=>sign*delta>0))return null;
  Object.assign(plan,{entry,sl,tp1,tp2,tp3});
- if(m.symbol==='XAUUSD'&&String(m.timeframe)==='1'&&meta.exitLockVersion==='TF1_XAU_FIXED_STEPLOCK_V5'){
+ if(m.symbol==='XAUUSD'&&['1','3'].includes(String(m.timeframe))&&meta.exitLockVersion==='TF1_XAU_FIXED_STEPLOCK_V5'){
   plan.tp4=finite(visual.tp4)?visual.tp4:entry+sign*6;
   plan.tp5=finite(visual.tp5)?visual.tp5:entry+sign*8;
   if(sign*(plan.tp4-tp3)<=0||sign*(plan.tp5-plan.tp4)<=0){delete plan.tp4;delete plan.tp5;}
@@ -38,7 +38,7 @@ function chartAnnotations(visual){
 }
 function point(m){
  const tf=String(m?.timeframe),time=m?.sourceBarTime??m?.time;
- if(!['XAUUSD','BTCUSD'].includes(m?.symbol)||!['1','15'].includes(tf)||!finite(time)||time<=0||
+ if(!['XAUUSD','BTCUSD'].includes(m?.symbol)||!['1','3','15'].includes(tf)||(tf==='3'&&m.setupMeta?.entryRuleVersion!=='TF1_SOLID_RIBBON_V1')||!finite(time)||time<=0||
    ![m.open,m.high,m.low,m.close].every(v=>finite(v)&&v>0)||m.high<Math.max(m.open,m.close)||m.low>Math.min(m.open,m.close)||m.low>m.high)return null;
  const s=m.strategyNormal?.sop||{},h=s['hema'+tf]||{},signal=s.chartSignal;
  const pulse=m.setupMeta?.chartVisual?.solidEntry;

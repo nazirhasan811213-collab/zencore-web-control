@@ -31,5 +31,5 @@ test('invalid or expired TF1 execution never produces Telegram entry',async()=>{
 });
 test('production market bus uses the tested alert ingress function',()=>{
  const s=require('node:fs').readFileSync(require.resolve('../server-analysis.js'),'utf8');
- a.match(s,/require\('\.\/analysis-alert-input'\)\.ingestMarket\(analysisAlerts,market\)/);
+ a.match(s,/require\('\.\/analysis-alert-input'\)\.ingestMarket\(analysisAlerts,market,'both'\)/);
 });
