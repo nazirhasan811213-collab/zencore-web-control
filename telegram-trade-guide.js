@@ -124,10 +124,10 @@ function createScheduler({getMarkets,history,record,now=Date.now,scalpingTf='1',
   if(!due.length)return;
   let markets=[];try{markets=await getMarkets();}catch{}
   for(const {tf,slot,symbol,key} of due){const rows=(markets||[]).filter(m=>m.symbol===symbol&&String(m.timeframe)===tf&&(tf!=='3'||m.strategyNormal?.sop?.nativeM3===true)).sort((a,b)=>(b.signalObservedAt||0)-(a.signalObservedAt||0));
-   if(symbol==='BTCUSD'&&!rows.length)continue;
+   if(!rows.length)continue;
    const guide=buildGuide(tf,rows[0],history(tf,at,symbol),at,slot,symbol);
-   // Wait through the slot grace window for valid close snapshots; do not lock in an empty report.
-   if(!guide.guideFresh&&at-slot<105000)continue;
+   // Keep the slot open for a fresh close. Data-status messages stay in Analysis.
+   if(!guide.guideFresh)continue;
    if(await record(guide)!==false)done.add(key);
   }
   if(done.size>20){const keys=[...done];keys.slice(0,-10).forEach(k=>done.delete(k));}

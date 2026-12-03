@@ -1,6 +1,6 @@
 'use strict';
 const crypto = require('crypto');
-const {signals,transitions,defaults} = require('./analysis-alert-core');
+const {signals,transitions,defaults,advances} = require('./analysis-alert-core');
 const {prepareTelegram,messageQuality,telegramMessage,entryFresh,entrySopAllowed} = require('./analysis-telegram');
 const {notificationKey}=require('./telegram-notification-key');
 const {progress,allowed:progressAllowed}=require('./telegram-progress');
@@ -143,7 +143,7 @@ class AnalysisAlerts {
       telegramMarket:{pineDirect:m.symbol==='BTCUSD'&&!!require('./pine-direct-entry').decision(m),confirmed:m.confirmed,entryAuthorizedAt:m.entryAuthorizedAt,signalObservedAt:m.signalObservedAt,sourceBarTime:m.sourceBarTime,price:m.price,timeframe:m.timeframe,feedMode:m.feedMode},telegramQuality:messageQuality(m),telegramPlan:e.telegramPlan||Object.fromEntries(['entry','sl','tp1','tp2','tp3'].map(k=>[k,m.strategyNormal.plan[k]]))
     }:e);const updates=progress(prev,next,m,base);return [...base.filter(e=>e.kind!=='CLOSE'),...updates,...base.filter(e=>e.kind==='CLOSE')].map(e=>({...e,notificationKey:notificationKey(e,prev)}));};
     if(!this.pool){
-      const prev=this.states.get(stateKey);if(prev&&next.time<=prev.time)return;
+      const prev=this.states.get(stateKey);if(!advances(prev,next))return;
       const events=notificationEvents(prev);
       next.activePlan=events.some(e=>e.kind==='CLOSE'&&e.percent===100)?null:
         events.find(e=>e.kind==='ENTRY'&&!e.telegramDuplicate)?.telegramPlan
@@ -163,7 +163,7 @@ class AnalysisAlerts {
       await c.query('BEGIN');
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['analysis-alert:'+stateKey]);
       const prev=(await c.query('SELECT data FROM zencore_alert_states WHERE symbol=$1',[stateKey])).rows[0]?.data;
-      if(!prev||next.time>prev.time){
+      if(advances(prev,next)){
         const events=notificationEvents(prev);
         const opened=events.find(e=>e.kind==='ENTRY'&&!e.telegramDuplicate);
         next.activePlan=events.some(e=>e.kind==='CLOSE'&&e.percent===100)?null:

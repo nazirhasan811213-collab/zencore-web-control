@@ -10,10 +10,10 @@ test('MYT half-hour/hour schedules are independent, run once, and never modify m
  at+=30*60000;markets.forEach(m=>m.signalObservedAt=at);await scheduler.tick();a.deepEqual(output.map(e=>e.timeframe),['1','15','1','1','15']);a.deepEqual(markets.map(m=>({...m,signalObservedAt:start})),JSON.parse(before));
 });
 test('missed windows do not replay old reports, failed persistence retries, overlapping ticks serialize',async()=>{
- let at=start+3*60000,calls=0,release;const promise=new Promise(r=>release=r);
- const s=G.createScheduler({now:()=>at,getMarkets:async()=>{await promise;return [];},history:()=>[],record:async()=>++calls>1});
+ let at=start+3*60000,calls=0,release,hasData=false;const promise=new Promise(r=>release=r);
+ const s=G.createScheduler({now:()=>at,getMarkets:async()=>{await promise;return hasData?[market('1',at)]:[];},history:()=>candles('1').map(c=>({...c,time:c.time+(at-start),observedAt:c.observedAt+(at-start)})),record:async()=>++calls>1});
  await s.tick();a.equal(calls,0);
- at=start+30*60000+105000;const pending=s.tick();await s.tick();release();await pending;a.equal(calls,1);await s.tick();a.equal(calls,2);await s.tick();a.equal(calls,2);
+ at=start+30*60000+105000;const pending=s.tick();await s.tick();release();await pending;a.equal(calls,0);hasData=true;await s.tick();a.equal(calls,1);await s.tick();a.equal(calls,2);await s.tick();a.equal(calls,2);
 });
 test('stale and invalid data never generate a directional guide or a made-up profit probability',()=>{
  for(const tf of ['1','15'])for(const m of [null,{...market(tf),signalObservedAt:start-61000},{...market(tf),signalObservedAt:start+6000},{...market(tf),atr:0}]){

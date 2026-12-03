@@ -93,21 +93,34 @@ for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original S
  const command=Core.buildSetupCommand(m,{capitalUsd:500,lotPerLayer:.01,layers:8,symbols:['XAUUSD']},null,enteredAt);
  a.ok(command);
  a.equal(command.payload.analysisSnapshot.executionTimeframe,tf);
+ const {AnalysisAlerts}=require('../analysis-alert-service');
+ const {ingestMarket}=require('../analysis-alert-input');
+ const {entryFresh,telegramMessage}=require('../analysis-telegram');
+ const alert=new AnalysisAlerts();alert.ready=true;
+ const freshAt=Date.now()-12000,freshBar=Math.floor(freshAt/period)*period;
+ const fresh={...m,time:freshBar,sourceBarTime:freshBar,receivedAt:freshAt+12000,signalObservedAt:freshAt,entryAuthorizedAt:freshAt,
+  setupMeta:{...m.setupMeta,completedAt:freshAt,nativeSolid:{...m.setupMeta.nativeSolid,barTime:freshBar},
+   solidEntryTick:{...m.setupMeta.solidEntryTick,setupAt:freshBar-period}}};
+ a.equal(Core.buildSetupCommand({...fresh,receivedAt:freshAt+12000},{capitalUsd:500,lotPerLayer:.01,layers:8,symbols:['XAUUSD']},null,freshAt+12000),null);
+ await ingestMarket(alert,{...fresh,feedChannel:'DASHBOARD'},'both');
+ a.equal(alert.events.length,0);
+ await ingestMarket(alert,fresh,'both');
+ await ingestMarket(alert,{...fresh,receivedAt:fresh.receivedAt+1},'both');
+ const events=alert.events.filter(e=>e.kind==='ENTRY');
+ a.equal(events.length,1);
+ const [event]=events;
+ a.equal(entryFresh(event,fresh.receivedAt),true);
+ a.match(telegramMessage(event),new RegExp('TF'+tf));
+ a.match(telegramMessage(event),/Lewat diterima/);
+ a.equal(event.telegramPlan.tp5,4100+sign*8);
+ const late=new AnalysisAlerts();late.ready=true;
+ await ingestMarket(late,{...fresh,receivedAt:freshAt+30001},'both');
+ a.equal(late.events.length,0);
  if(tf==='3'){
   a.equal(m.strategyNormal.tf,'3m');
   a.match(m.setupKey,/^TF3[|]/);
   const snapshot=command.payload.analysisSnapshot;
   a.equal(snapshot.exitLockVersion,'TF1_XAU_FIXED_STEPLOCK_V5');
-  const alert=new (require('../analysis-alert-service').AnalysisAlerts)();alert.ready=true;
-  // The recorder uses the wall clock. Deliver a fresh observation for this branch.
-  const freshAt=Date.now(),freshBar=Math.floor(freshAt/period)*period;
-  const fresh={...m,time:freshBar,sourceBarTime:freshBar,receivedAt:freshAt,signalObservedAt:freshAt,entryAuthorizedAt:freshAt,
-   setupMeta:{...m.setupMeta,completedAt:freshAt,nativeSolid:{...m.setupMeta.nativeSolid,barTime:freshBar},
-    solidEntryTick:{...m.setupMeta.solidEntryTick,setupAt:freshBar-period}}};
-  await alert.ingest(fresh);
-  const event=alert.events.find(e=>e.kind==='ENTRY');a.ok(event);
-  a.match(require('../analysis-telegram').telegramMessage(event),/TF3/);
-  a.equal(event.telegramPlan.tp5,4100+sign*8);
   a.ok(require('../pine-position-plan').valid({type:'PLACE_SETUP',payload:command.payload}));
   const {MemoryAutoTradeStore}=require('../auto-trade-store');
   const {createAutoTradeService,tokenHash}=require('../auto-trade-service');

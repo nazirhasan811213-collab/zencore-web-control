@@ -1,5 +1,7 @@
 'use strict';
 const Direct = require('./pine-direct-entry');
+// Match the authenticated webhook source window. The MT5 order window is separate.
+const ORIGINAL_SIGNAL_WINDOW_MS = 30000;
 const {FIVE_TARGETS_V5_LOCK} = require('./tf2-ribbon-scalping');
 const { createEntryDecision, createManagementDecision } = require('./analysis-execution-contract');
 function signals(m, now = Date.now()) {
@@ -10,7 +12,7 @@ function signals(m, now = Date.now()) {
   if (!time || time > now + 30000 || now - time > 180000) return null;
   const originalTick = m.setupMeta?.solidEntryTick?.trigger === Direct.SOLID_ORIGINAL_ENTRY_TRIGGER;
   let entry = (originalTick || m.symbol==='BTCUSD' ? Direct.decision(m) : createEntryDecision(m))?.snapshot;
-  if(originalTick && entry && (time>=entry.solidEntryTick.acceptUntil ||
+  if(originalTick && entry && (time-entry.entryAuthorizedAt>ORIGINAL_SIGNAL_WINDOW_MS ||
      /^(1|true|yes|on)$/i.test(process.env.ZENCORE_ENTRY_SIGNALS_PAUSED||'')))entry=null;
   const originalSolid = originalTick && entry ? {
     setupAt: entry.solidEntryTick.setupAt,
@@ -27,7 +29,7 @@ function signals(m, now = Date.now()) {
   const close = createManagementDecision(m)?.snapshot.actions.find(a => a.type === 'CLOSE_PERCENT');
   const items = [];
   const entryType=String(m.strategyNormal?.entryType||'');
-  const reentry=!originalSolid&&/^(NORMAL|HIGH)_REENTRY$/.test(entryType);
+  const reentry=!originalSolid&&/^(?:(?:NORMAL|HIGH)_)?REENTRY$/.test(entryType);
   if (entry) items.push({kind:'ENTRY', signature:`${entry.side}|${entry.entry}|${entry.sl}${reentry?`|${entryType}|${m.sourceBarTime||''}`:''}${setupKey?`|SETUP:${setupKey}`:''}`, side:entry.side,
     ...(originalSolid ? {telegramOriginalSolid: originalSolid} : {}),
     ...(fiveTargets ? {telegramPlan: {
@@ -40,11 +42,18 @@ function signals(m, now = Date.now()) {
     message:`${m.symbol} • TF${tf} • ${close.percent === 50 ? 'CLOSE 50%' : close.reason === 'EXIT_REMAINING' ? 'CLOSE BAKI' : 'CLOSE SEMUA'}\n${String(m.positionManagement.reason || close.reason).slice(0,180)}`});
   return {symbol:m.symbol,timeframe:tf,time,entry:items.find(x=>x.kind==='ENTRY')?.signature||'',close:items.find(x=>x.kind==='CLOSE')?.signature||'',items};
 }
+// Dashboard and Execution can arrive in the same millisecond. Only a
+// newly authorized entry may advance an equal-timestamp idle snapshot.
+function advances(previous, next) {
+  return !!next && (!previous || next.time > previous.time ||
+    (next.time === previous.time && !!next.entry && !previous.entry && !previous.close));
+}
 function transitions(previous, next) {
-  if (!next || (previous && next.time <= previous.time)) return [];
-  return next.items.filter(x=> !previous || previous[x.kind.toLowerCase()] !== x.signature)
+  if (!advances(previous,next)) return [];
+  return next.items.filter(x=> (!previous || previous[x.kind.toLowerCase()] !== x.signature) &&
+    (next.time !== previous?.time || x.kind === 'ENTRY'))
     .map(({signature,...x})=>({...x,symbol:next.symbol,time:next.time,timeframe:next.timeframe}));
 }
 const defaults = () => ({popup:true,sound:true,telegramEnabled:false,telegramId:'',verified:false});
-module.exports = {signals,transitions,defaults};
+module.exports = {signals,transitions,defaults,advances};
 
