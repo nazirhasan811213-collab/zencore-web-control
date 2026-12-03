@@ -1,5 +1,5 @@
 const PineDirect=require('./pine-direct-entry');
-const {supportsFixedLock,isFixedLock}=require('./tf2-ribbon-scalping');
+const {supportsFixedLock,isFixedLock,TF3_FIXED_LOCK}=require('./tf2-ribbon-scalping');
 const crypto = require('crypto');
 const Core = require('./auto-trade-core');
 const {rebasedManagement}=require('./live-entry-management');
@@ -1304,7 +1304,8 @@ function createAutoTradeService(options = {}) {
     } else {
       manualCloseAllPods.delete(pod.id);
     }
-    if(isFixedLock(input.tf1FixedExitVersion))fixedTf1Pods.set(pod.id,{accountFingerprint:updated.accountFingerprint,version:input.tf1FixedExitVersion});
+    const fixedExitVersion=input.tf3FixedExitVersion===TF3_FIXED_LOCK?TF3_FIXED_LOCK:input.tf1FixedExitVersion;
+    if(isFixedLock(fixedExitVersion))fixedTf1Pods.set(pod.id,{accountFingerprint:updated.accountFingerprint,version:fixedExitVersion});
     else fixedTf1Pods.delete(pod.id);
     if(input.solidSplitVersion===PineDirect.SOLID_SPLIT)solidSplitPods.set(pod.id,updated.accountFingerprint);
     else solidSplitPods.delete(pod.id);

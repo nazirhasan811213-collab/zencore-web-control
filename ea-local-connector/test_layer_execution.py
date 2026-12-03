@@ -42,6 +42,7 @@ enum {ACCOUNT_MARGIN_MODE, ACCOUNT_MARGIN_MODE_RETAIL_HEDGING,
       TRADE_RETCODE_PRICE_CHANGED, TRADE_RETCODE_PRICE_OFF,
       TRADE_RETCODE_TOO_MANY_REQUESTS, TRADE_RETCODE_TIMEOUT};
 const ulong MAGIC=100, MAGIC15=150;
+const string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7", SOLID_SPLIT_FILE="pending-solid-m1.tsv", channel="test";
 constexpr int FILE_COMMON=1, FILE_WRITE=2, FILE_BIN=4, INVALID_HANDLE=-1;
 std::map<string,string> files, fields;
@@ -216,6 +217,20 @@ int main(){
   assert(retest(now+10000)&&calls==1&&positions.back().entry==4000);
   exactFill=false;calls=0;positions.clear();
   assert(!retest(now+10000)&&calls==1&&lastEntryCode=="FILL_SOLID_PRICE_MISMATCH");
+ }
+ for(bool buy:{false,true}){
+  netting=false;calls=0;positions.clear();quoteOffset=.6;
+  int sign=buy?1:-1;
+  auto tf3=[&](string timeframe){
+   return Entry("XAUUSD",_Symbol,buy?"BUY":"SELL",.01,1,4000,4000-sign*4.5,4000+sign*2,
+    4000+sign*4,4000+sign*6,"setup",false,"TF2_SCALPING",false,0,TF3_FIXED_LOCK,timeframe,true,false);
+  };
+  assert(!tf3("1")&&calls==0&&lastEntryCode=="EXIT_POLICY_REJECTED");
+  assert(tf3("3")&&calls==1);
+  const auto &filled=positions.back();
+  assert(filled.entry!=4000);
+  assert(std::abs(filled.sl-(filled.entry-sign*4.5))<1e-8);
+  assert(lastRisk.find("tp1="+Num(Price(_Symbol,filled.entry+sign*2)))!=string::npos);
  }
  netting=true;calls=0;positions={{99,0,true,.10,4000,3998}};
  assert(!Run(true,12)&&calls==0&&lastEntryCode=="NETTING_POSITION_CONFLICT");

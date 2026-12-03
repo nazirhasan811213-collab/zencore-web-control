@@ -6,6 +6,7 @@ from pathlib import Path
 
 CPP=r'''
 #include <string>
+const std::string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const std::string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7";
 #include <vector>
 #include <map>
@@ -203,6 +204,20 @@ int main(){
   nextTick(extension-.01);assert(oldSl==100+sign*t4);
   nextTick(extension);assert(oldSl==100+sign*t5);
   nextTick(t5+1);assert(oldSl==100+sign*t5 && !closed);
+ }
+ for(int sign:{1,-1}){
+  side=sign==1?POSITION_TYPE_BUY:1;
+  files.clear();closed=false;oldSl=100-sign*4.5;
+  files["fill-risk-77.tsv"]=Row("version","MT5_FILL_PLAN_V1")+Row("symbol","XAUUSD")+
+   Row("side",sign==1?"BUY":"SELL")+Row("entry","100")+Row("executionTimeframe","3")+
+   Row("exitLockVersion",TF3_FIXED_LOCK)+Row("tp1",std::to_string(100+sign*2))+
+   Row("tp2",std::to_string(100+sign*4))+Row("tp3",std::to_string(100+sign*6));
+  const double triggers[]={1.99,2,4,6,8,10,12.99,13};
+  const double locks[]={-4.5,0,2,4,6,8,8,10};
+  for(int i=0;i<8;i++){
+   clockMs+=1000;quote=100+sign*triggers[i];ManageLocalStepLock();
+   assert(oldSl==100+sign*locks[i]&&!closed);
+  }
  }
  // BTC with the TF1 candle policy still bases a short lock on the last Ask, not the chart Bid.
  files.clear();protectionTickets.clear();protectionTryAt.clear();side=1;closed=false;oldSl=104;quote=97;

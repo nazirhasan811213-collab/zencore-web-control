@@ -17,6 +17,7 @@ TF1_FIVE_TARGETS_V4_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V4'
 TF1_FIVE_TARGETS_V5_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V5'
 TF1_SOLID_RETEST_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V6'
 TF1_SOLID_SPLIT_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V7'
+TF3_FIXED_EXIT = 'TF3_XAU_FIXED_STEPLOCK_V1'
 TF1_SOLID_SPLIT = 'TF1_SOLID_SPLIT_V1'
 TF1_FIXED_EXIT_TARGETS = {
     TF1_FIXED_EXIT: (2.5, 4, 6),
@@ -26,6 +27,7 @@ TF1_FIXED_EXIT_TARGETS = {
     TF1_FIVE_TARGETS_V5_EXIT: (1.5, 3, 4.5),
     TF1_SOLID_RETEST_EXIT: (1.5, 3, 4.5),
     TF1_SOLID_SPLIT_EXIT: (1.5, 3, 4.5),
+    TF3_FIXED_EXIT: (2, 4, 6),
 }
 
 def supports_tf1_fixed_exit(capability, requested):
@@ -33,8 +35,8 @@ def supports_tf1_fixed_exit(capability, requested):
     return (requested not in versions or
             (capability in versions and versions.index(capability) >= versions.index(requested)))
 
-EA_VERSION = '2.59'
-CONNECTOR_BUILD = '2.1.60'
+EA_VERSION = '2.60'
+CONNECTOR_BUILD = '2.1.61'
 CONTRACT = 'ZENCORE_ANALYSIS_EXECUTION_V1'
 STRATEGY = 'NORMAL_3M_SOP_V32'
 SCHEMA = '32.3-EXIT-STEPLOCK'
@@ -219,13 +221,17 @@ def command_fields(command, identity):
                 if execution_tf!=expected_tf: raise ValueError('TIMEFRAME_MODE_MISMATCH')
                 fields['executionTimeframe']=execution_tf
                 if snap.get('entryPolicyVersion') in ('PINE_3TRIGGERS_4OF5_V2','PINE_3TRIGGERS_3OF4_CHOP50_V3'):
-                    fixed_targets = TF1_FIXED_EXIT_TARGETS.get(snap.get('exitLockVersion'))
+                    lock_version = snap.get('exitLockVersion')
+                    fixed_targets = TF1_FIXED_EXIT_TARGETS.get(lock_version)
                     if fixed_targets:
-                        if symbol != 'XAUUSD' or (execution_tf != '1' and not (execution_tf == '3' and snap.get('exitLockVersion') == TF1_FIVE_TARGETS_V5_EXIT)) or mode != 'TF2_SCALPING':
+                        valid_tf = execution_tf == '3' if lock_version == TF3_FIXED_EXIT else (
+                            execution_tf == '1' or (execution_tf == '3' and lock_version == TF1_FIVE_TARGETS_V5_EXIT))
+                        if symbol != 'XAUUSD' or not valid_tf or mode != 'TF2_SCALPING':
                             raise ValueError('EXIT_POLICY_REJECTED')
                         sign = 1 if payload['side'] == 'BUY' else -1
                         entry = float(number(payload['entry']))
-                        for key, distance in zip(('sl','tp1','tp2','tp3'), (-3,*fixed_targets)):
+                        sl_distance = -4.5 if lock_version == TF3_FIXED_EXIT else -3
+                        for key, distance in zip(('sl','tp1','tp2','tp3'), (sl_distance,*fixed_targets)):
                             if abs(float(number(payload[key]))-(entry+sign*distance)) > 1e-6:
                                 raise ValueError('ANALYSIS_PRICE_MISMATCH')
                     if not fixed_targets and not (snap.get('executionPolicy')=='PINE_DIRECT_FILL_GAP4_V1' and snap.get('exitLockVersion')=='MT5_FILL_STEPLOCK') and snap.get('exitLockVersion')!='PINE_STEPLOCK_150_TP3_PLUS3_V1' and not (snap.get('exitLockVersion')=='PINE_STEPLOCK_BE_TF15_V1' and mode=='TF15_INTRA' and execution_tf=='15' and snap.get('analysisSopVersion')=='NORMAL_20261001_TF15_RIBBON_V1'): raise ValueError('EXIT_POLICY_REJECTED')
@@ -316,6 +322,7 @@ def heartbeat(fields, selected_identity, now_ms=None):
       'accountMask':'****'+fields['account'][-4:].zfill(2),
       'serverMask':'****'+(re.sub(r'[^A-Za-z0-9._-]','',fields['server'])[-8:] if len(re.sub(r'[^A-Za-z0-9._-]','',fields['server']))>=2 else hashlib.sha256(fields['server'].encode()).hexdigest()[-8:]),
       'brokerMask':'****MT5', 'tradeMode':fields['tradeMode'], 'connectorVersion':(VERSION if fields.get('accountBindingVersion')=='ACCOUNT_SESSION_V1' else '1.3.0-ea-local') if fields.get('strategyExecutionVersion')=='TF2_TF15_V1' else ('1.1.0-ea-local' if fields.get('exitPolicyVersion')=='TF2_TIGHT_SL_3C_V1' else '1.0.0-ea-local'),
+      'tf3FixedExitVersion': TF3_FIXED_EXIT if fields.get('tf3FixedExitVersion') == TF3_FIXED_EXIT else None,
       'connectorBuild':CONNECTOR_BUILD, 'm3SolidVersion':fields.get('m3SolidVersion'), 'eaVersion':fields.get('eaVersion','UNKNOWN'), 'terminalBuild':fields['terminalBuild'], 'terminalTradeAllowed':fields['terminalTradeAllowed']=='1',
       'accountTradeAllowed':fields['accountTradeAllowed']=='1', 'expertTradeAllowed':fields['expertTradeAllowed']=='1',
       'demoExecutionUnlocked':True, 'manualExitVersion':fields.get('manualExitVersion',''), 'manualExitCustomSupported':fields.get('manualExitVersion') in ('MANUAL_TF2_EXIT_V3','MANUAL_STEPLOCK_V4','MANUAL_PAIR_STEPLOCK_V5'), 'manualExitEnabled':fields.get('manualExitEnabled')=='1', 'positions':[], 'symbolSpecs':[],

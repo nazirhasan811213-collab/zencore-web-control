@@ -3,12 +3,12 @@
 const VERSIONS=['NORMAL_20261001_TF2_RIBBON_V1','NORMAL_20261001_TF1_RIBBON_V1','NORMAL_20261001_TF3_RIBBON_V1','NORMAL_20261001_TF15_RIBBON_V1'];
 const ANCHOR='PINE_SETUP_PLAN_V1';
 const PineDirect=require('./pine-direct-entry');
-const {isFixedLock,fixedPlanPass}=require('./tf2-ribbon-scalping');
+const {isFixedLock,fixedPlanPass,fixedLockAllowsTimeframe}=require('./tf2-ribbon-scalping');
 function valid(command){
  const p=command?.payload,s=p?.analysisSnapshot,sign=p?.side==='BUY'?1:p?.side==='SELL'?-1:0;
  return command?.type==='PLACE_SETUP'&&VERSIONS.includes(s?.analysisSopVersion)&&
   (s.exitLockVersion==='PINE_STEPLOCK_150_TP3_PLUS3_V1'||
-   (isFixedLock(s.exitLockVersion)&&p.symbol==='XAUUSD'&&['1','3'].includes(s.executionTimeframe)&&fixedPlanPass(p.side,p,s.exitLockVersion))||
+   (isFixedLock(s.exitLockVersion)&&p.symbol==='XAUUSD'&&fixedLockAllowsTimeframe(s.exitLockVersion,s.executionTimeframe)&&fixedPlanPass(p.side,p,s.exitLockVersion))||
    (s.exitLockVersion==='MT5_FILL_STEPLOCK'&&PineDirect.isCommand(command)&&p.symbol===s.symbol&&s.entryAnchor==='MT5_FILL_PLAN_V1')||(s.exitLockVersion==='PINE_STEPLOCK_BE_TF15_V1'&&s.analysisSopVersion==='NORMAL_20261001_TF15_RIBBON_V1'&&s.executionTimeframe==='15'&&p.strategyMode==='TF15_INTRA'))&&sign!==0&&
   ['entry','sl','tp1','tp2','tp3'].every(k=>Number.isFinite(p[k])&&p[k]>0&&p[k]===s[k])&&
   sign*(p.entry-p.sl)>0&&sign*(p.tp1-p.entry)>0&&sign*(p.tp2-p.tp1)>0&&sign*(p.tp3-p.tp2)>0;

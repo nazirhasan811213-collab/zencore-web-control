@@ -3,6 +3,7 @@ const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('no
 const prefix=fs.readFileSync(__dirname+'/sop-v6.test.js','utf8').split("\nfor(const tf of ['1','15'])for(const side")[0];
 const {fixture}=new Function('require','__dirname',prefix+';return {fixture};')(require,__dirname);
 const C=require('../analysis-execution-contract');
+const {FIVE_TARGETS_V5_LOCK,FIVE_TARGETS_V5_RISK,SOLID_SPLIT_LOCK,TF3_FIXED_LOCK,TF3_FIXED_RISK}=require('../tf2-ribbon-scalping');
 function native(tf,side){const {f,ingest}=fixture(tf,side),sign=side==='BUY'?1:-1;Object.assign(f.row[66],{entryPolicyVersion:'PINE_NATIVE_SOLID_ENTRY_V7',nativeSolid:{version:'NATIVE_SOLID_LABEL_V1',barTime:f.row[1],pulse:true,basis:4100-sign,rsi:50}});return {f,ingest,sign};}
 for(const tf of ['1','15'])for(const side of ['BUY','SELL']) {
  test(`Native V7 TF${tf} ${side} respects mandatory TF1 HEMA while retaining independent candle/checklist telemetry`,()=>{
@@ -69,6 +70,9 @@ test('XAUUSD M1 initial entry uses the native SOLID condition during the live ca
 });
 for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original SOLID TF${tf} ${side} delivers an intrabar entry with opposite HEMA and low checklist`,async () => {
  const {f,sign}=native('1',side);
+ const tf3=tf==='3';
+ const [sl,tp1,tp2,tp3,tp4,tp5]=tf3?[4.5,2,4,6,8,10]:[3,1.5,3,4.5,6,8];
+ const exitLock=tf3?TF3_FIXED_LOCK:FIVE_TARGETS_V5_LOCK;
  const period=Number(tf)*60000;
  const bar=Math.floor(f.now/period)*period;
  const enteredAt=bar+(tf==='3'?150000:30000);
@@ -76,7 +80,7 @@ for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original S
  const source=4100-sign;
  Object.assign(f.row,{
   1:bar,6:4100,10:4100-sign,11:4100,12:source,
-  23:4100-sign*3,24:4100-sign*3,25:4100+sign*1.5,26:4100+sign*3,27:4100+sign*4.5,
+  23:4100-sign*sl,24:4100-sign*sl,25:4100+sign*tp1,26:4100+sign*tp2,27:4100+sign*tp3,
   38:false,39:false,40:false,41:false,42:'CHOPPY',43:0
  });
  f.row[65].tf1.fast=4100-sign;
@@ -84,7 +88,7 @@ for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original S
  Object.assign(f.row[66],{
   setupAt:bar,solidTriggeredAt:enteredAt,sourceEntry:source,entryEvent:false,
   entryAuthorizedAt:enteredAt,completedAt:enteredAt,planMode:'Fixed Distance',
-  riskPlanVersion:'TF1_XAU_FIXED_300_150_300_450_600_800_V5',exitLockVersion:'TF1_XAU_FIXED_STEPLOCK_V5',
+  riskPlanVersion:tf3?TF3_FIXED_RISK:FIVE_TARGETS_V5_RISK,exitLockVersion:exitLock,
   nativeSolid:{pulse:true,barTime:bar,basis:source,rsi:50},
   solidEntryTick:{setupAt:bar-period,trigger:'NATIVE_SOLID_ORIGINAL_ENTRY_V1'}
  });
@@ -112,7 +116,14 @@ for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original S
  a.equal(entryFresh(event,fresh.receivedAt),true);
  a.match(telegramMessage(event),new RegExp('TF'+tf));
  a.match(telegramMessage(event),/Lewat diterima/);
- a.equal(event.telegramPlan.tp5,4100+sign*8);
+ a.equal(event.telegramPlan.sl,4100-sign*sl);
+ a.equal(event.telegramPlan.tp4,4100+sign*tp4);
+ a.equal(event.telegramPlan.tp5,4100+sign*tp5);
+ const expectedPlan=Object.fromEntries(['entry','sl','tp1','tp2','tp3','tp4','tp5'].map(k=>[k,event.telegramPlan[k]]));
+ const chart=require('../indicator-chart-core').planOverlay(m);
+ a.deepEqual(chart?.plan,expectedPlan);
+ const live=require('../dashboard-live-core').scanner({market:m,timeframe:tf,scannerPlan:{...command.payload,side}}, {live:true,entryReady:true});
+ a.deepEqual(Object.fromEntries(Object.keys(expectedPlan).map(k=>[k,live.levels[k]])),expectedPlan);
  const late=new AnalysisAlerts();late.ready=true;
  await ingestMarket(late,{...fresh,receivedAt:freshAt+30001},'both');
  a.equal(late.events.length,0);
@@ -120,7 +131,9 @@ for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original S
   a.equal(m.strategyNormal.tf,'3m');
   a.match(m.setupKey,/^TF3[|]/);
   const snapshot=command.payload.analysisSnapshot;
-  a.equal(snapshot.exitLockVersion,'TF1_XAU_FIXED_STEPLOCK_V5');
+  a.equal(snapshot.exitLockVersion,TF3_FIXED_LOCK);
+  a.equal(Direct.decision({...m,initialSl:4100-sign*3}),null);
+  a.equal(Direct.decision({...m,timeframe:'1',entryAuthorizedAt:bar+30000}),null);
   a.ok(require('../pine-position-plan').valid({type:'PLACE_SETUP',payload:command.payload}));
   const {MemoryAutoTradeStore}=require('../auto-trade-store');
   const {createAutoTradeService,tokenHash}=require('../auto-trade-service');
@@ -156,6 +169,10 @@ for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original S
   await service.heartbeat(token,heartbeat);
   a.equal((await service.dispatchMarkets([m])).queued,0,'EA without native M3 capability must not receive the order');
   await service.heartbeat(token,{...heartbeat,m3SolidVersion:'NATIVE_SOLID_M3_V1'});
+  a.equal((await service.dispatchMarkets([m])).queued,0,'older EA must not receive the new TF3 plan');
+  await service.heartbeat(token,{...heartbeat,m3SolidVersion:'NATIVE_SOLID_M3_V1',tf1FixedExitVersion:SOLID_SPLIT_LOCK});
+  a.equal((await service.dispatchMarkets([m])).queued,0,'older Connector must not receive the new TF3 plan');
+  await service.heartbeat(token,{...heartbeat,m3SolidVersion:'NATIVE_SOLID_M3_V1',tf1FixedExitVersion:SOLID_SPLIT_LOCK,tf3FixedExitVersion:TF3_FIXED_LOCK});
   a.equal((await service.dispatchMarkets([m])).queued,1);
   a.equal((await service.dispatchMarkets([m])).queued,0);
   const delivered=(await service.nextCommand(token)).command;
@@ -166,7 +183,8 @@ for (const tf of ['1','3']) for (const side of ['BUY', 'SELL']) test(`Original S
   a.equal(connector.status,0,connector.stderr);
   const fields=JSON.parse(connector.stdout);
   a.equal(fields.executionTimeframe,'3');
-  a.equal(fields.exitLockVersion,'TF1_XAU_FIXED_STEPLOCK_V5');
+  a.equal(fields.exitLockVersion,TF3_FIXED_LOCK);
+  a.deepEqual(['sl','tp1','tp2','tp3'].map(k=>Number(fields[k])),[4100-sign*sl,4100+sign*tp1,4100+sign*tp2,4100+sign*tp3]);
   a.equal(require('../tf2-bar-close').confirmed({...m,time:bar,sourceBarTime:bar,confirmed:true,
    signalObservedAt:bar+period,setupMeta:{decisionBarCloseAt:bar+period}}),true);
   a.equal(require('../tf2-bar-close').confirmed({...m,time:bar,sourceBarTime:bar,confirmed:true,

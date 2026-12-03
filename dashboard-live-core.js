@@ -197,10 +197,11 @@
   const plan=live?((entryReady?view?.scannerPlan:null)??n.plan):null;
   const levels={...plan};
   const entry=number(plan?.entry),exitLock=s.exitLockVersion??m.setupMeta?.exitLockVersion;
-  if(entry!==null&&side&&m.symbol==='XAUUSD'&&[1,3].includes(Number(view.timeframe))&&exitLock==='TF1_XAU_FIXED_STEPLOCK_V5'){
+  const tf3Fixed=exitLock==='TF3_XAU_FIXED_STEPLOCK_V1';
+  if(entry!==null&&side&&m.symbol==='XAUUSD'&&[1,3].includes(Number(view.timeframe))&&(tf3Fixed||exitLock==='TF1_XAU_FIXED_STEPLOCK_V5')){
    const sign=side==='BUY'?1:-1;
-   levels.tp4=entry+sign*6;
-   levels.tp5=entry+sign*8;
+   levels.tp4=entry+sign*(tf3Fixed?8:6);
+   levels.tp5=entry+sign*(tf3Fixed?10:8);
   }
   const steps=[live?'pass':'wait',solid?'pass':'wait','wait'];
   const guide=(title,detail,suggestion,{entryPrice=null,status=side?'Bias '+side:'Menunggu setup',tone='wait'}={})=>

@@ -1,6 +1,6 @@
 'use strict';
 // Pine owns signal qualification. Transport only verifies event identity and plan shape.
-const {fixedLockForRisk,isFixedLock,fixedPlanPass,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK}=require('./tf2-ribbon-scalping');
+const {fixedLockForRisk,isFixedLock,fixedPlanPass,fixedLockAllowsTimeframe,FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK}=require('./tf2-ribbon-scalping');
 const SOLID_SPLIT='TF1_SOLID_SPLIT_V1';
 const SPLIT_CONFIRM_GRACE=15000;
 const SOLID_TICK_WINDOW_MS=10000;
@@ -75,9 +75,9 @@ function decision(m={}) {
    !Number.isSafeInteger(tick.setupAt)||tick.setupAt<=0||tick.setupAt>m.time||
    !Number.isSafeInteger(m.time)||m.time<=0||m.entryAuthorizedAt<m.time||
    m.entryAuthorizedAt>m.time+Number(tf)*60000+5000||!solidTickTriggerPass(m,tick,sign,p.entry)||
-   fixedLock!=='TF1_XAU_FIXED_STEPLOCK_V5'
+   ![FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK].includes(fixedLock)
  ))return null;
- if((fixedLock||isFixedLock(meta.exitLockVersion))&&(m.symbol!=='XAUUSD'||(tf!=='1'&&!(tf==='3'&&fixedLock==='TF1_XAU_FIXED_STEPLOCK_V5'))||meta.exitLockVersion!==fixedLock||!fixedPlanPass(side,p,fixedLock)))return null;
+ if((fixedLock||isFixedLock(meta.exitLockVersion))&&(m.symbol!=='XAUUSD'||!fixedLockAllowsTimeframe(fixedLock,tf)||meta.exitLockVersion!==fixedLock||!fixedPlanPass(side,p,fixedLock)))return null;
  if(fixedLock===SOLID_RETEST_LOCK&&(!m.confirmed||p.entry!==meta.sourceEntry||
   !Number.isFinite(m.low)||!Number.isFinite(m.high)||m.low>p.entry||m.high<p.entry||
   !Number.isFinite(meta.solidRetestSopClose)||meta.solidRetestSopClose<=0||

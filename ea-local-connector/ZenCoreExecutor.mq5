@@ -1,15 +1,16 @@
 #property strict
 #ifndef ZENCORE_SPLIT_ROLE
  #define ZENCORE_SPLIT_ROLE 0
- #define ZENCORE_RELEASE "2.59"
- #property version "2.59"
+ #define ZENCORE_RELEASE "2.60"
+ #property version "2.60"
 #else
- #define ZENCORE_RELEASE "2.59"
- #property version "2.59"
+ #define ZENCORE_RELEASE "2.60"
+ #property version "2.60"
 #endif
 #property description "ZenCore local executor: no WebRequest, DLL or Python API. REAL and DEMO."
 #include <Trade/Trade.mqh>
 CTrade trade;
+const string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7";
 const string SOLID_SPLIT_FILE="pending-solid-m1.tsv";
 const ulong MAGIC=32603231;
@@ -316,7 +317,7 @@ bool Heartbeat(){
  bool identity=account==(string)AccountInfoInteger(ACCOUNT_LOGIN) && server==AccountInfoString(ACCOUNT_SERVER);
  string mode=AccountMode();
  string text=Row("writtenAt",(string)UtcMs())+Row("account",(string)AccountInfoInteger(ACCOUNT_LOGIN))+Row("server",AccountInfoString(ACCOUNT_SERVER))+
- Row("manualMarketOrderVersion","MANUAL_MARKET_ORDER_V2")+Row("manualCloseAllVersion","ACCOUNT_POSITIONS_V1")+Row("tf1FixedExitVersion",SOLID_SPLIT_LOCK)+Row("solidSplitVersion","TF1_SOLID_SPLIT_V1")+Row("masterResetVersion","MASTER_RESET_FORCE_V2")+Row("executorPolicyVersion","EXACT_ANALYSIS_V2")+Row("eaVersion",ZENCORE_RELEASE)+Row("splitTerminalMode",ZENCORE_SPLIT_ROLE==CHART_XAUUSD?"XAU_OWNER_V1":"")+Row("m3SolidVersion","NATIVE_SOLID_M3_V1")+Row("directEntryPolicy","PINE_DIRECT_FILL_GAP4_V1")+Row("expandedEntryPolicy","1")+Row("btcUsdChart",IsBtcUsdChart()?"1":"0")+Row("dualPairExecution","1")+Row("entryOwnerChart",(string)primaryChart)+Row("reentryVersion","TF2_POST_CLOSE_HALF_LAYERS_V1")+Row("fillRiskVersion","FILL_PRICE_ATR_V1")+Row("terminalDataPath",TerminalInfoString(TERMINAL_DATA_PATH))+Row("executionArmed",armed?"1":"0")+Row("resumePending",resumePending?"1":"0")+Row("terminalConnected",TerminalInfoInteger(TERMINAL_CONNECTED)?"1":"0")+Row("accountBindingVersion","ACCOUNT_SESSION_V1")+Row("eaSession",eaSession)+Row("accountExecutionVersion","REAL_DEMO_V1")+Row("strategyExecutionVersion","TF2_TF15_V1")+Row("exitPolicyVersion","TF2_TIGHT_SL_3C_V1")+Row("manualExitVersion","MANUAL_PAIR_STEPLOCK_V5")+Row("manualExitEnabled",manualEnabled?"1":"0")+Row("tradeMode",mode)+Row("terminalBuild",(string)TerminalInfoInteger(TERMINAL_BUILD))+
+ Row("manualMarketOrderVersion","MANUAL_MARKET_ORDER_V2")+Row("manualCloseAllVersion","ACCOUNT_POSITIONS_V1")+Row("tf1FixedExitVersion",SOLID_SPLIT_LOCK)+Row("tf3FixedExitVersion",TF3_FIXED_LOCK)+Row("solidSplitVersion","TF1_SOLID_SPLIT_V1")+Row("masterResetVersion","MASTER_RESET_FORCE_V2")+Row("executorPolicyVersion","EXACT_ANALYSIS_V2")+Row("eaVersion",ZENCORE_RELEASE)+Row("splitTerminalMode",ZENCORE_SPLIT_ROLE==CHART_XAUUSD?"XAU_OWNER_V1":"")+Row("m3SolidVersion","NATIVE_SOLID_M3_V1")+Row("directEntryPolicy","PINE_DIRECT_FILL_GAP4_V1")+Row("expandedEntryPolicy","1")+Row("btcUsdChart",IsBtcUsdChart()?"1":"0")+Row("dualPairExecution","1")+Row("entryOwnerChart",(string)primaryChart)+Row("reentryVersion","TF2_POST_CLOSE_HALF_LAYERS_V1")+Row("fillRiskVersion","FILL_PRICE_ATR_V1")+Row("terminalDataPath",TerminalInfoString(TERMINAL_DATA_PATH))+Row("executionArmed",armed?"1":"0")+Row("resumePending",resumePending?"1":"0")+Row("terminalConnected",TerminalInfoInteger(TERMINAL_CONNECTED)?"1":"0")+Row("accountBindingVersion","ACCOUNT_SESSION_V1")+Row("eaSession",eaSession)+Row("accountExecutionVersion","REAL_DEMO_V1")+Row("strategyExecutionVersion","TF2_TF15_V1")+Row("exitPolicyVersion","TF2_TIGHT_SL_3C_V1")+Row("manualExitVersion","MANUAL_PAIR_STEPLOCK_V5")+Row("manualExitEnabled",manualEnabled?"1":"0")+Row("tradeMode",mode)+Row("terminalBuild",(string)TerminalInfoInteger(TERMINAL_BUILD))+
  Row("terminalTradeAllowed",identity && TerminalInfoInteger(TERMINAL_CONNECTED) && TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)?"1":"0")+
  Row("accountTradeAllowed",identity && AccountInfoInteger(ACCOUNT_TRADE_ALLOWED)?"1":"0")+
  Row("expertTradeAllowed",identity && MQLInfoInteger(MQL_TRADE_ALLOWED) && AccountInfoInteger(ACCOUNT_TRADE_EXPERT)?"1":"0");
@@ -540,15 +541,17 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
  bool fillTf15=strategyMode=="TF15_INTRA" && executionTf=="15" && (exitLockVersion=="PINE_STEPLOCK_BE_TF15_V1" || exitLockVersion=="PINE_STEPLOCK_150_TP3_PLUS3_V1");
  bool solidRetest=exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V6";
  if(solidRetest && !directEntry)return RejectEntry("EXIT_POLICY_REJECTED");
+ bool fixedTf3=exitLockVersion==TF3_FIXED_LOCK;
  bool fixedTf1=solidRetest || exitLockVersion==SOLID_SPLIT_LOCK || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V1" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V2" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V3" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V4" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V5";
- if(fixedTf1 && (c!="XAUUSD" || (executionTf!="1" && !(executionTf=="3" && exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V5")) || strategyMode!="TF2_SCALPING" || cashLayer || fillAnchor || tightTf2))
+ bool fixedTimeframe=fixedTf3?executionTf=="3":executionTf=="1" || (executionTf=="3" && exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V5");
+ if((fixedTf1 || fixedTf3) && (c!="XAUUSD" || !fixedTimeframe || strategyMode!="TF2_SCALPING" || cashLayer || fillAnchor || tightTf2))
   return RejectEntry("EXIT_POLICY_REJECTED");
- bool fillPlan=directEntry || guardedTf2 || fillTf15 || fixedTf1;
+ bool fillPlan=directEntry || guardedTf2 || fillTf15 || fixedTf1 || fixedTf3;
  bool btcPip=!cashLayer && ZENCORE_SPLIT_ROLE==0 && directEntry && c=="BTCUSD" && strategyMode=="TF2_SCALPING";
  if(btcPip)exitLockVersion="BTC_TF2_PIP_STEPLOCK_V1";
 
  const double guardRisk=4.0;
- double stopDistance=fixedTf1?3.0:btcPip?30*BTC_TF2_PIP:directEntry?MathAbs(entry-sl):guardedTf2?guardRisk:MathAbs(entry-sl);
+ double stopDistance=fixedTf3?4.5:fixedTf1?3.0:btcPip?30*BTC_TF2_PIP:directEntry?MathAbs(entry-sl):guardedTf2?guardRisk:MathAbs(entry-sl);
  double entryTickSize=fillPlan?SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE):0;
  if(fillAnchor && (strategyMode!="TF2_SCALPING" || tightTf2 || !MathIsValidNumber(riskAtr) || riskAtr<=0))return RejectEntry("FILL_RISK_REJECTED");
  // Per-position targets require hedging; netting merges the layers/fill prices.
@@ -922,7 +925,8 @@ void ManageLocalStepLock(){
   bool fillAnchor=Get("version")=="FILL_PRICE_ATR_V1";
   bool pineLock=Get("exitLockVersion")=="PINE_STEPLOCK_150_TP3_PLUS3_V1";
   string exitLockVersion=Get("exitLockVersion");
-  bool lockTp1AtTp2=exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V4" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V5" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V6" || exitLockVersion==SOLID_SPLIT_LOCK;
+  bool fixedTf3=exitLockVersion==TF3_FIXED_LOCK;
+  bool lockTp1AtTp2=fixedTf3 || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V4" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V5" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V6" || exitLockVersion==SOLID_SPLIT_LOCK;
   bool revisedTargets=lockTp1AtTp2 || Get("exitLockVersion")=="TF1_XAU_FIXED_STEPLOCK_V3";
   bool fiveTargets=revisedTargets || Get("exitLockVersion")=="TF1_XAU_FIXED_STEPLOCK_V2";
   bool fixedTf1=fiveTargets || Get("exitLockVersion")=="TF1_XAU_FIXED_STEPLOCK_V1";
@@ -955,8 +959,8 @@ void ManageLocalStepLock(){
   // The policy version defines TP4 and TP5 as fixed offsets from this fill.
   double t4=0,t5=0;
   if(fiveTargets){
-   t4=Price(symbol,entry+sign*(revisedTargets?6.0:5.0));
-   double tp5Distance=revisedTargets?8.0:7.0;
+   t4=Price(symbol,entry+sign*(fixedTf3?8.0:revisedTargets?6.0:5.0));
+   double tp5Distance=fixedTf3?10.0:revisedTargets?8.0:7.0;
    t5=Price(symbol,entry+sign*tp5Distance);
    double extension=Price(symbol,entry+sign*(tp5Distance+3.0));
    if(sign*(quote-extension)>=-1e-8)observed=6;

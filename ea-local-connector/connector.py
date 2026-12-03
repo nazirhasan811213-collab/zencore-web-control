@@ -26,7 +26,7 @@ import urllib.request
 import webbrowser
 import uuid
 from status_view import status_cards
-from protocol import VERSION, EA_VERSION, CONNECTOR_BUILD, validation_code, command_server_time, atomic_write, read_fields, encode_fields, verified_command, command_fields, heartbeat, broker_metadata, supports_tf1_fixed_exit, TF1_SOLID_RETEST_EXIT, TF1_SOLID_SPLIT
+from protocol import VERSION, EA_VERSION, CONNECTOR_BUILD, validation_code, command_server_time, atomic_write, read_fields, encode_fields, verified_command, command_fields, heartbeat, broker_metadata, supports_tf1_fixed_exit, TF1_SOLID_RETEST_EXIT, TF1_SOLID_SPLIT, TF3_FIXED_EXIT
 
 BASE = 'https://zencore-precision-entry.onrender.com'
 INSTALL = Path(os.environ.get('LOCALAPPDATA', '.')) / 'ZenCore' / 'Connector'
@@ -416,7 +416,9 @@ class Runner:
                     raise ValueError('EA_CLOSE_ALL_UPGRADE_REQUIRED')
                 if fields.get('type')=='PLACE_SOLID_SPLIT' and local.get('solidSplitVersion')!=TF1_SOLID_SPLIT:
                     raise ValueError('EA_TF1_SOLID_SPLIT_UPGRADE_REQUIRED')
-                if not supports_tf1_fixed_exit(local.get('tf1FixedExitVersion'), fields.get('exitLockVersion')):
+                requested_exit = fields.get('exitLockVersion')
+                local_exit = local.get('tf3FixedExitVersion') if requested_exit == TF3_FIXED_EXIT else local.get('tf1FixedExitVersion')
+                if not supports_tf1_fixed_exit(local_exit, requested_exit):
                     raise ValueError('EA_TF1_FIXED_EXIT_UPGRADE_REQUIRED')
                 if fields.get('cashLayerPolicy') and local.get('cashLayerPolicy') != fields['cashLayerPolicy']:
                     raise ValueError('EA_CASH_LAYER_UPGRADE_REQUIRED')

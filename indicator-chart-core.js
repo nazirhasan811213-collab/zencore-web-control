@@ -20,9 +20,10 @@ function planOverlay(m){
  const {entry,sl,tp1,tp2,tp3}=candidate;
  if(![entry-sl,tp1-entry,tp2-tp1,tp3-tp2].every(delta=>sign*delta>0))return null;
  Object.assign(plan,{entry,sl,tp1,tp2,tp3});
- if(m.symbol==='XAUUSD'&&['1','3'].includes(String(m.timeframe))&&meta.exitLockVersion==='TF1_XAU_FIXED_STEPLOCK_V5'){
-  plan.tp4=finite(visual.tp4)?visual.tp4:entry+sign*6;
-  plan.tp5=finite(visual.tp5)?visual.tp5:entry+sign*8;
+ const tf3Fixed=meta.exitLockVersion==='TF3_XAU_FIXED_STEPLOCK_V1';
+ if(m.symbol==='XAUUSD'&&['1','3'].includes(String(m.timeframe))&&(tf3Fixed||meta.exitLockVersion==='TF1_XAU_FIXED_STEPLOCK_V5')){
+  plan.tp4=finite(visual.tp4)?visual.tp4:entry+sign*(tf3Fixed?8:6);
+  plan.tp5=finite(visual.tp5)?visual.tp5:entry+sign*(tf3Fixed?10:8);
   if(sign*(plan.tp4-tp3)<=0||sign*(plan.tp5-plan.tp4)<=0){delete plan.tp4;delete plan.tp5;}
  }
  const bucket=Number(m.timeframe)*60000;
