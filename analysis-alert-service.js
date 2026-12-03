@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const {signals,transitions,defaults,advances} = require('./analysis-alert-core');
 const {prepareTelegram,messageQuality,telegramMessage,entryFresh,entrySopAllowed} = require('./analysis-telegram');
 const {notificationKey}=require('./telegram-notification-key');
+const {TELEGRAM_GUIDE_TIMEFRAMES}=require('./telegram-trade-guide');
 const {progress,allowed:progressAllowed}=require('./telegram-progress');
 const fail = message => Object.assign(new Error(message), {status:400});
 class AnalysisAlerts {
@@ -187,7 +188,8 @@ class AnalysisAlerts {
   async recordGuide(event){
     if(/^(1|true|yes|on)$/i.test(process.env.ZENCORE_ANALYSIS_SIGNALS_PAUSED||''))return false;
     if(!this.ready)return false;
-    if(event.kind!=='GUIDE'||!['XAUUSD','BTCUSD'].includes(event.symbol)||!['1','3','15'].includes(event.timeframe)||!event.notificationKey||typeof event.guideText!=='string')throw new Error('Invalid scheduled guide');
+    if(event.kind!=='GUIDE'||!['XAUUSD','BTCUSD'].includes(event.symbol)||!event.notificationKey||typeof event.guideText!=='string')throw new Error('Invalid scheduled guide');
+    if(!TELEGRAM_GUIDE_TIMEFRAMES.includes(event.timeframe))return false;
     if(!this.pool){
       if(this.notificationKeys.has(event.notificationKey))return true;
       this.notificationKeys.add(event.notificationKey);this.events.push({...event,id:++this.sequence});this.events=this.events.slice(-500);return true;
@@ -249,7 +251,7 @@ class AnalysisAlerts {
           const e=(await this.pool.query('SELECT data FROM zencore_analysis_alerts WHERE id=$1',[row.event_id])).rows[0]?.data;
           // Apply to every notification, including closes and already queued events.
           if(p.telegramEnabled&&p.verified&&require('./account-access').allowed(u)&&require('./account-handover').canTrade(u)&&u.role!=='viewer'&&['XAUUSD','BTCUSD'].includes(e?.symbol)&&!e.telegramDuplicate&&Date.now()-e.time<180000&&
-             (e.kind!=='GUIDE'||(typeof e.guideText==='string'&&Date.now()<e.guideValidUntil))&&
+             (e.kind!=='GUIDE'||(TELEGRAM_GUIDE_TIMEFRAMES.includes(e.timeframe)&&typeof e.guideText==='string'&&Date.now()<e.guideValidUntil))&&
              (!['TP_HIT','PULLBACK'].includes(e.kind)||progressAllowed(e))&&
              (e.kind!=='ENTRY'||(e.telegramVersion===1&&!e.telegramDuplicate&&entrySopAllowed(e)&&entryFresh(e)))){
             let stableKey=e.notificationKey||notificationKey(e);

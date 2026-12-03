@@ -30,7 +30,7 @@ test('pullback stores the current warning dashboard rather than the entry dashbo
 test('fresh guides include own dashboard, stale guides do not pretend it is current',()=>{
  const prefix=fs.readFileSync(__dirname+'/telegram-trade-guide.test.js','utf8').split("test(")[0],{start,market,candles}=new Function('require',prefix+';return {start,market,candles};')(require),G=require('../telegram-trade-guide');
  for(const tf of ['1','15']){const m=market(tf);m.strategyNormal={sop:{advisor:advisor()}};
-  const e=G.buildGuide(tf,m,candles(tf),start);a.match(e.guideCompactText,/AI COACH & INSIGHTS/);a.match(e.guideText,/Whales: Quiet/);a.ok(telegramMessage(e).length<4096);
+  const e=G.buildGuide(tf,m,candles(tf),start);a.doesNotMatch(e.guideCompactText,/AI COACH & INSIGHTS/);a.match(e.guideText,/AI COACH & INSIGHTS/);a.match(e.guideText,/Whales: Quiet/);a.ok(telegramMessage(e).length<4096);
   const old=G.buildGuide(tf,{...m,signalObservedAt:start-120000},candles(tf),start);a.doesNotMatch(old.guideCompactText,/TF Sepakat TURUN/);
  }
 });

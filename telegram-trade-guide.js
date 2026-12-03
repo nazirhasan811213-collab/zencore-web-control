@@ -90,37 +90,25 @@ function buildGuide(tf,m,candles,now,slot=Math.floor(now/INTERVALS[tf])*INTERVAL
  }
  const dashboardContext=a.fresh?require('./telegram-dashboard-context').snapshot(m,tf):null;
  lines.push(...require('./telegram-dashboard-context').lines(dashboardContext,tf));
- const compact=[`📊 ZENCORE • TF${tf} • ${tf!=='15'?'PANDUAN 30 MINIT':'PANDUAN 1 JAM'}`,`${symbol} • ${date} • ${clock(slot)}–${clock(end)} MYT`];
- if(!a.fresh)compact.push('Data belum cukup. Tunggu data sah.','Jika pegang posisi: semak SL dan sambungan MT5.','Panduan ZenCore — Jangan entry berdasarkan laporan ini.');
+ const compact=[tf==='1'?'📊 PANDUAN TRADER':`📊 ZENCORE • TF${tf}`,`${symbol} • ${clock(slot)}–${clock(end)} MYT`];
+ if(!a.fresh)compact.push('⚠️ Tunggu data segar.');
  else{
-  const support=a.levels.supports[0],resistance=a.levels.resistances[0],last=closedRows(candles,now,tf).at(-1);
-  const hema=a.sign===1?'HEMA hijau':a.sign===-1?'HEMA merah':'HEMA belum jelas';
-  const wt=last.waveTrend1>last.waveTrend2?'WT menyokong BUY':last.waveTrend1<last.waveTrend2?'WT menyokong SELL':'WT mendatar';
+  const support=a.levels.supports[0],resistance=a.levels.resistances[0];
+  const outlook=a.outlook==='BUY'?'Cenderung naik':a.outlook==='SELL'?'Cenderung turun':'Arah belum jelas';
   compact.push(`Harga: ${price(m.price)}`,
-   a.highRisk?'Risiko: TINGGI — harga mudah libas.':a.limited?'Risiko: data struktur masih terhad.':a.nearBarrier?'Risiko: harga dekat halangan.':'Risiko: pantau pecahan paras dekat.',
-   a.highRisk?'Jangkaan: mudah ulang-alik / libas.':a.outlook==='BUY'?'Jangkaan: cenderung naik.':a.outlook==='SELL'?'Jangkaan: cenderung turun.':'Jangkaan: arah belum jelas.',
-   `Sebab: ${hema}; ${wt}; momentum ${a.momentum}.`,...(a.reasons.length?['Amaran: '+a.reasons.slice(0,2).join(' • ')]:[]),
-   `Support: ${finite(support)?price(support):'belum jelas'} | Resistance: ${finite(resistance)?price(resistance):'belum jelas'}`);
-  if(finite(resistance))compact.push(`Atas ${price(resistance)} dan bertahan → peluang naik.`);
-  if(finite(support))compact.push(`Bawah ${price(support)} dan bertahan → risiko turun.`);
-  if(a.outlook==='BUY'&&finite(support))compact.push(`Pandangan naik batal jika candle TF${tf} tutup bawah ${price(support)}.`);
-  if(a.outlook==='SELL'&&finite(resistance))compact.push(`Pandangan turun batal jika candle TF${tf} tutup atas ${price(resistance)}.`);
-  compact.push(finite(support)?`Pegang BUY: lindungi jika ${price(support)} pecah.`:'Pegang BUY: support dekat belum jelas; ikut SL dan signal exit.',
-   finite(resistance)?`Pegang SELL: lindungi jika ${price(resistance)} ditembusi.`:'Pegang SELL: resistance dekat belum jelas; ikut SL dan signal exit.',
-   a.late?'Belum entry: harga sudah lepas TP1 setup asal. Tunggu setup baharu.':`Belum entry: tunggu ${entrySignal}. Jangan kejar candle panjang.`,
-   'Panduan ZenCore — '+(a.highRisk?'Market kuat libas. Tunggu, jaga modal.':a.late||a.nearBarrier?'Jangan kejar harga. Tunggu pullback dan SOP.':'Tunggu SOP. Jika pegang posisi, jaga profit.'),
-   `Data: ${clock(m.signalObservedAt)} MYT • Candle TF${tf} tutup ${clock(a.closedAt)} MYT.`,
-   'Panduan sahaja • bukan signal entry atau jaminan arah.');
-  if(usesOriginalSolid)compact.push('HEMA dan Forecast menerangkan keadaan pasaran. SOLID Asal TF'+tf+' boleh muncul semasa candle berjalan.');
+   a.highRisk?'⚠️ Risiko libas tinggi':`Arah: ${outlook}`,
+   `Sokongan: ${finite(support)?price(support):'—'} | Rintangan: ${finite(resistance)?price(resistance):'—'}`,
+   a.highRisk?'🔴 Elak entry.':a.late?'🟡 TP1 sudah lepas. Tunggu setup baharu.':
+   a.nearBarrier?'🟡 Tunggu pullback.':a.limited?'🟡 Data terhad. Tunggu setup jelas.':'🟢 Tunggu signal entry yang sah.');
  }
 
- compact.push(...require('./telegram-dashboard-context').compactLines(dashboardContext,tf));
- return {kind:'GUIDE',symbol,timeframe:tf,time:now,guideSlot:slot,guideValidUntil:end,notificationKey:`ZENCORE_GUIDE_V1|${symbol==='XAUUSD'?'':symbol+'|'}${tf}|${slot}`,guideCompactText:compact.flatMap((line,i)=>i<2||!line?[line]:/^(📊|•|Data:|Panduan sahaja)/.test(line)?[line]:/^(Harga:|Support:|Pegang BUY:|Panduan ZenCore)/.test(line)?['','• '+line]:['• '+line]).join('\n'),guideText:lines.join('\n')+'\n\nPanduan market sahaja • entry mesti ikut signal SOP yang sah.',guideFresh:a.fresh};
+ return {kind:'GUIDE',symbol,timeframe:tf,time:now,guideSlot:slot,guideValidUntil:end,notificationKey:`ZENCORE_GUIDE_V1|${symbol==='XAUUSD'?'':symbol+'|'}${tf}|${slot}`,guideCompactText:compact.join('\n'),guideText:lines.join('\n')+'\n\nPanduan market sahaja • entry mesti ikut signal SOP yang sah.',guideFresh:a.fresh};
 }
-function createScheduler({getMarkets,history,record,now=Date.now,scalpingTf='1',timeframes=[String(scalpingTf),'15']}){
+const TELEGRAM_GUIDE_TIMEFRAMES=['1','3'];
+function createScheduler({getMarkets,history,record,now=Date.now,timeframes=TELEGRAM_GUIDE_TIMEFRAMES}){
  let running=false;const done=new Set();
  async function tick(){if(running)return;running=true;try{
-  const at=now(),due=timeframes.map(tf=>({tf,slot:Math.floor(at/INTERVALS[tf])*INTERVALS[tf]})).flatMap(x=>['XAUUSD','BTCUSD'].map(symbol=>({...x,symbol,key:symbol+'|'+x.tf+'|'+x.slot}))).filter(x=>at-x.slot<=120000&&!done.has(x.key));
+  const at=now(),due=timeframes.filter(tf=>TELEGRAM_GUIDE_TIMEFRAMES.includes(tf)).map(tf=>({tf,slot:Math.floor(at/INTERVALS[tf])*INTERVALS[tf]})).flatMap(x=>['XAUUSD','BTCUSD'].map(symbol=>({...x,symbol,key:symbol+'|'+x.tf+'|'+x.slot}))).filter(x=>at-x.slot<=120000&&!done.has(x.key));
   if(!due.length)return;
   let markets=[];try{markets=await getMarkets();}catch{}
   for(const {tf,slot,symbol,key} of due){const rows=(markets||[]).filter(m=>m.symbol===symbol&&String(m.timeframe)===tf&&(tf!=='3'||m.strategyNormal?.sop?.nativeM3===true)).sort((a,b)=>(b.signalObservedAt||0)-(a.signalObservedAt||0));
@@ -134,4 +122,4 @@ function createScheduler({getMarkets,history,record,now=Date.now,scalpingTf='1',
  }finally{running=false;}}
  return {tick};
 }
-module.exports={INTERVALS,closedRows,nearbyLevels,assess,buildGuide,createScheduler};
+module.exports={TELEGRAM_GUIDE_TIMEFRAMES,INTERVALS,closedRows,nearbyLevels,assess,buildGuide,createScheduler};
