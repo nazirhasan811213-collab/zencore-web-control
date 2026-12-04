@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict');
-const {assess}=require('../setup-strength');
+const {assess,compareDirections}=require('../setup-strength');
 const now=1800000000000;
 function market(side='BUY',tf='1') {const d=side==='BUY'?1:-1;return {symbol:'XAUUSD',timeframe:tf,signalObservedAt:now,receivedAt:now,hema20:100+d,hema40:100,ema9:100+2*d,ema20:100+d,ema50:100,waveTrend1:10*d,waveTrend2:0,rsi:50+8*d,chopIndex:40,relativeVolume:1.2,atr:2,open:100,high:102,low:98,close:100+d,strategyNormal:{side,solid:true,plan:{entry:100,sl:100-4*d,tp1:100+1.5*d,tp2:100+2.5*d,tp3:100+3.5*d},sop:{atrReference:2,mtfScore:3*d,forecast:d===1?'BULLISH':'BEARISH',marketPower:75}}};}
 test('TF1 and TF15 use symmetric directional scores and monotonic target support without mutations',()=>{for(const tf of ['1','15']){const buy=market('BUY',tf),copy=structuredClone(buy),b=assess(buy,now),s=assess(market('SELL',tf),now);a.equal(b.status,'AVAILABLE');a.equal(b.overall,s.overall);a.equal(b.coverage,100);a.ok(b.targets.tp1>=b.targets.tp2&&b.targets.tp2>=b.targets.tp3);a.ok(b.targets.tp1<=b.overall);a.ok(b.range.high<=buy.strategyNormal.plan.tp3);a.deepEqual(buy,copy);a.equal(b.range.high-100,100-s.range.low);}});
@@ -71,4 +71,28 @@ test('market readings retain source freshness and indicator validation',()=>{
   const m=market();m.strategyNormal.plan=null;change(m);
   a.equal(assess(m,now,[],{marketOnly:true}).overall,null);
  }
+});
+
+test('market bias requires aligned indicators, score separation and current native feed',()=>{
+ for(const side of ['BUY','SELL'])for(const tf of ['1','3']){
+  const m=market(side,tf);
+  if(tf==='3')m.setupMeta={entryRuleVersion:'TF1_SOLID_RIBBON_V1'};
+  const reading=compareDirections(m,now);
+  a.equal(reading.conditions.regime,'Peralihan');
+  a.equal(reading.conditions.bias,side);
+  a.equal(reading.conditions.reason,'ALIGNED');
+  a.equal(compareDirections(m,now+60001).conditions,null);
+  m.chopIndex=61.8;
+  a.equal(compareDirections(m,now).conditions.reason,'RANGE');
+  a.equal(compareDirections(m,now).conditions.bias,null);
+  m.chopIndex=38.2;
+  m.waveTrend1*=-1;
+  a.equal(compareDirections(m,now).conditions.reason,'INDICATORS');
+  a.equal(compareDirections(m,now).conditions.bias,null);
+ }
+ const thin=market();thin.relativeVolume=0;thin.chopIndex=59;thin.open=thin.close;
+ thin.ema9=thin.ema20=thin.ema50;thin.rsi=72;
+ a.equal(compareDirections(thin,now).conditions.reason,'SCORE');
+ delete thin.rsi;
+ a.equal(compareDirections(thin,now).conditions,null);
 });

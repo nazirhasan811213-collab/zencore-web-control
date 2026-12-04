@@ -91,19 +91,23 @@ function diagnose(a,now=Date.now()){
  console.info('Pine Strength health:',JSON.stringify(value));
 }
 function compareDirections(m,now=Date.now()){
- const score=side=>{
-  if(!m)return null;
-  const assessment=assess({...m,strategyNormal:{...m.strategyNormal,side}},now,[],{marketOnly:true});
-  return assessment.status==='AVAILABLE'?assessment.overall:null;
- };
- const buy=score('BUY'),sell=score('SELL');
- const chop=m?.chopIndex??m?.strategyNormal?.sop?.chopIndex;
- const conditions=buy===null||sell===null||!finite(chop)||chop<0||chop>100?null:{
+ if(!m)return {buy:null,sell:null,conditions:null};
+ const directional=side=>assess({...m,strategyNormal:{...m.strategyNormal,side}},now,[],{marketOnly:true});
+ const buyReading=directional('BUY'),sellReading=directional('SELL');
+ const buy=buyReading.overall,sell=sellReading.overall;
+ if(buy===null||sell===null)return {buy,sell,conditions:null};
+ const {chop,fast,slow,wt1,wt2}=buyReading.inputs;
+ const regime=chop>=61.8?'Mendatar':chop<=38.2?'Bertrend':'Peralihan';
+ const candidate=buy>sell?'BUY':'SELL';
+ const sign=candidate==='BUY'?1:-1;
+ // A directional label requires both indicators to support a meaningful score lead.
+ const aligned=sign*(fast-slow)>0&&sign*(wt1-wt2)>0;
+ const reason=regime==='Mendatar'?'RANGE':!aligned?'INDICATORS':
+  Math.max(buy,sell)<60||Math.abs(buy-sell)<20?'SCORE':'ALIGNED';
+ return {buy,sell,conditions:{
   trend:Math.round(clamp((61.8-chop)/(61.8-38.2))*100),
-  regime:chop>=61.8?'Mendatar':chop<=38.2?'Bertrend':'Peralihan',
-  chop
- };
- return {buy,sell,conditions};
+  regime,chop,bias:reason==='ALIGNED'?candidate:null,reason
+ }};
 }
 
 module.exports={assess,compareDirections,evaluate,diagnose,VERSION};

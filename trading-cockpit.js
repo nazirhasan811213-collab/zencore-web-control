@@ -234,12 +234,22 @@
    const scan=Live.scanner(v,{live:current,entryReady,mt5Ready:scannerMt5Ready,autoOn:scannerAutoOn});
    const strength=current?v.directionalStrength:null;
    const regime=strength?.conditions;
-   metric(fields.buyStrength,Number.isFinite(strength?.buy)?strength.buy+'%':'—');
-   metric(fields.sellStrength,Number.isFinite(strength?.sell)?strength.sell+'%':'—');
-   metric(fields.marketRegime,regime?regime.regime+' · '+regime.trend+'% trend':'—');
-   fields.liveScoreNote.textContent=regime
-    ?'BUY dan SELL dinilai berasingan daripada bacaan Pine semasa. Skor trend pasaran berpandukan Chop Index '+regime.chop.toFixed(1)+'.'
-    :current?'Menunggu bacaan indikator yang lengkap.':'Menunggu data Pine yang segar.';
+   metric(fields.buyStrength,Number.isFinite(strength?.buy)?strength.buy+'/100':'—');
+   metric(fields.sellStrength,Number.isFinite(strength?.sell)?strength.sell+'/100':'—');
+   const regimeLabel={Bertrend:'Harga bergerak sehala',Peralihan:'Arah sedang terbentuk',Mendatar:'Harga berulang-alik'};
+   const marketReasons={
+    RANGE:'Harga masih bergerak dalam julat.',
+    INDICATORS:'HEMA dan WaveTrend belum menyokong arah skor yang sama.',
+    SCORE:'Perbezaan skor masih kecil atau sokongan arah belum cukup kuat.',
+    ALIGNED:'Skor, HEMA dan WaveTrend menyokong arah yang sama.'
+   };
+   metric(fields.marketRegime,regimeLabel[regime?.regime]||'—');
+   const bias=regime?.bias;
+   metric(fields.marketBias,bias==='BUY'?'Cenderung naik · BUY':bias==='SELL'?'Cenderung turun · SELL':regime?'Belum jelas':'—');
+   fields.marketBias.dataset.direction=bias||'';
+   fields.marketNext.textContent=!current?'Tunggu data baharu':entryReady?scan.title:
+    scan.steps[1]==='pass'?'Tunggu SOP entry':'Tunggu signal SOLID';
+   fields.liveScoreNote.textContent=marketReasons[regime?.reason]??(current?'Menunggu bacaan Pine yang lengkap.':'Data Pine belum segar.');
    const range=evidence?.range;
    const price=Number(v.market?.price);
    const progressed=range&&Number.isFinite(price)&&price>0&&(evidence.side==='BUY'?price>range.high:price<range.low);
