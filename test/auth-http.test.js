@@ -712,6 +712,35 @@ test('HTTP auth flow protects pages, analysis APIs and the MT5 control plane', {
     response = await fetch(`${BASE}/auto-trade`, { headers: { Cookie: cookie }, redirect: 'manual' });
     assert.equal(response.status, 302);
     assert.equal(response.headers.get('location'), '/login');
+
+    const jsonRequest = (path, method, body, cookie, origin = BASE) => fetch(BASE + path, {
+      method, headers:{ Origin:origin, 'Content-Type':'application/json', ...(cookie ? { Cookie:cookie } : {}) },
+      body:JSON.stringify(body)
+    });
+    const ib = {displayName:'Reset Panel IB',code:'reset-panel',email:'reset-panel@example.com',phone:'0123000007',password:'IbFixture2026!'};
+    assert.equal((await jsonRequest('/api/admin/ibs','POST',ib,adminCookie)).status,201);
+    assert.equal((await jsonRequest(`/api/admin/clients/${userId}/ib`,'PATCH',{ibCode:ib.code},adminCookie)).status,200);
+    const ibLogin = await jsonRequest('/auth/login','POST',ib);
+    assert.equal(ibLogin.status,200);
+    const ibCookie=ibLogin.headers.get('set-cookie').split(';')[0];
+    const ibPage=await fetch(`${BASE}/ib/client/${userId}`,{headers:{Cookie:ibCookie}});
+    assert.equal(ibPage.status,200);
+    assert.match(await ibPage.text(),/RESET KATA LALUAN/);
+    const resetPath=`/api/ib/clients/${userId}/password`;
+    const reset={ibPassword:ib.password,newPassword:'ResetFixture2026!',confirmPassword:'ResetFixture2026!'};
+    assert.equal((await jsonRequest(resetPath,'POST',reset,ibCookie,'https://untrusted.example')).status,403);
+    const beforeReset=await jsonRequest('/auth/login','POST',registration);
+    assert.equal(beforeReset.status,200);
+    const clientResetCookie=beforeReset.headers.get('set-cookie').split(';')[0];
+    assert.equal((await jsonRequest(resetPath,'POST',reset,clientResetCookie)).status,403);
+    const badReset=await jsonRequest(resetPath,'POST',{...reset,ibPassword:'WrongPassword!'},ibCookie);
+    assert.equal(badReset.status,403);
+    assert.equal((await badReset.json()).code,'IB_REAUTH_REQUIRED');
+    const changed=await jsonRequest(resetPath,'POST',reset,ibCookie);
+    assert.equal(changed.status,200);
+    assert.equal((await changed.json()).changed,true);
+    assert.equal((await fetch(BASE+'/auth/me',{headers:{Cookie:clientResetCookie}})).status,401);
+    assert.equal((await jsonRequest('/auth/login','POST',{...registration,password:reset.newPassword})).status,200);
   } finally {
     await stopServer(child);
   }

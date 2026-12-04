@@ -66,7 +66,8 @@
       <td><span class="link-code">${esc(client.id.slice(0,8))}</span></td>
       <td>${esc(fmtDate(client.createdAt))}</td>
       <td>${statusPill(client.status === 'active')}</td>
-      <td><a class="table-action mg-link-btn" href="/admin/client/${encodeURIComponent(client.id)}">OPEN</a></td>
+      <td><a class="table-action mg-link-btn" href="/admin/client/${encodeURIComponent(client.id)}">OPEN</a>
+      <a class="table-action mg-link-btn" href="/admin/client/${encodeURIComponent(client.id)}#adminClientPasswordForm">RESET KATA LALUAN</a></td>
     </tr>`).join('');
   }
 
@@ -163,7 +164,14 @@
       byId('backButton').href = '/ib';
       byId('scopeLabel').textContent = 'OWN CLIENT ONLY';
       byId('adminIbControl')?.classList.add('hidden');
-      byId('adminClientSettings')?.classList.add('hidden');
+      const canReset = !window.ZenCoreDemoLocation && ['active','disabled','expired'].includes(client.status);
+      byId('adminClientSettings').classList.toggle('hidden', !canReset);
+      byId('adminClientProfileForm').hidden = true;
+      byId('clientSettingsGrid').classList.add('password-only');
+      byId('clientSettingsKicker').textContent = 'IB PARTNER';
+      byId('clientSettingsTitle').textContent = 'Tetapkan semula kata laluan pengguna';
+      byId('clientSettingsDescription').textContent = 'Sahkan kata laluan akaun IB anda untuk menetapkan semula kata laluan pengguna dalam kumpulan anda.';
+      byId('resetActorPasswordLabel').textContent = 'Kata laluan akaun IB anda';
     } else {
       byId('backButton').href = '/admin#clients';
       byId('scopeLabel').textContent = 'GLOBAL ADMIN VIEW';
@@ -225,6 +233,9 @@
     if(button.disabled)button.textContent='HANYA ADMIN BOLEH AKTIFKAN';
 
     renderTrading(body.trading);
+    if (window.location.hash === '#adminClientPasswordForm' && !byId('adminClientSettings').classList.contains('hidden')) {
+      byId('adminNewClientPassword').focus();
+    }
   }
 
   byId('detailSearch')?.addEventListener('input', () => {
@@ -300,9 +311,15 @@
   byId('adminClientPasswordForm')?.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (currentUser?.role !== 'admin' || !detail?.client?.id) return;
+    const ibView = window.location.pathname.startsWith('/ib/client/');
+    const mayReset = ibView
+      ? !window.ZenCoreDemoLocation && (currentUser?.role === 'ib' || currentUser?.ibPartnerAccess === true)
+      : currentUser?.role === 'admin';
+    if (!mayReset || !detail?.client?.id) return;
+    const scope = ibView ? 'ib' : 'admin';
     const button = byId('resetClientPassword');
     const status = byId('adminClientPasswordStatus');
+    const myPassword = byId('adminResetPassword');
     const newPassword = byId('adminNewClientPassword').value;
     const confirmPassword = byId('adminConfirmClientPassword').value;
     if (newPassword !== confirmPassword) {
@@ -310,26 +327,27 @@
       status.textContent = 'Pengesahan password tidak sepadan.';
       return;
     }
-    if (!window.confirm(`Reset password untuk ${detail.client.displayName}? Semua sesi login client akan ditamatkan.`)) return;
+    if (!window.confirm(`Tetapkan semula kata laluan untuk ${detail.client.displayName}? Semua sesi log masuk pengguna akan ditamatkan.`)) return;
     button.disabled = true;
     status.className = 'mg-form-status';
-    status.textContent = 'Resetting password...';
+    status.textContent = 'Sedang menetapkan semula kata laluan…';
     try {
-      const body = await api(`/api/admin/clients/${encodeURIComponent(detail.client.id)}/password`, {
+      const body = await api(`/api/${scope}/clients/${encodeURIComponent(detail.client.id)}/password`, {
         method:'POST',
         body:JSON.stringify({
-          adminPassword: byId('adminResetPassword').value,
+          [ibView ? 'ibPassword' : 'adminPassword']: myPassword.value,
           newPassword,
           confirmPassword
         })
       });
       form.reset();
       status.className = 'mg-form-status success';
-      status.textContent = body.message || 'Password client berjaya direset.';
+      status.textContent = body.message || 'Kata laluan pengguna berjaya ditetapkan semula.';
     } catch (error) {
       status.className = 'mg-form-status error';
       status.textContent = error.message;
     } finally {
+      myPassword.value = '';
       button.disabled = false;
     }
   });

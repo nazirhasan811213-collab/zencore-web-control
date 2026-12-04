@@ -611,6 +611,8 @@ body.admin-v4 .copy-inline:hover{color:#54e2eb;text-shadow:0 0 8px rgba(84,226,2
   border:1px solid #1d4354;border-radius:12px;background:#061720
 }
 .admin-client-form.password-reset{align-content:start}
+.admin-client-settings-grid.password-only{grid-template-columns:minmax(0,640px)}
+.admin-client-form[hidden]{display:none}
 .admin-client-form label{
   display:grid;gap:5px;color:#7895a4;font-size:8px;font-weight:900;letter-spacing:.04em
 }

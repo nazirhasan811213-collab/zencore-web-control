@@ -136,7 +136,8 @@
       <td><span class="link-code">${esc(client.id.slice(0,8))}</span></td>
       <td>${esc(fmtDate(client.createdAt))}</td>
       <td>${statusPill(client.status)}<small>Tamat: ${esc(client.accessExpiresAt?new Date(client.accessExpiresAt).toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur',hour12:false}):'Belum diaktifkan')}</small></td>
-      <td>${clientAction(client, 'ib')}</td>
+      <td>${clientAction(client, 'ib')}${!window.ZenCoreDemoLocation && ['active','disabled','expired'].includes(client.status)
+        ? ` <a class="table-action mg-link-btn" href="/ib/client/${encodeURIComponent(client.id)}#adminClientPasswordForm">RESET KATA LALUAN</a>` : ''}</td>
     </tr>`).join('');
   }
 

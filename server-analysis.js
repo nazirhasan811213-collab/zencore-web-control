@@ -1023,6 +1023,26 @@ async function handleManagementApi(req, res, pathname, session) {
           trading: await clientTradingSummary(client.id)
         });
       }
+      const ibClientPasswordMatch = pathname.match(/^\/api\/ib\/clients\/([0-9a-f-]{36})\/password$/i);
+      if (req.method === 'POST' && ibClientPasswordMatch) {
+        if (!requestOriginAllowed(req)) {
+          return sendJson(res, 403, { ok: false, error: 'Permintaan tidak dibenarkan.' });
+        }
+        const body = await parseApiJson(req, res);
+        if (body === null) return;
+        const key = attemptKey(req, 'ib-client-password', actor.id);
+        const limit = consumeAttempt(key);
+        if (!limit.allowed) {
+          return sendJson(res, 429, { ok: false, error: 'Terlalu banyak cubaan. Cuba lagi sebentar.' },
+            { 'Retry-After': String(limit.retryAfter) });
+        }
+        await authState.service.resetIbClientPassword(actor, ibClientPasswordMatch[1], body);
+        authAttempts.delete(key);
+        return sendJson(res, 200, {
+          ok: true, changed: true,
+          message: 'Kata laluan pengguna berjaya ditetapkan semula. Semua sesi log masuk pengguna telah ditamatkan.'
+        });
+      }
       const ibClientStatusMatch = pathname.match(/^\/api\/ib\/clients\/([0-9a-f-]{36})\/status$/i);
       if (req.method === 'PATCH' && ibClientStatusMatch) {
         if (!requestOriginAllowed(req)) {

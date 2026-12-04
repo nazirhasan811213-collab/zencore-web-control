@@ -573,6 +573,21 @@ function createAuthService(options = {}) {
         adminPassword: 'Password Admin diperlukan.'
       });
     }
+    return resetManagedClientPassword(clientId, input);
+  }
+
+  async function resetIbClientPassword(user, clientId, input = {}) {
+    const client = await ibClientDetail(user, clientId);
+    if (['pending', 'rejected'].includes(client.status)) {
+      throw authError('CLIENT_NOT_FOUND', 'Client tidak tersedia untuk reset kata laluan.', 404);
+    }
+    if (!(await reauthenticate(user.id, String(input.ibPassword || '')))) {
+      throw authError('IB_REAUTH_REQUIRED', 'Kata laluan akaun IB tidak betul.', 403);
+    }
+    return resetManagedClientPassword(clientId, input, user.id);
+  }
+
+  async function resetManagedClientPassword(clientId, input, ibUserId = null) {
     const newPassword = String(input.newPassword || '');
     const confirmPassword = String(input.confirmPassword || '');
     const passwordError = validateNewPassword(newPassword);
@@ -583,7 +598,7 @@ function createAuthService(options = {}) {
       throw authError('VALIDATION_ERROR', 'Semak semula password baharu.', 400, fields);
     }
     const changed = await store.updatePasswordForUser(
-      String(clientId), await hashPassword(newPassword), ROLE_CLIENT
+      String(clientId), await hashPassword(newPassword), ROLE_CLIENT, ibUserId
     );
     if (!changed) throw authError('CLIENT_NOT_FOUND', 'Client tidak dijumpai.', 404);
     return { changed: true };
@@ -691,6 +706,7 @@ function createAuthService(options = {}) {
     changeOwnClientPassword,
     updateAdminClientProfile,
     resetAdminClientPassword,
+    resetIbClientPassword,
     ibClients,
     login,
     sessionFromRequest,

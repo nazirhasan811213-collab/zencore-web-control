@@ -1081,7 +1081,7 @@ class PostgresAuthStore {
     }
   }
 
-  async updatePasswordForUser(userId, passwordHash, requiredRole = null) {
+  async updatePasswordForUser(userId, passwordHash, requiredRole = null, ibUserId = null) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -1091,10 +1091,23 @@ class PostgresAuthStore {
         values.push(requiredRole);
         roleFilter = ' AND role = $3';
       }
+      let ibFilter = '';
+      if (ibUserId) {
+        values.push(ibUserId);
+        ibFilter = ` AND u.role = 'client' AND u.status IN ('active','disabled')
+          AND EXISTS (
+            SELECT 1 FROM zencore_ib_referrers ref
+            JOIN zencore_users actor ON actor.id = ref.user_id
+            WHERE ref.id = u.ib_referrer_id AND ref.user_id = $${values.length} AND ref.active
+              AND actor.status = 'active'
+              AND (actor.role = 'ib' OR (actor.role = 'admin' AND ref.admin_access))
+            FOR SHARE OF ref, actor
+          )`;
+      }
       const result = await client.query(
-        `UPDATE zencore_users
+        `UPDATE zencore_users u
          SET password_hash = $2
-         WHERE id = $1${roleFilter}
+         WHERE id = $1${roleFilter}${ibFilter}
          RETURNING id`,
         values
       );
@@ -1744,9 +1757,15 @@ class MemoryAuthStore {
     return detailedClient(row);
   }
 
-  async updatePasswordForUser(userId, passwordHash, requiredRole = null) {
+  async updatePasswordForUser(userId, passwordHash, requiredRole = null, ibUserId = null) {
     const row = this.usersById.get(userId);
     if (!row || (requiredRole && row.role !== requiredRole)) return false;
+    if (ibUserId) {
+      const actor = this.usersById.get(ibUserId);
+      const ref = [...this.referrersByCode.values()].find(item => item.id === row.ib_referrer_id && item.user_id === ibUserId);
+      if (row.role !== 'client' || !['active','disabled'].includes(row.status) || !ref?.active ||
+          actor?.status !== 'active' || (actor.role !== 'ib' && !(actor.role === 'admin' && ref.admin_access))) return false;
+    }
     row.password_hash = passwordHash;
     for (const [tokenHash, session] of this.sessions) {
       if (session.userId === userId) this.sessions.delete(tokenHash);

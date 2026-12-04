@@ -211,6 +211,22 @@ test('Admin controls all IBs while each IB only controls its own clients', async
   });
 
   const ownClientId = azmanOverview.clients[0].id;
+  const clientLogin = await auth.login({email:'client-azman@example.com',password:'ZenCore2026!'});
+  const otherClientLogin = await auth.login({email:'client-siti@example.com',password:'ZenCore2026!'});
+  const reset = {ibPassword:'ZenCore2026!',newPassword:'NewClient2027!',confirmPassword:'NewClient2027!'};
+  const rejects = code => error => error.code === code;
+  await assert.rejects(() => auth.resetIbClientPassword(azmanLogin.user, sitiClientId, reset), rejects('CLIENT_NOT_FOUND'));
+  await assert.rejects(() => auth.resetIbClientPassword(clientLogin.user, ownClientId, reset), rejects('FORBIDDEN'));
+  await assert.rejects(() => auth.resetIbClientPassword(azmanLogin.user, ownClientId, {...reset,ibPassword:'WrongPassword!'}), rejects('IB_REAUTH_REQUIRED'));
+  await assert.rejects(() => auth.resetIbClientPassword(azmanLogin.user, ownClientId, {...reset,confirmPassword:'Mismatch2027!'}), rejects('VALIDATION_ERROR'));
+  const cookie = login => requestWithCookie(auth.createCookie(login.token).split(';')[0]);
+  assert.ok(await auth.sessionFromRequest(cookie(clientLogin)));
+  assert.deepEqual(await auth.resetIbClientPassword(azmanLogin.user,ownClientId,reset),{changed:true});
+  assert.equal(await auth.sessionFromRequest(cookie(clientLogin)),null);
+  assert.ok(await auth.sessionFromRequest(cookie(otherClientLogin)));
+  await assert.rejects(() => auth.login({email:'client-azman@example.com',password:'ZenCore2026!'}), rejects('INVALID_CREDENTIALS'));
+  assert.equal((await auth.login({email:'client-azman@example.com',password:reset.newPassword})).user.id,ownClientId);
+
   const disabled = await auth.setIbClientActive(azmanLogin.user, ownClientId, false);
   assert.equal(disabled.status, 'disabled');
 
