@@ -1,60 +1,5 @@
 (() => {
  'use strict';
- function mount(card){
-  const scene=card.querySelector('[data-ai-scene]');
-  if(!scene)return null;
-  const world=scene.querySelector('[data-scene-world]');
-  const danger=scene.querySelector('[data-scene-danger]'),targetPrice=scene.querySelector('[data-scene-target]');
-  const state=scene.querySelector('[data-scene-state]'),readout=scene.querySelector('[data-scene-readout]');
-  const motion=scene.querySelector('[data-scene-motion]'),choices=[...scene.querySelectorAll('[data-scene-focus]')];
-  let focus='range',values=null,signature='',waitReason='Menunggu unjuran.';
-  const describe=()=>{
-   readout.textContent=values?.[focus]??waitReason;
-  };
-  for(const button of choices)button.addEventListener('click',()=>{
-   focus=button.dataset.sceneFocus;
-   scene.dataset.focus=focus;
-   for(const choice of choices)choice.setAttribute('aria-pressed',String(choice===button));
-   describe();
-  });
-  motion.addEventListener('click',()=>{
-   const running=motion.getAttribute('aria-pressed')==='true';
-   motion.setAttribute('aria-pressed',String(!running));
-   scene.dataset.motion=running?'off':'on';
-  });
-  return {
-   update(guide,format){
-    const {state:direction,reference,low,high,invalidation,target,reason}=guide;
-    const ready=['BUY','SELL'].includes(direction)&&[reference,low,high,invalidation,target].every(Number.isFinite);
-    const key=ready?[direction,reference,low,high,invalidation,target].join('|'):'wait|'+reason;
-    if(key===signature)return;
-    signature=key;
-    waitReason=reason||'Menunggu unjuran.';
-    scene.dataset.direction=ready?direction.toLowerCase():'wait';
-    state.textContent=ready?direction:'Tunggu';
-    danger.textContent=ready?format(invalidation):'—';
-    targetPrice.textContent=ready?format(target):'—';
-    if(ready){
-     const min=Math.min(reference,low,invalidation),max=Math.max(reference,high,invalidation);
-     const y=price=>(17+(max-price)*66/(max-min||1)).toFixed(2)+'%';
-     world.style.setProperty('--zc-reference',y(reference));
-     world.style.setProperty('--zc-low',y(low));
-     world.style.setProperty('--zc-high',y(high));
-     world.style.setProperty('--zc-center',y((low+high)/2));
-     world.style.setProperty('--zc-stop',y(invalidation));
-     values={reference:'Harga rujukan · '+format(reference),range:'Julat unjuran · '+format(low)+' – '+format(high),stop:'Unjuran batal di '+format(invalidation)};
-    }else{
-     values=null;
-    }
-    describe();
-   }
-  };
- }
- window.ZenCoreAIScene={mount};
-})();
-
-(() => {
- 'use strict';
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
  let payload=null,failed=false,stopped=false,streams=[],pushedViews=new Map();
  let scannerMt5Ready=false,scannerAutoOn=null;
@@ -122,7 +67,7 @@
    const selector=document.querySelector('[data-chart-tf="'+fields.timeframe.value+'"]');
    selector?.click();
   };
-  cardsBySymbol.set(symbol,{card,fields,tape:Live.createTape(),scene:window.ZenCoreAIScene?.mount(card)});
+  cardsBySymbol.set(symbol,{card,fields,tape:Live.createTape(),scene:window.ZenCorePriceMap?.mount(card)});
   card.hidden=symbol!==symbols[0];
   $('pairCards').append(card);
  }
@@ -328,10 +273,8 @@
    fields.nextSuggestion.textContent=scan.suggestion;
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
    const horizon=Live.activeThreeCandleGuide(v,current,now);
-   scene?.update(horizon,price=>format(price,symbol));
+   scene?.update({market:v.market,tf,current,scan,entryReady},value=>format(value,symbol));
    const directional=['BUY','SELL'].includes(horizon.state);
-   const timeframe='TF'+tf+' · '+(3*tf)+' min';
-   fields.nextHorizon.textContent=timeframe+' · 3 candle';
    fields.nextContext.hidden=!directional;
    fields.nextContext.textContent=directional
     ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
