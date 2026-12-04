@@ -61,13 +61,13 @@
       return;
     }
     tbody.innerHTML = list.map(client => `<tr>
-      <td><a class="table-link" href="/admin/client/${encodeURIComponent(client.id)}"><strong>${esc(client.displayName)}</strong><small>${esc(client.email)}</small></a></td>
+      <td><a class="table-link" href="/admin/client/${encodeURIComponent(client.id)}"><strong>${esc(client.displayName)}</strong><small>${esc(client.email)}</small></a>
+      <a class="table-action client-password-shortcut" href="/admin/client/${encodeURIComponent(client.id)}#adminClientPasswordForm">Reset kata laluan</a></td>
       <td><strong>${esc(client.phone || '—')}</strong><small>${esc(fmtDate(client.lastLoginAt, true))}</small></td>
       <td><span class="link-code">${esc(client.id.slice(0,8))}</span></td>
       <td>${esc(fmtDate(client.createdAt))}</td>
       <td>${statusPill(client.status === 'active')}</td>
-      <td><a class="table-action mg-link-btn" href="/admin/client/${encodeURIComponent(client.id)}">OPEN</a>
-      <a class="table-action mg-link-btn" href="/admin/client/${encodeURIComponent(client.id)}#adminClientPasswordForm">RESET KATA LALUAN</a></td>
+      <td><a class="table-action mg-link-btn" href="/admin/client/${encodeURIComponent(client.id)}">OPEN</a></td>
     </tr>`).join('');
   }
 
@@ -200,6 +200,7 @@
     byId('detailTitle').textContent = `${client.displayName || 'Client'} — Detail`;
     byId('clientName').textContent = client.displayName || 'Client';
     byId('clientEmail').textContent = client.email || '—';
+    byId('clientPasswordShortcut').hidden = byId('adminClientSettings').classList.contains('hidden');
     byId('clientStatusTag').textContent = `STATUS ${String(client.status || '').toUpperCase()}`;
     byId('clientIbTag').textContent = `IB ${String(client.ibCode || 'nazir').toUpperCase()}`;
     byId('clientPhone').textContent = client.phone || '—';

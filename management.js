@@ -106,6 +106,14 @@
     return `<strong>${esc(alias||name)}</strong>${personal?`<small>${esc(name)}</small>`:''}<small>${esc(client.email)}</small>`;
   }
 
+  function clientPasswordShortcut(client, scope) {
+    if (window.ZenCoreDemoLocation) return '';
+    if (!['active','disabled','expired'].includes(client.status)) {
+      return scope === 'ib' && client.status === 'pending' ? '<small>Reset tersedia selepas kelulusan Admin.</small>' : '';
+    }
+    return `<a class="table-action client-password-shortcut" href="/${scope}/client/${encodeURIComponent(client.id)}#adminClientPasswordForm">Reset kata laluan</a>`;
+  }
+
   function renderAdminClients(list) {
     const tbody = byId('clientTable');
     if (!tbody) return;
@@ -114,7 +122,7 @@
       return;
     }
     tbody.innerHTML = list.map(client => `<tr>
-      <td><a class="table-link" href="/admin/client/${encodeURIComponent(client.id)}">${adminClientName(client)}</a></td>
+      <td><a class="table-link" href="/admin/client/${encodeURIComponent(client.id)}">${adminClientName(client)}</a>${clientPasswordShortcut(client, 'admin')}</td>
       <td><strong>${esc(client.phone || '—')}</strong><small>${esc(client.handoverState||'LIVE')}</small></td>
       <td><strong>${esc(client.ibName || 'Nazir (Admin)')}</strong><small>${esc((client.ibCode || 'nazir').toUpperCase())}</small></td>
       <td>${esc(fmtDate(client.createdAt))}</td>
@@ -131,13 +139,12 @@
       return;
     }
     tbody.innerHTML = list.map(client => `<tr>
-      <td><a class="table-link" href="/ib/client/${encodeURIComponent(client.id)}"><strong>${esc(client.displayName)}</strong><small>${esc(client.email)}</small></a></td>
+      <td><a class="table-link" href="/ib/client/${encodeURIComponent(client.id)}"><strong>${esc(client.displayName)}</strong><small>${esc(client.email)}</small></a>${clientPasswordShortcut(client, 'ib')}</td>
       <td><strong>${esc(client.phone || '—')}</strong><small>${esc(fmtLastLogin(client.lastLoginAt))}</small></td>
       <td><span class="link-code">${esc(client.id.slice(0,8))}</span></td>
       <td>${esc(fmtDate(client.createdAt))}</td>
       <td>${statusPill(client.status)}<small>Tamat: ${esc(client.accessExpiresAt?new Date(client.accessExpiresAt).toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur',hour12:false}):'Belum diaktifkan')}</small></td>
-      <td>${clientAction(client, 'ib')}${!window.ZenCoreDemoLocation && ['active','disabled','expired'].includes(client.status)
-        ? ` <a class="table-action mg-link-btn" href="/ib/client/${encodeURIComponent(client.id)}#adminClientPasswordForm">RESET KATA LALUAN</a>` : ''}</td>
+      <td>${clientAction(client, 'ib')}</td>
     </tr>`).join('');
   }
 
