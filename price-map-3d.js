@@ -137,15 +137,21 @@
    drawSky(theme);
    if(!model.plan)return;
    drawHill(theme);
+   const last=model.plan.rows.at(-1);
+   ctx.font='600 10px system-ui';
+   ctx.textAlign='center';
+   let previousRight=-Infinity;
    for(const row of model.plan.rows){
     const color=row.key==='sl'?'#ffadb7':row.key==='entry'?'#ffda93':theme.light;
     stroke([point(row.progress,-.26),point(row.progress,.26)],color,row.key==='entry'?3:1.5);
+    if(width<440&&row!==last&&!['sl','entry','tp1'].includes(row.key))continue;
     const [x,y]=point(row.progress,.43);
+    const label=row.key==='sl'?'SL':row.label;
+    const half=ctx.measureText(label).width/2;
+    if(x-half<previousRight+5||x-half<2||x+half>width-2)continue;
     ctx.fillStyle=color;
-    ctx.font='600 10px system-ui';
-    ctx.textAlign='center';
-    const enoughRoom=width>=440||['sl','entry','tp1',model.plan.rows.at(-1).key].includes(row.key);
-    if(enoughRoom)ctx.fillText(row.key==='sl'?'SL':row.label,x,y+12);
+    ctx.fillText(label,x,y+12);
+    previousRight=x+half;
    }
    if(marker===null)return;
    const [x,y]=point(marker);
