@@ -36,11 +36,15 @@
       ...options
     });
     const body = await response.json().catch(() => ({}));
-    if (response.status === 401) {
+    if (response.status === 401 && body.code !== 'ADMIN_REAUTH_REQUIRED') {
       window.location.replace('/login');
       throw new Error('SESSION_EXPIRED');
     }
-    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    if (!response.ok) {
+      const error = new Error(body.error || `HTTP ${response.status}`);
+      error.fields=body.fields;
+      throw error;
+    }
     return body;
   }
 
@@ -108,6 +112,10 @@
       button.dataset.referrerId = ref.id || '';
       button.dataset.active = ref.active ? 'false' : 'true';
     }
+    const canResetIb = !!ref.userId && ref.code !== 'nazir' && !ref.ownerManagedAccess;
+    byId('ibPasswordShortcut').hidden = !canResetIb;
+    byId('ibPasswordPanel').classList.toggle('hidden', !canResetIb);
+    if (canResetIb && window.location.hash === '#adminClientPasswordForm') byId('adminNewClientPassword').focus();
     renderIbClients(allClients);
   }
 
@@ -312,28 +320,35 @@
   byId('adminClientPasswordForm')?.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const ibView = window.location.pathname.startsWith('/ib/client/');
-    const mayReset = ibView
-      ? !window.ZenCoreDemoLocation && (currentUser?.role === 'ib' || currentUser?.ibPartnerAccess === true)
-      : currentUser?.role === 'admin';
-    if (!mayReset || !detail?.client?.id) return;
-    const scope = ibView ? 'ib' : 'admin';
-    const button = byId('resetClientPassword');
-    const status = byId('adminClientPasswordStatus');
-    const myPassword = byId('adminResetPassword');
-    const newPassword = byId('adminNewClientPassword').value;
-    const confirmPassword = byId('adminConfirmClientPassword').value;
-    if (newPassword !== confirmPassword) {
-      status.className = 'mg-form-status error';
-      status.textContent = 'Pengesahan password tidak sepadan.';
+    const ibAccount=page==='ib';
+    const ibView=window.location.pathname.startsWith('/ib/client/');
+    const client=detail?.client,ref=detail?.referrer;
+    const allowed=ibAccount?currentUser?.role==='admin'&&ref?.userId&&ref.code!=='nazir'&&!ref.ownerManagedAccess:
+      client?.id&&(ibView?!window.ZenCoreDemoLocation&&(currentUser?.role==='ib'||currentUser?.ibPartnerAccess===true):currentUser?.role==='admin');
+    if(!allowed)return;
+    const endpoint=ibAccount?`/api/admin/ibs/${encodeURIComponent(ref.code)}/password`:
+      `/api/${ibView?'ib':'admin'}/clients/${encodeURIComponent(client.id)}/password`;
+    const button=byId('resetClientPassword'),status=byId('adminClientPasswordStatus');
+    if(button.disabled)return;
+    const myPassword=byId('adminResetPassword'),change=byId('adminNewClientPassword');
+    const confirm=byId('adminConfirmClientPassword'),confirmed=byId('confirmPasswordReset');
+    const newPassword=change.value,confirmPassword=confirm.value;
+    const invalid=newPassword.length<10||newPassword.length>128||!/[a-z]/i.test(newPassword)||!/\d/.test(newPassword)
+      ? [change,'Kata laluan baharu mesti 10 hingga 128 aksara dan mengandungi huruf serta nombor.']
+      :newPassword!==confirmPassword?[confirm,'Pengesahan kata laluan tidak sepadan.']
+      :!myPassword.value?[myPassword,ibView?'Masukkan kata laluan akaun IB anda.':'Masukkan kata laluan Admin anda.']
+      :!confirmed.checked?[confirmed,'Tandakan kotak pengesahan sebelum reset.']:null;
+    if(invalid){
+      status.className='mg-form-status error';
+      status.textContent=invalid[1];
+      invalid[0].focus();
       return;
     }
-    if (!window.confirm(`Tetapkan semula kata laluan untuk ${detail.client.displayName}? Semua sesi log masuk pengguna akan ditamatkan.`)) return;
     button.disabled = true;
     status.className = 'mg-form-status';
     status.textContent = 'Sedang menetapkan semula kata laluan…';
     try {
-      const body = await api(`/api/${scope}/clients/${encodeURIComponent(detail.client.id)}/password`, {
+      const body = await api(endpoint, {
         method:'POST',
         body:JSON.stringify({
           [ibView ? 'ibPassword' : 'adminPassword']: myPassword.value,
@@ -346,7 +361,7 @@
       status.textContent = body.message || 'Kata laluan pengguna berjaya ditetapkan semula.';
     } catch (error) {
       status.className = 'mg-form-status error';
-      status.textContent = error.message;
+      status.textContent = error.fields?.newPassword || error.fields?.confirmPassword || error.message;
     } finally {
       myPassword.value = '';
       button.disabled = false;

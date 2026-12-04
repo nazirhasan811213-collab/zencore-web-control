@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>IB Detail — ZenCore</title>
   <link rel="stylesheet" href="/auth.css?v=1.1">
-  <link rel="stylesheet" href="/management.css?v=reset-shortcut-v2">
+  <link rel="stylesheet" href="/management.css?v=reset-confirmation-v3">
 <link rel="stylesheet" href="/workspace-shell.css?v=36.0">
 <link rel="stylesheet" href="/ui-refresh.css?v=20261005.1"><link rel="stylesheet" href="/zencore-desk-theme.css?v=20261111.1"></head>
 <body data-detail-page="ib">
@@ -67,7 +67,24 @@
           <div class="detail-value" id="ibAccessText">—</div>
           <p>Disable akan menghalang login IB tetapi client di bawahnya kekal dalam database.</p>
           <button id="toggleIbStatus" class="table-action" type="button">LOADING...</button>
+          <a id="ibPasswordShortcut" class="table-action client-password-shortcut" href="#adminClientPasswordForm" hidden>Reset kata laluan akaun IB</a>
         </article>
+      </section>
+
+      <section class="mg-panel admin-client-settings hidden" id="ibPasswordPanel" aria-labelledby="ibPasswordTitle">
+        <h2 id="ibPasswordTitle">Tetapkan semula kata laluan akaun IB</h2>
+        <form id="adminClientPasswordForm" class="admin-client-form password-reset" novalidate>
+            <label>Kata laluan baharu<input id="adminNewClientPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+            <label>Ulang kata laluan baharu<input id="adminConfirmClientPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+            <label class="wide"><span id="resetActorPasswordLabel">Kata laluan admin</span><input id="adminResetPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
+            <p class="admin-client-reset-requirements wide">Gunakan 10 hingga 128 aksara, sekurang-kurangnya satu huruf dan satu nombor.</p>
+            <label class="wide reset-confirmation"><input type="checkbox" id="confirmPasswordReset" required> Saya sahkan reset akan menamatkan semua sesi akaun ini.</label>
+            <div class="admin-client-form-actions">
+              <span id="adminClientPasswordStatus" class="mg-form-status" role="status"></span>
+              <button id="resetClientPassword" class="table-action danger" type="submit">RESET KATA LALUAN</button>
+            </div>
+            <p class="admin-client-reset-note">Partner IB perlu log masuk semula dengan kata laluan baharu.</p>
+          </form>
       </section>
 
       <section class="mg-panel">
@@ -89,7 +106,7 @@
       <footer class="mg-foot">ZenCore Admin • IB detail • Client ownership is immutable after registration</footer>
     </main>
   </div>
-  <script src="/detail.js?v=reset-shortcut-v2" defer></script>
+  <script src="/detail.js?v=reset-confirmation-v3" defer></script>
 <script src="/workspace-shell.js?v=20261119-tf1-hema" defer></script>
 </body>
 </html>

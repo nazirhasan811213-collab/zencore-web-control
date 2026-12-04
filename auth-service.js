@@ -573,7 +573,7 @@ function createAuthService(options = {}) {
         adminPassword: 'Password Admin diperlukan.'
       });
     }
-    return resetManagedClientPassword(clientId, input);
+    return resetManagedPassword(clientId, input);
   }
 
   async function resetIbClientPassword(user, clientId, input = {}) {
@@ -584,10 +584,21 @@ function createAuthService(options = {}) {
     if (!(await reauthenticate(user.id, String(input.ibPassword || '')))) {
       throw authError('IB_REAUTH_REQUIRED', 'Kata laluan akaun IB tidak betul.', 403);
     }
-    return resetManagedClientPassword(clientId, input, user.id);
+    return resetManagedPassword(clientId, input, user.id);
   }
 
-  async function resetManagedClientPassword(clientId, input, ibUserId = null) {
+  async function resetAdminIbPassword(user, code, input = {}) {
+    const {referrer} = await adminIbDetail(user, code);
+    if (!referrer.userId || referrer.code === defaultIbCode || referrer.ownerManagedAccess) {
+      throw authError('IB_RESET_FORBIDDEN', 'Reset di sini hanya untuk akaun partner IB.', 403);
+    }
+    if (!(await reauthenticate(user.id, String(input.adminPassword || '')))) {
+      throw authError('ADMIN_REAUTH_REQUIRED', 'Kata laluan Admin tidak betul.', 401);
+    }
+    return resetManagedPassword(referrer.userId, input, null, ROLE_IB);
+  }
+
+  async function resetManagedPassword(clientId, input, ibUserId = null, role = ROLE_CLIENT) {
     const newPassword = String(input.newPassword || '');
     const confirmPassword = String(input.confirmPassword || '');
     const passwordError = validateNewPassword(newPassword);
@@ -598,9 +609,12 @@ function createAuthService(options = {}) {
       throw authError('VALIDATION_ERROR', 'Semak semula password baharu.', 400, fields);
     }
     const changed = await store.updatePasswordForUser(
-      String(clientId), await hashPassword(newPassword), ROLE_CLIENT, ibUserId
+      String(clientId), await hashPassword(newPassword), role, ibUserId
     );
-    if (!changed) throw authError('CLIENT_NOT_FOUND', 'Client tidak dijumpai.', 404);
+    if (!changed) {
+      if (role === ROLE_IB) throw authError('IB_NOT_FOUND', 'Akaun partner IB tidak dijumpai.', 404);
+      throw authError('CLIENT_NOT_FOUND', 'Client tidak dijumpai.', 404);
+    }
     return { changed: true };
   }
 
@@ -706,6 +720,7 @@ function createAuthService(options = {}) {
     changeOwnClientPassword,
     updateAdminClientProfile,
     resetAdminClientPassword,
+    resetAdminIbPassword,
     resetIbClientPassword,
     ibClients,
     login,
