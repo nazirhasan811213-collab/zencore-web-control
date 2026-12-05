@@ -1256,6 +1256,7 @@ function createAutoTradeService(options = {}) {
   const directEntryPods=new Set();
   const solidSplitPods=new Map();
   const fixedTf1Pods=new Map();
+  const btcAtrPods=new Map();
   const manualOrderPods=new Map();
   const manualCloseAllPods=new Map();
   const expandedEntryPods=new Set();
@@ -1307,6 +1308,8 @@ function createAutoTradeService(options = {}) {
     const fixedExitVersion=input.tf3FixedExitVersion===TF3_FIXED_LOCK?TF3_FIXED_LOCK:input.tf1FixedExitVersion;
     if(isFixedLock(fixedExitVersion))fixedTf1Pods.set(pod.id,{accountFingerprint:updated.accountFingerprint,version:fixedExitVersion});
     else fixedTf1Pods.delete(pod.id);
+    if(input.btcAtrExitVersion===PineDirect.BTC_ATR_LOCK)btcAtrPods.set(pod.id,updated.accountFingerprint);
+    else btcAtrPods.delete(pod.id);
     if(input.solidSplitVersion===PineDirect.SOLID_SPLIT)solidSplitPods.set(pod.id,updated.accountFingerprint);
     else solidSplitPods.delete(pod.id);
     if(input.m3SolidVersion==='NATIVE_SOLID_M3_V1')m3Pods.set(pod.id,updated.accountFingerprint);else m3Pods.delete(pod.id);
@@ -1442,9 +1445,9 @@ function createAutoTradeService(options = {}) {
       diagnostic.reason = 'ENTRY_SESSION_CHANGED'; return false;
     }
     const mode=command.payload?.strategyMode||'TF2_SCALPING';
-    if((isFixedLock(command.payload?.analysisSnapshot?.exitLockVersion)||command.payload?.analysisSnapshot?.executionTimeframe==='3'&&PineDirect.isCommand(command)) &&
+    if((command.payload?.analysisSnapshot?.exitLockVersion===PineDirect.BTC_ATR_LOCK||isFixedLock(command.payload?.analysisSnapshot?.exitLockVersion)||command.payload?.analysisSnapshot?.executionTimeframe==='3'&&PineDirect.isCommand(command)) &&
        !supportsSetupExit(await store.getPodForUser(command.userId),command.payload)){
-      diagnostic.reason='EA_TF1_FIXED_EXIT_UPGRADE_REQUIRED';return false;
+      diagnostic.reason=command.payload?.analysisSnapshot?.exitLockVersion===PineDirect.BTC_ATR_LOCK?'EA_BTC_ATR_EXIT_UPGRADE_REQUIRED':'EA_TF1_FIXED_EXIT_UPGRADE_REQUIRED';return false;
     }
     // A queued signal may outlive a heartbeat that reports a fill. Recheck at
     // delivery as well as dispatch; every layer of this TF must be closed.
@@ -1498,6 +1501,7 @@ function createAutoTradeService(options = {}) {
   function supportsSetupExit(pod, payload) {
     if(payload.analysisSnapshot?.executionTimeframe==='3' && PineDirect.isCommand({type:'PLACE_SETUP',payload}) && (!pod?.accountFingerprint||m3Pods.get(pod.id)!==pod.accountFingerprint))return false;
     const requested=payload.analysisSnapshot?.exitLockVersion;
+    if(requested===PineDirect.BTC_ATR_LOCK)return !!pod?.accountFingerprint&&btcAtrPods.get(pod.id)===pod.accountFingerprint;
     if(!isFixedLock(requested))return true;
     const capability=fixedTf1Pods.get(pod?.id);
     return !!pod?.accountFingerprint && capability?.accountFingerprint===pod.accountFingerprint &&
@@ -1926,9 +1930,9 @@ function createAutoTradeService(options = {}) {
            (!solidSplitPods.has(pod.id)||solidSplitPods.get(pod.id)!==pod.accountFingerprint)){
           await reportEntryBlock(profile,market,'EA_TF1_SOLID_SPLIT_UPGRADE_REQUIRED');continue;
         }
-        if((isFixedLock(setup.payload.analysisSnapshot?.exitLockVersion)||direct&&setup.payload.analysisSnapshot?.executionTimeframe==='3') &&
+        if((setup.payload.analysisSnapshot?.exitLockVersion===PineDirect.BTC_ATR_LOCK||isFixedLock(setup.payload.analysisSnapshot?.exitLockVersion)||direct&&setup.payload.analysisSnapshot?.executionTimeframe==='3') &&
            (hostedAccount||!supportsSetupExit(pod,setup.payload))){
-          await reportEntryBlock(profile,market,'EA_TF1_FIXED_EXIT_UPGRADE_REQUIRED');continue;
+          await reportEntryBlock(profile,market,setup.payload.analysisSnapshot?.exitLockVersion===PineDirect.BTC_ATR_LOCK?'EA_BTC_ATR_EXIT_UPGRADE_REQUIRED':'EA_TF1_FIXED_EXIT_UPGRADE_REQUIRED');continue;
         }
         if(direct&&(symbol!=='XAUUSD'||setup.payload.layers>10)&&!expandedEntryPods.has(pod.id)){await reportEntryBlock(profile,market,'EA_DIRECT_POLICY_UPGRADE_REQUIRED');continue;}
         if((String(market.timeframe)==='3'||market.strategyNormal?.entrySopVersion==='NORMAL_20261001_TF1_RIBBON_V1')&&(hostedAccount||!isLocalEa(pod)))continue;

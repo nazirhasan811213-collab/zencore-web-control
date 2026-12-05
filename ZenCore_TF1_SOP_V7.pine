@@ -1,5 +1,5 @@
 //@version=6
-indicator('ZenCore TF1 Native Solid Entry V7.18 SOLID Asal - XAUUSD StepLock TP1-TP5', dynamic_requests=true, max_bars_back=650, overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=200)
+indicator('ZenCore TF1 Native Solid Entry V7.18 SOLID Asal - XAUUSD + BTCUSD StepLock TP1-TP5', dynamic_requests=true, max_bars_back=650, overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=200)
 
 // Native calculations below are the ONLY source of chart and webhook values.
 zc24_group = "ZenCore TF1 Web Feed"
@@ -21,11 +21,9 @@ const float zc_gold_tp3 = 4.5
 const float zc_gold_tp4 = 6.0
 const float zc_gold_tp5 = 8.0
 const float zc_gold_extension = 3.0
-bool zc_btc = syminfo.basecurrency == "BTC" and syminfo.currency == "USD"
-float btcSlAtr = input.float(1.0,"BTCUSD SL × ATR",minval=0.1,group="BTCUSD Risk")
-float btcTp1Atr = input.float(1.0,"BTCUSD TP1 × ATR",minval=0.1,group="BTCUSD Risk")
-float btcTp2Atr = input.float(2.0,"BTCUSD TP2 × ATR",minval=0.1,group="BTCUSD Risk")
-float btcTp3Atr = input.float(3.0,"BTCUSD TP3 × ATR",minval=0.1,group="BTCUSD Risk")
+bool zc_btc = timeframe.period == "1" and syminfo.basecurrency == "BTC" and syminfo.currency == "USD"
+bool zc_pair_sop = zc_fixed_gold or zc_btc
+
 
 
 
@@ -386,10 +384,12 @@ price_cross_ema9_down  = ta.crossunder(close, ema9)
 price_cross_entry_up   = ta.crossover(close, curr_entry)
 price_cross_entry_down = ta.crossunder(close, curr_entry)
 
-// BTC risk distances snap to the instrument's tick size.
-float btcTp1Distance = math.max(syminfo.mintick,math.round_to_mintick(atr*btcTp1Atr))
-float btcTp2Distance = math.max(btcTp1Distance+syminfo.mintick,math.round_to_mintick(atr*btcTp2Atr))
-float btcTp3Distance = math.max(btcTp2Distance+syminfo.mintick,math.round_to_mintick(atr*btcTp3Atr))
+// Every BTC rung uses the ATR unit of the qualifying candle, aligned to its tick.
+float btcAtrStep = math.max(syminfo.mintick,math.round_to_mintick(atr))
+// Relative volatility keeps the informational reversal readout meaningful on BTC.
+float btcAtrBaseline = ta.sma(atr,50)
+float reversalAtrHigh = zc_btc ? btcAtrBaseline * 1.5 : 4.5
+float reversalAtrLow = zc_btc ? btcAtrBaseline * 0.5 : 1.5
 
 // --- INTEGRATED FIBO & FIXED R:R PLAN DRAWING LOGIC ---
 float zc_original_setup_atr = ta.atr(14)
@@ -397,7 +397,7 @@ if (is_zone_turn_green or is_zone_turn_red) and TRADE_MODEL_ON
     bool isBuy = is_zone_turn_green
     
     float ENTRY = saved_entry_price
-    float native_sl_distance = zc_fixed_gold ? zc_original_setup_atr : zc_btc ? math.max(syminfo.mintick,math.round_to_mintick(atr*btcSlAtr)) : math.min(atr, 4.0)
+    float native_sl_distance = zc_fixed_gold ? zc_original_setup_atr : zc_btc ? btcAtrStep : math.min(atr, 4.0)
     float SL = isBuy ? ENTRY - native_sl_distance : ENTRY + native_sl_distance
 
     if ENTRY != SL
@@ -439,9 +439,9 @@ if (is_zone_turn_green or is_zone_turn_red) and TRADE_MODEL_ON
             tp3 := ENTRY+goldSign*zc_gold_tp3
         else if zc_btc
             float btcSign = isBuy ? 1.0 : -1.0
-            tp1 := ENTRY+btcSign*btcTp1Distance
-            tp2 := ENTRY+btcSign*btcTp2Distance
-            tp3 := ENTRY+btcSign*btcTp3Distance
+            tp1 := ENTRY+btcSign*btcAtrStep
+            tp2 := ENTRY+btcSign*(btcAtrStep * 2)
+            tp3 := ENTRY+btcSign*(btcAtrStep * 3)
 
         while array.size(tpLines) > 0
             line.delete(array.shift(tpLines))
@@ -1149,17 +1149,17 @@ if curr_active and curr_triggered
                 current_condition := 3
             else if is_in_profit and (sellSig or rsi_val >= 75) 
                 current_condition := 2
-            else if is_in_profit and wt1 > wt2 and close > basis and (zc_fixed_gold or is_hema_bull)
+            else if is_in_profit and wt1 > wt2 and close > basis and (zc_pair_sop or is_hema_bull)
                 current_condition := 1
         else 
             if close > basis
                 current_condition := 3
             else if is_in_profit and (buySig or rsi_val <= 25)
                 current_condition := 2
-            else if is_in_profit and wt1 < wt2 and close < basis and (zc_fixed_gold or is_hema_bear)
+            else if is_in_profit and wt1 < wt2 and close < basis and (zc_pair_sop or is_hema_bear)
                 current_condition := 1
 
-        if zc_fixed_gold and current_condition == 1 and max_alert_level == 0 and TRADE_MODEL_ON and tradeMode == "Scalping" and not na(zc_native_setup)
+        if zc_pair_sop and current_condition == 1 and max_alert_level == 0 and TRADE_MODEL_ON and tradeMode == "Scalping" and not na(zc_native_setup)
             zc_gold_solid_tick := true
 
         if current_condition > max_alert_level and barstate.isconfirmed
@@ -1189,7 +1189,7 @@ if curr_active and curr_triggered
                 if en_alert_adv and not zc24_feed
                     if false // Draft: no live notification or trade command
                         float zn_silent = na // native alerts disabled; structured feed only
-            else if current_condition == 1 and not zc_fixed_gold and (curr_isBuy ? is_hema_bull : is_hema_bear)
+            else if current_condition == 1 and not zc_pair_sop and (curr_isBuy ? is_hema_bull : is_hema_bear)
                 float y_pos = curr_isBuy ? low - (atr*0.5) : high + (atr*0.5)
                 string l_style = curr_isBuy ? label.style_label_up : label.style_label_down
                 f_addMgmtLabel(bar_index, y_pos, "🚀 Solid Entry", l_style, color.new(color.lime, 10), color.black, size.small)
@@ -1369,7 +1369,7 @@ if is_zone_turn_red and en_alert_primary and not zc24_feed
 var table sop_table = na
 if show_sop
     if barstate.isfirst or na(sop_table)
-        sop_table := table.new(position.bottom_right, 2, zc_fixed_gold ? 9 : 8, bgcolor=dashBgColor, border_width=1, border_color=color.new(#2a2e39, 40))
+        sop_table := table.new(position.bottom_right, 2, zc_pair_sop ? 9 : 8, bgcolor=dashBgColor, border_width=1, border_color=color.new(#2a2e39, 40))
         table.merge_cells(sop_table, 0, 0, 1, 0)
     
     if barstate.islast
@@ -1394,8 +1394,8 @@ if show_sop
         table.cell(sop_table, 1, 6, sop5_pass ? "✅" : "❌", text_size=dashSize, text_halign=text.align_left)
 
         table.cell(sop_table, 0, 7, "🔮 10-Candle Forecast:", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
-        table.cell(sop_table, 1, 7, power_txt, text_color=zc_fixed_gold ? (sop_forecast_pass ? color.lime : color.red) : power_col, bgcolor=power_bg, text_size=dashSize, text_halign=text.align_center)
-        if zc_fixed_gold
+        table.cell(sop_table, 1, 7, power_txt, text_color=zc_pair_sop ? (sop_forecast_pass ? color.lime : color.red) : power_col, bgcolor=power_bg, text_size=dashSize, text_halign=text.align_center)
+        if zc_pair_sop
             string sop_status = (sop1_pass ? "WT ✓" : "WT ✕") + " · " + str.tostring(sop_other_passes) + "/4 · " + (sop_entry_pass ? "LULUS" : "TUNGGU")
             table.cell(sop_table, 0, 8, "Syarat tambahan", text_color=color.gray, text_size=dashSize, text_halign=text.align_right)
             table.cell(sop_table, 1, 8, sop_status, text_color=sop_entry_pass ? color.lime : color.orange, text_size=dashSize)
@@ -1512,9 +1512,9 @@ if tap_bear_ob and show_ai_pred
 bool zc24_chart_ok = timeframe.period == "1" and tradeMode == "Scalping" and TRADE_MODEL_ON
 // XAUUSD M1 uses the original chart SOLID for the first entry.
 string zc_seq_key = str.tostring(zc_pulse_setup) + "|" + (zc_pulse_buy ? "BUY" : "SELL")
-bool zc_native_solid_now = zc_seq_pulse and (zc_fixed_gold or (zc_pulse_buy ? is_hema_bull : is_hema_bear))
+bool zc_native_solid_now = zc_seq_pulse and (zc_pair_sop or (zc_pulse_buy ? is_hema_bull : is_hema_bear))
 varip string zc_last_native_solid_side = ""
-if zc_fixed_gold and zc_native_solid_now
+if zc_pair_sop and zc_native_solid_now
     zc_last_native_solid_side := zc_pulse_buy ? "BUY" : "SELL"
 bool zc_hold_new_source = zc_native_solid_now and not array.includes(zc80_seen, zc_seq_key)
 // CLOSE ALL cancels an older pending source. A new native SOLID on this
@@ -1588,7 +1588,7 @@ if zc80_new_solid
     zc_pending_key := ""
 bool zc24_tf1 = zc24_chart_ok
 bool zc24_buy = zc_seq_side == "BUY"
-bool zc_entry_sop_allowed = not zc_fixed_gold or (zc24_buy == is_sop_buy and sop_entry_pass)
+bool zc_entry_sop_allowed = not zc_pair_sop or (zc24_buy == is_sop_buy and sop_entry_pass)
 // Mandatory HEMA ribbon colour: green BUY, red SELL; flat has no entry.
 bool zc_entry_hema_pass = zc_seq_side == "BUY" ? is_hema_bull : zc_seq_side == "SELL" ? is_hema_bear : false
 bool zc24_price_past = not na(zc_seq_source) and (zc24_buy ? close > zc_seq_source : close < zc_seq_source)
@@ -1602,7 +1602,7 @@ bool zc_entry_candle_pass = zc_seq_s4 and (zc24_buy ? close > open : close < ope
 bool zc_seq_s5 = zc24_buy ? htf_hema_bull : htf_hema_bear
 bool zc_seq_mtf = zc24_buy ? mtf_total >= 1 and mtf_total <= 5 : mtf_total <= -1 and mtf_total >= -5
 int zc24_greens = (zc_seq_s1 ? 1 : 0) + (zc_seq_s2 ? 1 : 0) + (zc_seq_s3 ? 1 : 0) + (zc_seq_s4 ? 1 : 0) + (zc_seq_s5 ? 1 : 0)
-bool zc24_forecast = zc_fixed_gold ? zc24_buy == is_sop_buy and sop_forecast_pass : (zc24_buy ? ((forecast_direction == "NEUTRAL 💤" and market_power > 45) or (forecast_direction == "BULLISH 🚀" and market_power > 50)) : ((forecast_direction == "NEUTRAL 💤" and market_power < 45) or (forecast_direction == "BEARISH 🩸" and market_power > 50)))
+bool zc24_forecast = zc_pair_sop ? zc24_buy == is_sop_buy and sop_forecast_pass : (zc24_buy ? ((forecast_direction == "NEUTRAL 💤" and market_power > 45) or (forecast_direction == "BULLISH 🚀" and market_power > 50)) : ((forecast_direction == "NEUTRAL 💤" and market_power < 45) or (forecast_direction == "BEARISH 🩸" and market_power > 50)))
 bool zc80_data = atr > 0
 bool zc_chop_pass = not na(chop_val) and chop_val >= 0 and chop_val < 50
 bool zc80_hema40 = false // Removed: slope is not an entry rule.
@@ -1614,11 +1614,11 @@ if zc80_new_solid
     zc80_trigger_passed := zc80_passed
     zc80_trigger_hema40 := zc80_hema40
 // Use the qualifying quote for the execution plan. The native SOLID reference is separate.
-float draft_distance = zc_fixed_gold ? zc_gold_sl : zc_btc ? math.max(syminfo.mintick,math.round_to_mintick(atr*btcSlAtr)) : math.min(atr, 4.0)
+float draft_distance = zc_fixed_gold ? zc_gold_sl : zc_btc ? btcAtrStep : math.min(atr, 4.0)
 float draft_entry = close
 float draft_raw_sl = zc24_buy ? draft_entry-draft_distance : draft_entry+draft_distance
 float draft_candidate_sl = draft_raw_sl
-bool draft_plan_ok = atr > 0 and draft_candidate_sl > 0 and (zc24_buy ? draft_candidate_sl < draft_entry : draft_candidate_sl > draft_entry)
+bool draft_plan_ok = atr > 0 and draft_candidate_sl > 0 and (zc24_buy ? draft_candidate_sl < draft_entry : draft_candidate_sl > draft_entry) and (not zc_btc or zc24_buy or draft_entry > btcAtrStep*6)
 bool draft_ribbon = zc24_buy ? he1 > he2 : he1 < he2
 bool zn_wt = zc24_buy ? wt1>wt2 : wt1<wt2
 bool zn_hema = zc24_buy ? he1>he2 : he1<he2
@@ -1647,7 +1647,7 @@ var string zs_event = ""
 if barstate.isconfirmed and (na(zs_last_bar) or zs_last_bar != time)
     zs_last_bar := time
     bool zs_was_blocked = zs_chop
-    bool zs_was_high = nz(zs_atr,0) > 4.5
+    bool zs_was_high = nz(zs_atr,0) > reversalAtrHigh[1]
     zs_atr := atr
     zs_ready := bar_index >= 5 and not na(atr) and atr > 0
     zs_flips := 0
@@ -1660,8 +1660,8 @@ if barstate.isconfirmed and (na(zs_last_bar) or zs_last_bar != time)
                 if zs_previous != 0 and zs_d != zs_previous
                     zs_flips += 1
                 zs_previous := zs_d
-    zs_chop := zs_ready and zs_flips >= 2 and (atr > 4.5 or atr < 1.5)
-    zs_event := zs_chop and (not zs_was_blocked or zs_was_high != (atr > 4.5)) ? "CHOP_BLOCK" : zs_was_blocked and not zs_chop and zs_ready ? "CHOP_RELEASE" : ""
+    zs_chop := zs_ready and zs_flips >= 2 and (atr > reversalAtrHigh or atr < reversalAtrLow)
+    zs_event := zs_chop and (not zs_was_blocked or zs_was_high != (atr > reversalAtrHigh)) ? "CHOP_BLOCK" : zs_was_blocked and not zs_chop and zs_ready ? "CHOP_RELEASE" : ""
 zs_event := "" // Removed entry restriction: never emit CHOP_BLOCK/RELEASE.
 bool zs_pass = true // V7: ATR/reversal entry veto removed; telemetry remains informational.
 bgcolor(false ? color.new(color.orange,92) : na,title="ATR + pertukaran arah")
@@ -1709,8 +1709,8 @@ if zc_followup
     zc80_eligible := false
 var int zc_chart_candidate = na
 bool zc_sop_qualified = zs_pass and barstate.isconfirmed and draft_plan_ok and zc_hold_active and na(zc_seq_completed) and zc24_tf1 and zn_entry and zc_dashboard_entry_pass and zc_entry_hema_pass
-// Live XAUUSD uses native SOLID qualification; historical reference stays bar-based.
-bool zc_gold_initial = zc_fixed_gold and zc_cycle_kind == "INITIAL"
+// Use native SOLID qualification on supported pairs; historical reference stays bar-based.
+bool zc_gold_initial = zc_pair_sop and zc_cycle_kind == "INITIAL"
 bool zc_gold_solid_now = zc_gold_initial and zc_hold_new_source
 bool zc_gold_immediate = zc_gold_solid_now and draft_plan_ok and zc_hold_active and na(zc_seq_completed) and zc24_tf1
 bool zc_hold_qualify = zc_gold_initial ? zc_gold_immediate : (zc_entry_sop_allowed and zc_sop_qualified)
@@ -1724,7 +1724,7 @@ if zc_hold_qualify
     zc_plan_bar := bar_index
     zc_seq_risk := atr
     draft_sl := draft_candidate_sl
-    zc_seq_plan_mode := zc_fixed_gold ? "Fixed Distance" : tpModeStr
+    zc_seq_plan_mode := zc_btc ? "ATR8" : zc_fixed_gold ? "Fixed Distance" : tpModeStr
     float planSign = zc24_buy ? 1.0 : -1.0
     zc_seq_tp1 := tpModeStr == "Fibonacci" ? f_priceFromRatio(draft_sl,zc_seq_entry,1.618) : zc_seq_entry+planSign*zc_seq_risk*rrTP1
     zc_seq_tp1 := zc_seq_entry+planSign*math.min(math.abs(zc_seq_tp1-zc_seq_entry),1.5)
@@ -1737,9 +1737,9 @@ if zc_hold_qualify
         zc_seq_tp2 := zc_seq_entry+planSign*zc_gold_tp2
         zc_seq_tp3 := zc_seq_entry+planSign*zc_gold_tp3
     else if zc_btc
-        zc_seq_tp1 := zc_seq_entry+planSign*btcTp1Distance
-        zc_seq_tp2 := zc_seq_entry+planSign*btcTp2Distance
-        zc_seq_tp3 := zc_seq_entry+planSign*btcTp3Distance
+        zc_seq_tp1 := zc_seq_entry+planSign*btcAtrStep
+        zc_seq_tp2 := zc_seq_entry+planSign*(btcAtrStep * 2)
+        zc_seq_tp3 := zc_seq_entry+planSign*(btcAtrStep * 3)
 // Chart labels are candidates, not MT5 execution confirmations. Repaint the
 // current realtime bar after rollback, then persist one label per candidate.
 if zc24_feed and zc_cycle_kind == "FOLLOWUP" and zc_plan_bar == bar_index and not na(zc_seq_completed) and (na(zc_chart_candidate) or zc_chart_candidate != zc_seq_completed)
@@ -1769,12 +1769,15 @@ if zc_hold_qualify
     xc_exit := "NONE"
     xc_reason := "SOLID + Harga + WT + HEMA searah"
 // Live StepLock follows ticks. For historical bars only, use the favourable wick.
-if zc_fixed_gold and xc_active and not zc_hold_qualify and bar_index > zc_plan_bar
+if zc_pair_sop and xc_active and not zc_hold_qualify and (bar_index > zc_plan_bar or (zc_btc and barstate.isrealtime))
     float xc_quote = barstate.isrealtime ? close : (xc_buy ? high : low)
     float xc_progress = (xc_quote - xc_entry) * (xc_buy ? 1.0 : -1.0)
-    bool xc_extension_hit = xc_progress >= zc_gold_tp5 + zc_gold_extension
-    bool xc_tp5_hit = xc_progress >= zc_gold_tp5
-    bool xc_tp4_hit = xc_progress >= zc_gold_tp4
+    float xc_btc_unit = math.abs(xc_tp1-xc_entry)
+    float xc_tp4_distance = zc_btc ? xc_btc_unit*4 : zc_gold_tp4
+    float xc_tp5_distance = zc_btc ? xc_btc_unit*5 : zc_gold_tp5
+    bool xc_extension_hit = xc_progress >= xc_tp5_distance + (zc_btc ? xc_btc_unit : zc_gold_extension)
+    bool xc_tp5_hit = xc_progress >= xc_tp5_distance
+    bool xc_tp4_hit = xc_progress >= xc_tp4_distance
     bool xc_tp3_hit = xc_buy ? xc_quote >= xc_tp3 : xc_quote <= xc_tp3
     bool xc_tp2_hit = xc_buy ? xc_quote >= xc_tp2 : xc_quote <= xc_tp2
     bool xc_tp1_hit = xc_buy ? xc_quote >= xc_tp1 : xc_quote <= xc_tp1
@@ -1782,10 +1785,10 @@ if zc_fixed_gold and xc_active and not zc_hold_qualify and bar_index > zc_plan_b
     if xc_live_stage > xc_stage
         xc_stage := xc_live_stage
         float xc_sign = xc_buy ? 1.0 : -1.0
-        float xc_live_sl = xc_stage == 6 ? xc_entry + xc_sign * zc_gold_tp5 : xc_stage == 5 ? xc_entry + xc_sign * zc_gold_tp4 : xc_stage == 4 ? xc_tp3 : xc_stage == 3 ? xc_tp2 : xc_stage == 2 ? xc_tp1 : xc_entry
+        float xc_live_sl = xc_stage == 6 ? xc_entry + xc_sign * xc_tp5_distance : xc_stage == 5 ? xc_entry + xc_sign * xc_tp4_distance : xc_stage == 4 ? xc_tp3 : xc_stage == 3 ? xc_tp2 : xc_stage == 2 ? xc_tp1 : xc_entry
         xc_sl := xc_buy ? math.max(xc_sl,xc_live_sl) : math.min(xc_sl,xc_live_sl)
 string zc24_fixed_sl_move = xc_stage == 6 ? "MOVE_SL_TP5" : xc_stage == 5 ? "MOVE_SL_TP4" : xc_stage == 4 ? "MOVE_SL_TP3" : xc_stage == 3 ? "MOVE_SL_TP2" : xc_stage == 2 ? "MOVE_SL_TP1" : "MOVE_SL_ENTRY"
-string zc24_sl_move = xc_active and xc_stage > 0 ? (zc_fixed_gold ? zc24_fixed_sl_move : xc_stage == 1 ? "MOVE_SL_ENTRY_PLUS_150" : xc_stage == 2 ? "MOVE_SL_TP1" : xc_stage == 3 ? "MOVE_SL_TP2" : "MOVE_SL_TP3") : "NONE"
+string zc24_sl_move = xc_active and xc_stage > 0 ? (zc_pair_sop ? zc24_fixed_sl_move : xc_stage == 1 ? "MOVE_SL_ENTRY_PLUS_150" : xc_stage == 2 ? "MOVE_SL_TP1" : xc_stage == 3 ? "MOVE_SL_TP2" : "MOVE_SL_TP3") : "NONE"
 bool zc24_opposite_yellow = false
 if barstate.isconfirmed and xc_active and not zc_hold_qualify
     bool xc_yellow_exit = xc_buy ? (v2_dr and not v2_dc) : (v2_ur and not v2_uc)
@@ -1801,7 +1804,7 @@ if barstate.isconfirmed and xc_active and not zc_hold_qualify
         xc_full_bar := bar_index
         xc_exit := xc_yellow_exit ? "EMERGENCY" : xc_emergency or zc_close_all_pulse or xc_partial ? "EMERGENCY" : zc24_opposite_yellow ? "OPPOSITE_YELLOW" : "SL"
         xc_reason := xc_yellow_exit ? (xc_buy ? "Candle kuning garis merah — CLOSE ALL BUY" : "Candle kuning garis hijau — CLOSE ALL SELL") : xc_partial ? "Chart Close Separuh → CLOSE ALL" : xc_emergency or zc_close_all_pulse ? "SOP CLOSE ALL" : zc24_opposite_yellow ? "Candle warna melawan arah posisi selepas Close Separuh" : "Protected SL touched"
-    else if not zc_fixed_gold
+    else if not zc_pair_sop
         int xc_reached = xc_buy ? (not zc_btc and close > xc_tp3+3.0 ? 4 : close >= xc_tp3 ? 3 : close >= xc_tp2 ? 2 : close >= xc_tp1 ? 1 : 0) : (not zc_btc and close < xc_tp3-3.0 ? 4 : close <= xc_tp3 ? 3 : close <= xc_tp2 ? 2 : close <= xc_tp1 ? 1 : 0)
         if xc_reached > xc_stage and (zc_btc or xc_reached != 1 or (xc_buy ? close > xc_entry + 1.50 : close < xc_entry - 1.50))
             xc_stage := xc_reached
@@ -1826,11 +1829,11 @@ var label[] sopPlanLabels = array.new_label()
 var box sopPlanZone = na
 var label[] sopEntryHistory = array.new_label()
 float zc_gold_plan_sign = zc24_buy ? 1.0 : -1.0
-float zc_gold_plan_tp4 = zc_fixed_gold and not na(zc_seq_completed) ? zc_seq_entry + zc_gold_plan_sign * zc_gold_tp4 : na
-float zc_gold_plan_tp5 = zc_fixed_gold and not na(zc_seq_completed) ? zc_seq_entry + zc_gold_plan_sign * zc_gold_tp5 : na
+float zc_gold_plan_tp4 = zc_pair_sop and not na(zc_seq_completed) ? zc_seq_entry + zc_gold_plan_sign * (zc_btc ? math.abs(zc_seq_tp1-zc_seq_entry)*4 : zc_gold_tp4) : na
+float zc_gold_plan_tp5 = zc_pair_sop and not na(zc_seq_completed) ? zc_seq_entry + zc_gold_plan_sign * (zc_btc ? math.abs(zc_seq_tp1-zc_seq_entry)*5 : zc_gold_tp5) : na
 // Recreate on the qualification bar so intrabar rollback cannot erase the marker.
 if not na(zc_seq_completed) and bar_index == zc_plan_bar
-    label entryMarker = label.new(bar_index, zc_seq_entry, (zc_cycle_kind == "FOLLOWUP" ? "RE-" : "") + zc_seq_side + " SOLID V7\nENTRY " + str.tostring(zc_seq_entry, zc_fixed_gold ? format.mintick : "#.00"), style=zc24_buy ? label.style_label_up : label.style_label_down, color=colEntry, textcolor=color.black, size=size.small)
+    label entryMarker = label.new(bar_index, zc_seq_entry, (zc_cycle_kind == "FOLLOWUP" ? "RE-" : "") + zc_seq_side + " SOLID V7\nENTRY " + str.tostring(zc_seq_entry, zc_pair_sop ? format.mintick : "#.00"), style=zc24_buy ? label.style_label_up : label.style_label_down, color=colEntry, textcolor=color.black, size=size.small)
     array.push(sopEntryHistory, entryMarker)
     if array.size(sopEntryHistory) > 80
         label.delete(array.shift(sopEntryHistory))
@@ -1848,12 +1851,12 @@ if barstate.islast
         color solidColour = solidDirection == "BUY" ? color.green : color.red
         int solidStart = math.max(nz(zc_source_bar_index,bar_index),bar_index-500)
         array.push(sopPlanLines, line.new(solidStart,solidReference,bar_index+10,solidReference,color=solidColour,width=2,style=line.style_dashed))
-        array.push(sopPlanLabels, label.new(bar_index+10,solidReference,"SOLID "+solidDirection+" : "+str.tostring(solidReference, zc_fixed_gold ? format.mintick : "#.00"),style=label.style_label_left,color=solidColour,textcolor=color.white,size=size.small))
+        array.push(sopPlanLabels, label.new(bar_index+10,solidReference,"SOLID "+solidDirection+" : "+str.tostring(solidReference, zc_pair_sop ? format.mintick : "#.00"),style=label.style_label_left,color=solidColour,textcolor=color.white,size=size.small))
     if zc24_chart_ok and not na(zc_seq_completed)
         float[] levels = array.from(zc_seq_entry, draft_sl, zc_seq_tp1, zc_seq_tp2, zc_seq_tp3)
         string[] names = array.from("ENTRY SOP " + zc_seq_side, "SL SOP", "TP1 SOP", "TP2 SOP", "TP3 SOP")
         color[] colours = array.from(colEntry, colSL, colTP1, colTP2, colTP3)
-        if zc_fixed_gold
+        if zc_pair_sop
             array.push(levels, zc_gold_plan_tp4)
             array.push(levels, zc_gold_plan_tp5)
             array.push(names, "TP4 SOP")
@@ -1868,9 +1871,9 @@ if barstate.islast
             float level = array.get(levels, idx)
             color levelColour = array.get(colours, idx)
             array.push(sopPlanLines, line.new(planStart, level, bar_index+5, level, color=levelColour, width=2))
-            array.push(sopPlanLabels, label.new(bar_index+5, level, array.get(names,idx)+" : "+str.tostring(level, zc_fixed_gold ? format.mintick : "#.00"), style=label.style_label_left, color=levelColour, textcolor=color.black, size=size.normal))
+            array.push(sopPlanLabels, label.new(bar_index+5, level, array.get(names,idx)+" : "+str.tostring(level, zc_pair_sop ? format.mintick : "#.00"), style=label.style_label_left, color=levelColour, textcolor=color.black, size=size.normal))
     if dashOn and not na(dash_main)
-        table.cell(dash_main, 1, 11, na(zc_seq_completed) ? "TUNGGU SOP" : str.tostring(zc_seq_entry, zc_fixed_gold ? format.mintick : "#.00"), text_color=color.yellow, text_halign=text.align_left, text_size=dashSize)
+        table.cell(dash_main, 1, 11, na(zc_seq_completed) ? "TUNGGU SOP" : str.tostring(zc_seq_entry, zc_pair_sop ? format.mintick : "#.00"), text_color=color.yellow, text_halign=text.align_left, text_size=dashSize)
 plot(not na(zc_seq_completed) ? zc_seq_entry : na, "SOP Entry", display=display.data_window)
 plot(not na(zc_seq_completed) ? draft_sl : na, "SOP SL", display=display.data_window)
 plot(not na(zc_seq_completed) ? zc_seq_tp1 : na, "SOP TP1", display=display.data_window)
@@ -1881,22 +1884,22 @@ plot(zc_gold_plan_tp5, "SOP TP5", display=display.data_window)
 
 string zc_display_side = zc_pending_key != "" ? zc_pending_side : zc_seq_side
 int zc_display_at = zc_pending_key != "" ? zc_pending_at : zc_seq_trigger
-var table zc24_table = table.new(position.top_left,2,zc_fixed_gold ? 18 : 11,bgcolor=color.new(#091720,5),border_width=1)
+var table zc24_table = table.new(position.top_left,2,zc_pair_sop ? 18 : 11,bgcolor=color.new(#091720,5),border_width=1)
 f_tpRow(table panel, int row, string title, float distance, float level, color levelColor) =>
     table.cell(panel, 0, row, title + " · " + str.tostring(distance, "0.00"), text_color=levelColor)
     table.cell(panel, 1, row, na(level) ? "—" : str.tostring(level, format.mintick), text_color=color.white)
 if barstate.islast
     table.cell(zc24_table,0,0,"SOP BAHARU TF1",text_color=color.aqua)
-    table.cell(zc24_table,1,0,zc_fixed_gold ? "V7.18 SOLID Asal · 5 TP" : "V7.18 SOLID Asal",text_color=color.orange)
-    table.cell(zc24_table,0,1,zc_fixed_gold?"SOLID terakhir":"SOLID diterima",text_color=color.white)
-    table.cell(zc24_table,1,1,zc_fixed_gold?(zc_last_native_solid_side==""?"WAIT":zc_last_native_solid_side):(zc24_solid?zc_seq_side:"WAIT"),text_color=color.white)
+    table.cell(zc24_table,1,0,zc_pair_sop ? "V7.18 SOLID Asal · 5 TP" : "V7.18 SOLID Asal",text_color=color.orange)
+    table.cell(zc24_table,0,1,zc_pair_sop?"SOLID terakhir":"SOLID diterima",text_color=color.white)
+    table.cell(zc24_table,1,1,zc_pair_sop?(zc_last_native_solid_side==""?"WAIT":zc_last_native_solid_side):(zc24_solid?zc_seq_side:"WAIT"),text_color=color.white)
     table.cell(zc24_table,0,2,"Harga lepas SOLID",text_color=color.white)
     table.cell(zc24_table,1,2,zc24_price_past?"PASS":"WAIT",text_color=color.white)
     table.cell(zc24_table,0,3,"WT searah",text_color=color.white)
     table.cell(zc24_table,1,3,zn_wt?"PASS":"WAIT",text_color=color.white)
     table.cell(zc24_table,0,4,"HEMA searah",text_color=color.white)
     table.cell(zc24_table,1,4,zn_hema?"PASS":"WAIT",text_color=color.white)
-    bool showLiveEntry = zc_fixed_gold and zc_cycle_kind != "FOLLOWUP"
+    bool showLiveEntry = zc_pair_sop and zc_cycle_kind != "FOLLOWUP"
     bool livePricePast = curr_active and not na(curr_entry) and (curr_isBuy ? close > curr_entry : close < curr_entry)
     table.cell(zc24_table,0,5,showLiveEntry?"Harga live":"Candle entry",text_color=color.white)
     string liveEntryState = curr_active and not na(curr_entry) ? (curr_isBuy ? "BUY " : "SELL ") + str.tostring(curr_entry, format.mintick) + (livePricePast ? " · LEPAS" : " · TUNGGU") : "TIADA CALON"
@@ -1911,18 +1914,18 @@ if barstate.islast
     table.cell(zc24_table,1,9,"SEMAK MT5",text_color=color.white)
     table.cell(zc24_table,0,10,"Movement + HEMA Trend",text_color=color.white)
     table.cell(zc24_table,1,10,zc24_solid and zc_dashboard_entry_pass?"PASS":"WAIT",text_color=zc24_solid and zc_dashboard_entry_pass?color.lime:color.orange)
-    if zc_fixed_gold
+    if zc_pair_sop
         bool hasPlan = not na(zc_seq_completed)
         string hemaTrend = is_hema_bull ? "BUY" : is_hema_bear ? "SELL" : "NEUTRAL"
         table.cell(zc24_table, 0, 16, "Trend HEMA live", text_color=color.white)
         table.cell(zc24_table, 1, 16, hemaTrend, text_color=is_hema_bull ? color.lime : is_hema_bear ? color.red : color.gray)
         table.cell(zc24_table, 0, 17, "Arah pelan SL/TP", text_color=color.white)
         table.cell(zc24_table, 1, 17, hasPlan ? zc_seq_side : "—", text_color=color.white)
-        f_tpRow(zc24_table, 11, "TP1", zc_gold_tp1, hasPlan ? zc_seq_tp1 : na, colTP1)
-        f_tpRow(zc24_table, 12, "TP2", zc_gold_tp2, hasPlan ? zc_seq_tp2 : na, colTP2)
-        f_tpRow(zc24_table, 13, "TP3", zc_gold_tp3, hasPlan ? zc_seq_tp3 : na, colTP3)
-        f_tpRow(zc24_table, 14, "TP4", zc_gold_tp4, zc_gold_plan_tp4, colTP4)
-        f_tpRow(zc24_table, 15, "TP5", zc_gold_tp5, zc_gold_plan_tp5, colTP5)
+        f_tpRow(zc24_table, 11, "TP1", zc_btc ? math.abs(zc_seq_tp1-zc_seq_entry) : zc_gold_tp1, hasPlan ? zc_seq_tp1 : na, colTP1)
+        f_tpRow(zc24_table, 12, "TP2", zc_btc ? math.abs(zc_seq_tp1-zc_seq_entry)*2 : zc_gold_tp2, hasPlan ? zc_seq_tp2 : na, colTP2)
+        f_tpRow(zc24_table, 13, "TP3", zc_btc ? math.abs(zc_seq_tp1-zc_seq_entry)*3 : zc_gold_tp3, hasPlan ? zc_seq_tp3 : na, colTP3)
+        f_tpRow(zc24_table, 14, "TP4", zc_btc ? math.abs(zc_seq_tp1-zc_seq_entry)*4 : zc_gold_tp4, zc_gold_plan_tp4, colTP4)
+        f_tpRow(zc24_table, 15, "TP5", zc_btc ? math.abs(zc_seq_tp1-zc_seq_entry)*5 : zc_gold_tp5, zc_gold_plan_tp5, colTP5)
 
 
 f_num(float value)=>
@@ -1953,7 +1956,7 @@ bool zc24_closed_now = zc24_completed and not xc_full_event_sent
 string zc24_exit_stage = zc24_completed ? "CLOSED" : zc24_half_armed ? "WAIT_YELLOW" : xc_active ? "HOLD" : "IDLE"
 string zc24_exit_action = zc24_closed_now ? (zc24_close_type == "EMERGENCY" ? "EXIT_ALL" : zc24_close_type == "OPPOSITE_YELLOW" ? "EXIT_REMAINING" : "EXIT_SL") : zc24_completed ? "IDLE" : zc24_half_armed and not xc_half_event_sent ? "CLOSE_50_NOW" : zc24_half_armed ? "WAIT_OPPOSITE_YELLOW" : xc_active ? "HOLD" : "IDLE"
 string zc24_yellow_type = zc24_opposite_yellow ? (xc_buy ? "BEARISH_YELLOW" : "BULLISH_YELLOW") : "NONE"
-string zc24_sl_label = zc24_completed ? "CLOSED" : not xc_active ? "IDLE" : zc24_lock_stage == 4 ? "TP3_LOCKED" : zc24_lock_stage == 3 ? "TP2_LOCKED" : zc24_lock_stage == 2 ? "TP1_LOCKED" : zc24_lock_stage == 1 ? "ENTRY_PLUS_150" : "INITIAL"
+string zc24_sl_label = zc24_completed ? "CLOSED" : not xc_active ? "IDLE" : zc_btc and zc24_lock_stage == 6 ? "TP5_LOCKED" : zc_btc and zc24_lock_stage == 5 ? "TP4_LOCKED" : zc24_lock_stage == 4 ? "TP3_LOCKED" : zc24_lock_stage == 3 ? "TP2_LOCKED" : zc24_lock_stage == 2 ? "TP1_LOCKED" : zc24_lock_stage == 1 ? (zc_btc ? "ENTRY_BE" : "ENTRY_PLUS_150") : "INITIAL"
 int zc24_remaining = zc24_completed ? 0 : zc24_half_armed ? 50 : xc_active ? 100 : 0
 // Retry the same immutable event at most three times within its original 60s.
 // No HTTP acknowledgement is available in Pine. Deduplication happens on server.
@@ -1988,12 +1991,12 @@ if array.size(zc_path_times)>0
     for zc_i = 0 to array.size(zc_path_times)-1
         array.push(zc_path_parts,"["+str.tostring(array.get(zc_path_times,zc_i))+","+f_num(array.get(zc_path_prices,zc_i))+"]")
 string zc_reentry_json = "{\"parentQualifiedAt\":"+f_int(zc_parent_qualified)+",\"previousHigh\":"+f_num(high[1])+",\"previousLow\":"+f_num(low[1])+",\"fastPrevious\":"+f_num(he1[1])+",\"slowPrevious\":"+f_num(he2[1])+",\"wtGapPrevious\":"+f_num(math.abs(wt1[1]-wt2[1]))+",\"pricePath\":["+array.join(zc_path_parts,",")+"]}"
-string zs_reason = zs_chop ? (zs_atr > 4.5 ? "HIGH_ATR_REVERSALS" : "LOW_ATR_REVERSALS") : "NONE"
+string zs_reason = zs_chop ? (zs_atr > reversalAtrHigh ? "HIGH_ATR_REVERSALS" : "LOW_ATR_REVERSALS") : "NONE"
 string zs_json = "{\"version\":\"TF1_ATR_REVERSALS_V2\",\"barTime\":"+f_int(zs_last_bar)+",\"ready\":"+f_bool(zs_ready)+",\"chopBlocked\":"+f_bool(zs_chop)+",\"atr\":"+f_num(zs_atr)+",\"flips\":"+str.tostring(zs_flips)+",\"reason\":"+f_quote(zs_reason)+",\"event\":"+f_quote(zs_event)+"}"
 string zn_reentry_proof = "{\"version\":\"CLOSED_PAUSE_RESUME_V2\",\"parentQualifiedAt\":"+f_int(zc_parent_qualified)+",\"virtualClosedAt\":"+f_int(zn_event_reset_at)+",\"restAt\":"+f_int(zn_event_rest_at)+",\"restKind\":"+f_quote(zn_event_rest_kind)+",\"pullbackAtrMinimum\":"+f_num(zn_pullback)+",\"sidewaysAtrMaximum\":"+f_num(zn_sideways)+",\"confirmed\":"+f_bool(barstate.isconfirmed)+",\"barTime\":"+f_int(time)+",\"closedAt\":"+f_int(time_close)+",\"previousHigh\":"+f_num(high[1])+",\"previousLow\":"+f_num(low[1])+",\"open\":"+f_num(open)+",\"close\":"+f_num(close)+",\"requiresMt5Flat\":true}"
 string zn_solid_evidence = "{\"version\":\"NATIVE_SOLID_LABEL_V1\",\"barTime\":"+f_int(time)+",\"basis\":"+f_num(basis)+",\"rsi\":"+f_num(rsi_val)+",\"pulse\":"+f_bool(zc_seq_pulse)+"}"
 string zn_yellow_evidence = "{\"version\":\"BJ_OPPOSITE_YELLOW_V1\",\"barTime\":"+f_int(time)+",\"fast\":"+f_num(v2_anT3Average)+",\"slow\":"+f_num(v2_nT3Average)+",\"close\":"+f_num(close)+",\"confirmed\":"+f_bool(barstate.isconfirmed)+"}"
-string zc24_meta_json = "{\"solidEntryTick\":"+zc_tick_meta+",\"yellowExit\":"+zn_yellow_evidence+",\"nativeSolid\":"+zn_solid_evidence+",\"entryCandleVersion\":\"TF1_NATIVE_CANDLE_DIRECTION_V1\",\"decisionTimingVersion\":\"TF1_BAR_CLOSE_V1\",\"decisionBarCloseAt\":" + str.tostring(time_close) + ",\"entryRuleVersion\":\"TF1_SOLID_RIBBON_V1\",\"scriptRevision\":\"TF1-NATIVE-SOLID-V7.18-ORIGINAL\",\"entryPolicyVersion\":\"PINE_NATIVE_SOLID_ENTRY_V7\",\"riskPlanVersion\":"+f_quote(zc_fixed_gold ? "TF1_XAU_FIXED_300_150_300_450_600_800_V5" : "TF1_PINE_ATR8_SL4_TP150_250_350_CAPS_V3")+",\"exitLockVersion\":"+f_quote(zc_fixed_gold ? "TF1_XAU_FIXED_STEPLOCK_V5" : "PINE_STEPLOCK_150_TP3_PLUS3_V1")+",\"entryDeliveryVersion\":\"FIXED_EVENT_RETRY_V1\",\"solidStateReason\":" + f_quote(zc_hold_reason) + ",\"entryAttempt\":" + str.tostring(zc24_entry_attempts+1) + ",\"reentryPolicyVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"lifecycleVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"cycleKind\":"+f_quote(zc_cycle_kind)+",\"sourceSetupAt\":"+f_int(zc_source_setup_at)+",\"reentryContext\":"+zn_reentry_proof+",\"planMode\":" + f_quote(zc_seq_plan_mode) + ",\"nativeExitAll\":" + f_bool(zc_close_all_pulse or zc_partial_pulse) + ",\"solidSide\":" + f_quote(zc_seq_side) + ",\"solidAtTrigger\":{\"passed\":" + f_int(zc80_trigger_passed) + ",\"hema40\":" + f_bool(zc80_trigger_hema40) + "},\"solidHoldActive\":" + f_bool(zc_hold_active) + ",\"solidClosedAt\":" + f_int(zc_hold_closed_at) + ",\"atrPeriod\":8,\"riskTick\":" + f_num(syminfo.mintick) + ",\"riskAtrReference\":" + f_num(zc_seq_risk) + ",\"solidEligible\":" + f_bool(zc80_eligible) + ",\"solidTriggeredAt\":" + f_int(zc_seq_trigger) + ",\"sourceEntry\":" + f_num(zc_seq_source) + ",\"completedAt\":" + f_int(zc_seq_completed) + ",\"completionPrice\":" + f_num(zc_seq_entry) + ",\"entryEvent\":" + f_bool(zc24_event) + ",\"entryAuthorizedAt\":" + (zc24_event or zc24_tick_event ? str.tostring(zc_seq_completed) : "null") + ",\"setupAt\":" + f_int(zc_seq_bar) + ",\"dashboardAi\":" + zc_seq_ai + "}"
+string zc24_meta_json = "{\"solidEntryTick\":"+zc_tick_meta+",\"yellowExit\":"+zn_yellow_evidence+",\"nativeSolid\":"+zn_solid_evidence+",\"entryCandleVersion\":\"TF1_NATIVE_CANDLE_DIRECTION_V1\",\"decisionTimingVersion\":\"TF1_BAR_CLOSE_V1\",\"decisionBarCloseAt\":" + str.tostring(time_close) + ",\"entryRuleVersion\":\"TF1_SOLID_RIBBON_V1\",\"scriptRevision\":\"TF1-NATIVE-SOLID-V7.18-ORIGINAL\",\"entryPolicyVersion\":\"PINE_NATIVE_SOLID_ENTRY_V7\",\"riskPlanVersion\":"+f_quote(zc_fixed_gold ? "TF1_XAU_FIXED_300_150_300_450_600_800_V5" : zc_btc ? "BTC_ATR8_STEPLOCK_V1" : "TF1_PINE_ATR8_SL4_TP150_250_350_CAPS_V3")+",\"exitLockVersion\":"+f_quote(zc_fixed_gold ? "TF1_XAU_FIXED_STEPLOCK_V5" : zc_btc ? "BTC_ATR8_STEPLOCK_V1" : "PINE_STEPLOCK_150_TP3_PLUS3_V1")+",\"entryDeliveryVersion\":\"FIXED_EVENT_RETRY_V1\",\"solidStateReason\":" + f_quote(zc_hold_reason) + ",\"entryAttempt\":" + str.tostring(zc24_entry_attempts+1) + ",\"reentryPolicyVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"lifecycleVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"cycleKind\":"+f_quote(zc_cycle_kind)+",\"sourceSetupAt\":"+f_int(zc_source_setup_at)+",\"reentryContext\":"+zn_reentry_proof+",\"planMode\":" + f_quote(zc_seq_plan_mode) + ",\"nativeExitAll\":" + f_bool(zc_close_all_pulse or zc_partial_pulse) + ",\"solidSide\":" + f_quote(zc_seq_side) + ",\"solidAtTrigger\":{\"passed\":" + f_int(zc80_trigger_passed) + ",\"hema40\":" + f_bool(zc80_trigger_hema40) + "},\"solidHoldActive\":" + f_bool(zc_hold_active) + ",\"solidClosedAt\":" + f_int(zc_hold_closed_at) + ",\"atrPeriod\":8,\"riskTick\":" + f_num(syminfo.mintick) + ",\"riskAtrReference\":" + f_num(zc_seq_risk) + ",\"solidEligible\":" + f_bool(zc80_eligible) + ",\"solidTriggeredAt\":" + f_int(zc_seq_trigger) + ",\"sourceEntry\":" + f_num(zc_seq_source) + ",\"completedAt\":" + f_int(zc_seq_completed) + ",\"completionPrice\":" + f_num(zc_seq_entry) + ",\"entryEvent\":" + f_bool(zc24_event) + ",\"entryAuthorizedAt\":" + (zc24_event or zc24_tick_event ? str.tostring(zc_seq_completed) : "null") + ",\"setupAt\":" + f_int(zc_seq_bar) + ",\"dashboardAi\":" + zc_seq_ai + "}"
 
 string[] zc24_parts = array.new_string()
 array.push(zc24_parts, f_quote(zc24_signal_symbol))

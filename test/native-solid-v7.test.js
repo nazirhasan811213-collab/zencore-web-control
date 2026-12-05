@@ -61,9 +61,9 @@ test('XAUUSD M1 initial entry uses the native SOLID condition during the live ca
  a.match(script,/float draft_entry = close/);
  a.match(script,/TF1_XAU_FIXED_STEPLOCK_V5/);
  a.doesNotMatch(script,/zc_retest_|TF1_XAU_FIXED_STEPLOCK_V6/);
- a.match(script,/if zc_fixed_gold and current_condition == 1 and max_alert_level == 0/);
- a.match(script,/else if is_in_profit and wt1 > wt2 and close > basis and \(zc_fixed_gold or is_hema_bull\)/);
- a.match(script,/else if is_in_profit and wt1 < wt2 and close < basis and \(zc_fixed_gold or is_hema_bear\)/);
+ a.match(script,/if zc_pair_sop and current_condition == 1 and max_alert_level == 0/);
+ a.match(script,/else if is_in_profit and wt1 > wt2 and close > basis and \(zc_pair_sop or is_hema_bull\)/);
+ a.match(script,/else if is_in_profit and wt1 < wt2 and close < basis and \(zc_pair_sop or is_hema_bear\)/);
  a.doesNotMatch(script,/zc_cross_from/);
  a.match(script,/bool zc24_tick_event = barstate\.isrealtime and zc_gold_initial and zc_gold_solid_tick/);
  a.doesNotMatch(script,/zc_split_open|zc_split_close|zc_split_abort/);
@@ -256,4 +256,42 @@ for (const version of [1,2,3,4,5]) for (const side of ['BUY','SELL']) test(`Fixe
  a.equal(cp.status,0,cp.stderr);const fields=JSON.parse(cp.stdout);
  a.equal(fields.exitLockVersion,lock);
  for(const key of Object.keys(plan))a.equal(Number(fields[key]),plan[key]);
+});
+
+for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf} ${side} keeps the SOLID trigger and shares the ATR ladder across Pine consumers`,async()=>{
+ const {f,sign}=native('1',side);
+ const L=require('../pine-direct-entry'),entry=64000,unit=30.25,p=Number(tf)*60000;
+ const bar=Math.floor(Date.now()/p)*p,at=bar+30000,source=entry-sign;
+ Object.assign(f.batch,{timeframe:tf,feedVersion:`TF${tf}_REALTIME_V1`,emittedAt:at,confirmed:false});
+ const expected={entry,sl:entry-sign*unit,tp1:entry+sign*unit,tp2:entry+sign*2*unit,
+  tp3:entry+sign*3*unit,tp4:entry+sign*4*unit,tp5:entry+sign*5*unit};
+ Object.assign(f.row,{0:'BTCUSD',1:bar,6:entry,10:entry-sign,11:entry,12:source,
+  21:30.24,22:entry,23:expected.sl,24:expected.sl,25:expected.tp1,26:expected.tp2,27:expected.tp3});
+ Object.assign(f.row[66],{setupAt:bar,solidTriggeredAt:at,sourceEntry:source,entryEvent:false,completionPrice:entry,
+  entryAuthorizedAt:at,completedAt:at,planMode:'ATR8',atrPeriod:8,riskAtrReference:30.24,riskTick:.25,
+  riskPlanVersion:L.BTC_ATR_LOCK,exitLockVersion:L.BTC_ATR_LOCK,nativeSolid:{pulse:true,barTime:bar,basis:source,rsi:50},
+  solidEntryTick:{setupAt:bar-p,trigger:L.SOLID_ORIGINAL_ENTRY_TRIGGER}});
+ delete require.cache[require.resolve('../tf2-ribbon-market-hub')];
+ const [m]=require('../tf2-ribbon-market-hub').ingest(f.batch,at);
+ a.equal(m.strategyNormal.state,'READY');
+ const d=L.decision(m);
+ a.equal(d.snapshot.exitLockVersion,L.BTC_ATR_LOCK);
+ a.equal(L.decision({...m,symbol:'XAUUSD'}),null);
+ a.equal(L.decision({...m,tp2:expected.tp2+sign}),null);
+ a.equal(L.decision({...m,setupMeta:{...m.setupMeta,riskAtrReference:unit*10}}),null);
+ const setup=require('../auto-trade-core').buildSetupCommand(m,{capitalUsd:500,lotPerLayer:.01,layers:2,symbols:['BTCUSD']},null,at);
+ a.ok(setup);
+ const cmd={id:'btc-test',type:'PLACE_SETUP',expiresAt:L.NO_DEADLINE,payload:setup.payload};
+ a.ok(require('../pine-position-plan').valid(cmd));
+ const result=require('child_process').spawnSync('python3',['-c',
+  "import json,sys;sys.path.insert(0,'ea-local-connector');from protocol import command_fields;print(json.dumps(command_fields(json.load(sys.stdin),{'account':'123','server':'TEST','tradeMode':'DEMO'})))"],
+  {input:JSON.stringify(cmd),encoding:'utf8'});
+ a.equal(result.status,0,result.stderr);
+ a.equal(JSON.parse(result.stdout).exitLockVersion,L.BTC_ATR_LOCK);
+ a.deepEqual(require('../indicator-chart-core').planOverlay(m).plan,expected);
+ const alerts=new (require('../analysis-alert-service').AnalysisAlerts)();alerts.ready=true;
+ await alerts.record(m);
+ const event=alerts.events.find(e=>e.kind==='ENTRY');
+ a.deepEqual(event.telegramPlan,expected);
+ a.match(require('../analysis-telegram').telegramMessage(event),/BTCUSD.*V7\.18/);
 });

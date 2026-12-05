@@ -17,6 +17,7 @@ TF1_FIVE_TARGETS_V4_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V4'
 TF1_FIVE_TARGETS_V5_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V5'
 TF1_SOLID_RETEST_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V6'
 TF1_SOLID_SPLIT_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V7'
+BTC_ATR_EXIT = 'BTC_ATR8_STEPLOCK_V1'
 TF3_FIXED_EXIT = 'TF3_XAU_FIXED_STEPLOCK_V1'
 TF1_SOLID_SPLIT = 'TF1_SOLID_SPLIT_V1'
 TF1_FIXED_EXIT_TARGETS = {
@@ -234,7 +235,19 @@ def command_fields(command, identity):
                         for key, distance in zip(('sl','tp1','tp2','tp3'), (sl_distance,*fixed_targets)):
                             if abs(float(number(payload[key]))-(entry+sign*distance)) > 1e-6:
                                 raise ValueError('ANALYSIS_PRICE_MISMATCH')
-                    if not fixed_targets and not (snap.get('executionPolicy')=='PINE_DIRECT_FILL_GAP4_V1' and snap.get('exitLockVersion')=='MT5_FILL_STEPLOCK') and snap.get('exitLockVersion')!='PINE_STEPLOCK_150_TP3_PLUS3_V1' and not (snap.get('exitLockVersion')=='PINE_STEPLOCK_BE_TF15_V1' and mode=='TF15_INTRA' and execution_tf=='15' and snap.get('analysisSopVersion')=='NORMAL_20261001_TF15_RIBBON_V1'): raise ValueError('EXIT_POLICY_REJECTED')
+                    btc_atr = lock_version == BTC_ATR_EXIT
+                    if btc_atr:
+                        if symbol != 'BTCUSD' or execution_tf not in ('1','3') or mode != 'TF2_SCALPING' or snap.get('executionPolicy') != 'PINE_DIRECT_FILL_GAP4_V1':
+                            raise ValueError('EXIT_POLICY_REJECTED')
+                        entry, sl, tp1, tp2, tp3 = (float(number(payload[k])) for k in ('entry','sl','tp1','tp2','tp3'))
+                        sign = 1 if payload['side'] == 'BUY' else -1
+                        unit = sign * (tp1-entry)
+                        if min(entry, sl, tp3, unit) <= 0 or (sign < 0 and entry <= 6*unit) or any(
+                            abs(level - (entry + sign * unit * step)) > 1e-6
+                            for level, step in ((sl,-1),(tp2,2),(tp3,3))
+                        ):
+                            raise ValueError('ANALYSIS_PRICE_MISMATCH')
+                    if not fixed_targets and not btc_atr and not (snap.get('executionPolicy')=='PINE_DIRECT_FILL_GAP4_V1' and snap.get('exitLockVersion')=='MT5_FILL_STEPLOCK') and snap.get('exitLockVersion')!='PINE_STEPLOCK_150_TP3_PLUS3_V1' and not (snap.get('exitLockVersion')=='PINE_STEPLOCK_BE_TF15_V1' and mode=='TF15_INTRA' and execution_tf=='15' and snap.get('analysisSopVersion')=='NORMAL_20261001_TF15_RIBBON_V1'): raise ValueError('EXIT_POLICY_REJECTED')
                     fields['exitLockVersion']=snap['exitLockVersion']
             if snap.get('executionPolicy')=='PINE_DIRECT_FILL_GAP4_V1':
                 if snap.get('maxEntryGap')!=4 or execution_tf not in ('1','2','3','15'):raise ValueError('DIRECT_POLICY_REJECTED')
@@ -322,6 +335,7 @@ def heartbeat(fields, selected_identity, now_ms=None):
       'accountMask':'****'+fields['account'][-4:].zfill(2),
       'serverMask':'****'+(re.sub(r'[^A-Za-z0-9._-]','',fields['server'])[-8:] if len(re.sub(r'[^A-Za-z0-9._-]','',fields['server']))>=2 else hashlib.sha256(fields['server'].encode()).hexdigest()[-8:]),
       'brokerMask':'****MT5', 'tradeMode':fields['tradeMode'], 'connectorVersion':(VERSION if fields.get('accountBindingVersion')=='ACCOUNT_SESSION_V1' else '1.3.0-ea-local') if fields.get('strategyExecutionVersion')=='TF2_TF15_V1' else ('1.1.0-ea-local' if fields.get('exitPolicyVersion')=='TF2_TIGHT_SL_3C_V1' else '1.0.0-ea-local'),
+      'btcAtrExitVersion': BTC_ATR_EXIT if fields.get('btcAtrExitVersion') == BTC_ATR_EXIT else None,
       'tf3FixedExitVersion': TF3_FIXED_EXIT if fields.get('tf3FixedExitVersion') == TF3_FIXED_EXIT else None,
       'connectorBuild':CONNECTOR_BUILD, 'm3SolidVersion':fields.get('m3SolidVersion'), 'eaVersion':fields.get('eaVersion','UNKNOWN'), 'terminalBuild':fields['terminalBuild'], 'terminalTradeAllowed':fields['terminalTradeAllowed']=='1',
       'accountTradeAllowed':fields['accountTradeAllowed']=='1', 'expertTradeAllowed':fields['expertTradeAllowed']=='1',

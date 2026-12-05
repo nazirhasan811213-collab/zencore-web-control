@@ -51,11 +51,11 @@ function ingest(batch,now=Date.now()){
   if(d.symbol==='BTCUSD' && d.setupMeta?.entryPolicyVersion==='PINE_NATIVE_SOLID_ENTRY_V7'){
    const side=d.setupMeta.solidSide, sign=side==='BUY'?1:side==='SELL'?-1:0;
    const [entry,sl,tp1,tp2,tp3]=[d.normal3Entry,d.initialSl,d.tp1,d.tp2,d.tp3];
-   if(sign && [entry,sl,tp1,tp2,tp3].every(x=>Number.isFinite(x)&&x>0) &&
+   if(![d.setupMeta.riskPlanVersion,d.setupMeta.exitLockVersion].includes(S.BTC_ATR_LOCK)&&sign && [entry,sl,tp1,tp2,tp3].every(x=>Number.isFinite(x)&&x>0) &&
       [entry-sl,tp1-entry,tp2-tp1,tp3-tp2].every(x=>sign*x>0)){
     n.plan={side,entry,sl,tp1,tp2,tp3};
-    if(require('./pine-direct-entry').decision(d))n.state='READY';
    }
+   if(n.plan&&require('./pine-direct-entry').decision(d))n.state='READY';
   }
   const m={...d,price:d.close,sourceBarTime:d.time,feedMode:batch.confirmed?'BAR-CLOSE':'INTRABAR',strategyNormal:n,positionManagement:{action:d.nativeChartExitAll?'EXIT_ALL':d.positionExitAction,reason:d.nativeChartExitAll?'Native chart close signal':d.exitReason,slMoveTriggered:d.slMoveTriggered,slMoveAction:d.slMoveAction,activeSl:d.activeSl,slLockLabel:d.slLockLabel}};
   require('./indicator-chart-history').history.observe(m,now);
