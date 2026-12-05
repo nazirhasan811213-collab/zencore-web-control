@@ -741,6 +741,18 @@ test('HTTP auth flow protects pages, analysis APIs and the MT5 control plane', {
     assert.equal((await changed.json()).changed,true);
     assert.equal((await fetch(BASE+'/auth/me',{headers:{Cookie:clientResetCookie}})).status,401);
     assert.equal((await jsonRequest('/auth/login','POST',{...registration,password:reset.newPassword})).status,200);
+
+    const ibResetPath=`/api/admin/ibs/${ib.code}/password`;
+    const ibReset={adminPassword:'AdminFixture2026!',newPassword:'IbResetFixture2026!',confirmPassword:'IbResetFixture2026!'};
+    assert.equal((await jsonRequest(ibResetPath,'POST',ibReset,ibCookie)).status,403);
+    assert.equal((await jsonRequest('/api/admin/ibs/nazir/password','POST',ibReset,adminCookie)).status,403);
+    assert.equal((await jsonRequest(ibResetPath,'POST',{...ibReset,adminPassword:'WrongPassword!'},adminCookie)).status,401);
+    const ibResetResult=await jsonRequest(ibResetPath,'POST',ibReset,adminCookie);
+    assert.equal(ibResetResult.status,200);
+    assert.equal((await ibResetResult.json()).changed,true);
+    assert.equal((await fetch(BASE+'/auth/me',{headers:{Cookie:ibCookie}})).status,401);
+    assert.equal((await jsonRequest('/auth/login','POST',{email:ib.email,password:ibReset.newPassword})).status,200);
+
   } finally {
     await stopServer(child);
   }

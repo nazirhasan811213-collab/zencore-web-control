@@ -974,6 +974,21 @@ async function handleManagementApi(req, res, pathname, session) {
         const created = await authState.service.createIb(session.user, body);
         return sendJson(res, 201, { ok: true, ...created });
       }
+      const adminIbPasswordMatch = pathname.match(/^\/api\/admin\/ibs\/([a-z0-9_-]{2,48})\/password$/i);
+      if (req.method === 'POST' && adminIbPasswordMatch) {
+        if (!requestOriginAllowed(req)) return sendJson(res, 403, { ok:false, error:'Permintaan tidak dibenarkan.' });
+        const body = await parseApiJson(req, res);
+        if (body === null) return;
+        const key=attemptKey(req, '/api/admin/ibs/password', session.user.id);
+        const limit=consumeAttempt(key);
+        if (!limit.allowed) return sendJson(res, 429, { ok:false, error:'Terlalu banyak cubaan. Cuba lagi sebentar.' },
+          { 'Retry-After': String(limit.retryAfter) });
+        await authState.service.resetAdminIbPassword(session.user, adminIbPasswordMatch[1], body);
+        authAttempts.delete(key);
+        return sendJson(res, 200, {
+          ok:true, changed:true, message:'Kata laluan akaun IB telah ditetapkan semula. Semua sesi IB telah ditamatkan.'
+        });
+      }
       const ibStatusMatch = pathname.match(/^\/api\/admin\/ibs\/([0-9a-f-]{36})\/status$/i);
       if (req.method === 'PATCH' && ibStatusMatch) {
         if (!requestOriginAllowed(req)) {
