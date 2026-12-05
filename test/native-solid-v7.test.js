@@ -260,7 +260,7 @@ for (const version of [1,2,3,4,5]) for (const side of ['BUY','SELL']) test(`Fixe
 
 for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf} ${side} keeps the SOLID trigger and shares the ATR ladder across Pine consumers`,async()=>{
  const {f,sign}=native('1',side);
- const L=require('../pine-direct-entry'),entry=64000,unit=22.75,p=Number(tf)*60000;
+ const L=require('../pine-direct-entry'),entry=64000,unit=15,p=Number(tf)*60000;
  const bar=Math.floor(Date.now()/p)*p,at=bar+30000,source=entry-sign;
  Object.assign(f.batch,{timeframe:tf,feedVersion:`TF${tf}_REALTIME_V1`,emittedAt:at,confirmed:false});
  const expected={entry,sl:entry-sign*unit,tp1:entry+sign*unit,tp2:entry+sign*2*unit,
@@ -295,5 +295,5 @@ for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf
  a.deepEqual(event.telegramPlan,expected);
  const message=require('../analysis-telegram').telegramMessage(event);
  a.match(message,/BTCUSD.*V7\.18/);
- a.match(message,/USD 22\.75 lagi selepas TP5/);
+ a.match(message,/USD 15\.00 lagi selepas TP5/);
 });
