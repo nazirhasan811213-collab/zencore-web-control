@@ -160,7 +160,7 @@ function originalSolidMessage(e,p,time){
   'PANDUAN ZENCORE',
   'Semak harga semasa dan SL di MT5. Jika harga sudah melepasi TP1, tunggu setup baharu.',
   'StepLock Pine: TP1 → SL ke entry, TP2–TP5 → SL ke TP sebelumnya.',
-  e.symbol==='BTCUSD'?'Selepas 1 ATR lagi melepasi TP5, SL ke TP5.':'Selepas TP5 + USD 3.00 searah, SL ke TP5.', '',
+  e.symbol==='BTCUSD'?`Apabila harga bergerak USD ${price(Math.abs(p.tp1-p.entry))} lagi selepas TP5, SL ke TP5.`:'Selepas TP5 + USD 3.00 searah, SL ke TP5.', '',
   ...(e.time-s.authorizedAt>10000 ? ['Lewat diterima. Semak semula harga dan setup semasa.'] : []),
   'Status: Signal Pine • Menunggu pengesahan posisi MT5.',
   `🕒 ${time} MYT • ZC-${e.id}`

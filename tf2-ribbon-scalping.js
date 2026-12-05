@@ -18,12 +18,12 @@ const FIVE_TARGETS_V3_RISK='TF1_XAU_FIXED_300_150_350_450_600_800_V3',FIVE_TARGE
 const FIVE_TARGETS_V4_RISK='TF1_XAU_FIXED_300_150_350_450_600_800_V4',FIVE_TARGETS_V4_LOCK='TF1_XAU_FIXED_STEPLOCK_V4';
 const FIVE_TARGETS_V5_RISK='TF1_XAU_FIXED_300_150_300_450_600_800_V5',FIVE_TARGETS_V5_LOCK='TF1_XAU_FIXED_STEPLOCK_V5';
 const SOLID_RETEST_RISK='TF1_XAU_FIXED_300_150_300_450_600_800_V6',SOLID_RETEST_LOCK='TF1_XAU_FIXED_STEPLOCK_V6';
-const BTC_ATR_LOCK='BTC_ATR8_STEPLOCK_V1';
+const BTC_ATR_LOCK='BTC_ATR8_STEPLOCK_V1', BTC_ATR_STEP_MULTIPLIER=0.75;
 function btcPlanPass(side,p={},meta={}){
  const sign=side==='BUY'?1:side==='SELL'?-1:0;
  const tick=meta.riskTick,atr=meta.riskAtrReference;
  if(!sign||meta.atrPeriod!==8||![tick,atr,p.entry,p.sl,p.tp1,p.tp2,p.tp3].every(x=>Number.isFinite(x)&&x>0))return false;
- const unit=Math.max(tick,Math.round(atr/tick)*tick);
+ const unit=Math.max(tick,Math.round(atr*BTC_ATR_STEP_MULTIPLIER/tick)*tick);
  const tolerance=Math.min(tick/10,1e-6);
  return (sign>0||p.entry>6*unit)&&['sl','tp1','tp2','tp3'].every((k,i)=>Math.abs(p[k]-(p.entry+sign*unit*(i||-1)))<=tolerance);
 }

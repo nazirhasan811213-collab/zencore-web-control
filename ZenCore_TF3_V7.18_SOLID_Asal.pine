@@ -384,8 +384,8 @@ price_cross_ema9_down  = ta.crossunder(close, ema9)
 price_cross_entry_up   = ta.crossover(close, curr_entry)
 price_cross_entry_down = ta.crossunder(close, curr_entry)
 
-// Every BTC rung uses the ATR unit of the qualifying candle, aligned to its tick.
-float btcAtrStep = math.max(syminfo.mintick,math.round_to_mintick(atr))
+// Every BTC rung uses 75% of the qualifying candle ATR, rounded to the tick size.
+float btcAtrStep = math.max(syminfo.mintick,math.round_to_mintick(atr*0.75))
 // Relative volatility keeps the informational reversal readout meaningful on BTC.
 float btcAtrBaseline = ta.sma(atr,50)
 float reversalAtrHigh = zc_btc ? btcAtrBaseline * 1.5 : 4.5
