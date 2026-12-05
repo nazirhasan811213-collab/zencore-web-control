@@ -268,7 +268,7 @@ for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf
  Object.assign(f.row,{0:'BTCUSD',1:bar,6:entry,10:entry-sign,11:entry,12:source,
   21:30.24,22:entry,23:expected.sl,24:expected.sl,25:expected.tp1,26:expected.tp2,27:expected.tp3});
  Object.assign(f.row[66],{setupAt:bar,solidTriggeredAt:at,sourceEntry:source,entryEvent:false,completionPrice:entry,
-  entryAuthorizedAt:at,completedAt:at,planMode:'ATR8',atrPeriod:8,riskAtrReference:30.24,riskTick:.25,
+  entryAuthorizedAt:at,completedAt:at,planMode:'ATR14',atrPeriod:14,riskAtrReference:30.24,riskTick:.25,
   riskPlanVersion:L.BTC_ATR_LOCK,exitLockVersion:L.BTC_ATR_LOCK,nativeSolid:{pulse:true,barTime:bar,basis:source,rsi:50},
   solidEntryTick:{setupAt:bar-p,trigger:L.SOLID_ORIGINAL_ENTRY_TRIGGER}});
  delete require.cache[require.resolve('../tf2-ribbon-market-hub')];
@@ -276,6 +276,9 @@ for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf
  a.equal(m.strategyNormal.state,'READY');
  const d=L.decision(m);
  a.equal(d.snapshot.exitLockVersion,L.BTC_ATR_LOCK);
+ a.equal(d.snapshot.confirmationEvidence.atrPeriod,14);
+ a.equal(L.decision({...m,setupMeta:{...m.setupMeta,atrPeriod:8}}),null);
+ a.equal(L.decision({...m,setupMeta:{...m.setupMeta,exitLockVersion:'BTC_ATR8_STEPLOCK_V1',riskPlanVersion:'BTC_ATR8_STEPLOCK_V1',solidEntryTick:null},entryEvent:true}),null);
  a.equal(L.decision({...m,symbol:'XAUUSD'}),null);
  a.equal(L.decision({...m,tp2:expected.tp2+sign}),null);
  a.equal(L.decision({...m,setupMeta:{...m.setupMeta,riskAtrReference:unit*10}}),null);
