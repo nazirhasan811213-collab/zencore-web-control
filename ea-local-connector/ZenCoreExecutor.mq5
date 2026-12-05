@@ -10,7 +10,7 @@
 #property description "ZenCore local executor: no WebRequest, DLL or Python API. REAL and DEMO."
 #include <Trade/Trade.mqh>
 CTrade trade;
-const string BTC_ATR_LOCK="BTC_ATR14_STEPLOCK_V1";
+const string BTC_ATR_LOCK="BTC_ATR_STEPLOCK_V2";
 const string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7";
 const string SOLID_SPLIT_FILE="pending-solid-m1.tsv";

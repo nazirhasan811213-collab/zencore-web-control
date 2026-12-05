@@ -6,7 +6,7 @@ from pathlib import Path
 
 CPP=r'''
 #include <string>
-const std::string BTC_ATR_LOCK="BTC_ATR14_STEPLOCK_V1";
+const std::string BTC_ATR_LOCK="BTC_ATR_STEPLOCK_V2";
 const std::string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const std::string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7";
 #include <vector>

@@ -260,7 +260,8 @@ for (const version of [1,2,3,4,5]) for (const side of ['BUY','SELL']) test(`Fixe
 
 for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf} ${side} keeps the SOLID trigger and shares the ATR ladder across Pine consumers`,async()=>{
  const {f,sign}=native('1',side);
- const L=require('../pine-direct-entry'),entry=64000,unit=15,p=Number(tf)*60000;
+ const L=require('../pine-direct-entry'),entry=64000,p=Number(tf)*60000;
+ const [atrPeriod,riskAtrReference,unit]=tf==='1'?[14,30.24,30.25]:[20,68.48,68.50];
  const bar=Math.floor(Date.now()/p)*p,at=bar+30000,source=entry-sign;
  Object.assign(f.batch,{timeframe:tf,feedVersion:`TF${tf}_REALTIME_V1`,emittedAt:at,confirmed:false});
  const expected={entry,sl:entry-sign*unit,tp1:entry+sign*unit,tp2:entry+sign*2*unit,
@@ -268,7 +269,7 @@ for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf
  Object.assign(f.row,{0:'BTCUSD',1:bar,6:entry,10:entry-sign,11:entry,12:source,
   21:30.24,22:entry,23:expected.sl,24:expected.sl,25:expected.tp1,26:expected.tp2,27:expected.tp3});
  Object.assign(f.row[66],{setupAt:bar,solidTriggeredAt:at,sourceEntry:source,entryEvent:false,completionPrice:entry,
-  entryAuthorizedAt:at,completedAt:at,planMode:'ATR14',atrPeriod:14,riskAtrReference:30.24,riskTick:.25,
+  entryAuthorizedAt:at,completedAt:at,planMode:`ATR${atrPeriod}`,atrPeriod,riskAtrReference,riskTick:.25,
   riskPlanVersion:L.BTC_ATR_LOCK,exitLockVersion:L.BTC_ATR_LOCK,nativeSolid:{pulse:true,barTime:bar,basis:source,rsi:50},
   solidEntryTick:{setupAt:bar-p,trigger:L.SOLID_ORIGINAL_ENTRY_TRIGGER}});
  delete require.cache[require.resolve('../tf2-ribbon-market-hub')];
@@ -276,8 +277,8 @@ for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf
  a.equal(m.strategyNormal.state,'READY');
  const d=L.decision(m);
  a.equal(d.snapshot.exitLockVersion,L.BTC_ATR_LOCK);
- a.equal(d.snapshot.confirmationEvidence.atrPeriod,14);
- a.equal(L.decision({...m,setupMeta:{...m.setupMeta,atrPeriod:8}}),null);
+ a.equal(d.snapshot.confirmationEvidence.atrPeriod,atrPeriod);
+ a.equal(L.decision({...m,setupMeta:{...m.setupMeta,atrPeriod:tf==='1'?20:14}}),null);
  a.equal(L.decision({...m,setupMeta:{...m.setupMeta,exitLockVersion:'BTC_ATR8_STEPLOCK_V1',riskPlanVersion:'BTC_ATR8_STEPLOCK_V1',solidEntryTick:null},entryEvent:true}),null);
  a.equal(L.decision({...m,symbol:'XAUUSD'}),null);
  a.equal(L.decision({...m,tp2:expected.tp2+sign}),null);
@@ -298,5 +299,5 @@ for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf
  a.deepEqual(event.telegramPlan,expected);
  const message=require('../analysis-telegram').telegramMessage(event);
  a.match(message,/BTCUSD.*V7\.18/);
- a.match(message,/USD 15\.00 lagi selepas TP5/);
+ a.ok(message.includes(`USD ${unit.toFixed(2)} lagi selepas TP5`));
 });

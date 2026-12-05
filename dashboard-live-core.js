@@ -197,7 +197,7 @@
   const plan=live?((entryReady?view?.scannerPlan:null)??n.plan):null;
   const levels={...plan};
   const entry=number(plan?.entry),exitLock=s.exitLockVersion??m.setupMeta?.exitLockVersion;
-  if(entry!==null&&side&&m.symbol==='BTCUSD'&&exitLock==='BTC_ATR14_STEPLOCK_V1'&&number(plan?.tp1)!==null){
+  if(entry!==null&&side&&m.symbol==='BTCUSD'&&exitLock==='BTC_ATR_STEPLOCK_V2'&&number(plan?.tp1)!==null){
    const unit=number(plan.tp1)-entry;
    levels.tp4=entry+4*unit;
    levels.tp5=entry+5*unit;

@@ -20,7 +20,7 @@ function planOverlay(m){
  const {entry,sl,tp1,tp2,tp3}=candidate;
  if(![entry-sl,tp1-entry,tp2-tp1,tp3-tp2].every(delta=>sign*delta>0))return null;
  Object.assign(plan,{entry,sl,tp1,tp2,tp3});
- if(m.symbol==='BTCUSD'&&meta.exitLockVersion==='BTC_ATR14_STEPLOCK_V1'){
+ if(m.symbol==='BTCUSD'&&meta.exitLockVersion==='BTC_ATR_STEPLOCK_V2'){
   const unit=tp1-entry;
   plan.tp4=entry+4*unit;
   plan.tp5=entry+5*unit;

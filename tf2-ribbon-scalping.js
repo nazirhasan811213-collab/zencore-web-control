@@ -18,12 +18,13 @@ const FIVE_TARGETS_V3_RISK='TF1_XAU_FIXED_300_150_350_450_600_800_V3',FIVE_TARGE
 const FIVE_TARGETS_V4_RISK='TF1_XAU_FIXED_300_150_350_450_600_800_V4',FIVE_TARGETS_V4_LOCK='TF1_XAU_FIXED_STEPLOCK_V4';
 const FIVE_TARGETS_V5_RISK='TF1_XAU_FIXED_300_150_300_450_600_800_V5',FIVE_TARGETS_V5_LOCK='TF1_XAU_FIXED_STEPLOCK_V5';
 const SOLID_RETEST_RISK='TF1_XAU_FIXED_300_150_300_450_600_800_V6',SOLID_RETEST_LOCK='TF1_XAU_FIXED_STEPLOCK_V6';
-const BTC_ATR_LOCK='BTC_ATR14_STEPLOCK_V1', BTC_ATR_STEP_MULTIPLIER=0.50, BTC_ATR_PERIOD=14;
-function btcPlanPass(side,p={},meta={}){
+const BTC_ATR_LOCK='BTC_ATR_STEPLOCK_V2', BTC_ATR_PERIODS=Object.freeze({'1':14,'3':20});
+function btcPlanPass(side,p={},meta={},timeframe){
+ const period=BTC_ATR_PERIODS[timeframe];
  const sign=side==='BUY'?1:side==='SELL'?-1:0;
  const tick=meta.riskTick,atr=meta.riskAtrReference;
- if(!sign||meta.atrPeriod!==BTC_ATR_PERIOD||![tick,atr,p.entry,p.sl,p.tp1,p.tp2,p.tp3].every(x=>Number.isFinite(x)&&x>0))return false;
- const unit=Math.max(tick,Math.round(atr*BTC_ATR_STEP_MULTIPLIER/tick)*tick);
+ if(!sign||!Number.isInteger(period)||meta.atrPeriod!==period||![tick,atr,p.entry,p.sl,p.tp1,p.tp2,p.tp3].every(x=>Number.isFinite(x)&&x>0))return false;
+ const unit=Math.max(tick,Math.round(atr/tick)*tick);
  const tolerance=Math.min(tick/10,1e-6);
  return (sign>0||p.entry>6*unit)&&['sl','tp1','tp2','tp3'].every((k,i)=>Math.abs(p[k]-(p.entry+sign*unit*(i||-1)))<=tolerance);
 }
@@ -106,7 +107,7 @@ function confirmations(side,s={}){
  return {dataReady,movement,ribbon,chopPass,gates,passed,total:4,scorePercent:passed/4*100,checklistMandatory:true,checklistPass:values.sop,pass:dataReady&&movement&&ribbon&&passed>=3&&chopPass&&values.sop};
 }
 function planPass(side,p={},s={}){
- if(s.riskPlanVersion===BTC_ATR_LOCK)return s.symbol==='BTCUSD'&&s.entryPolicyVersion===NATIVE_POLICY&&s.planMode==='ATR14'&&btcPlanPass(side,p,s);
+ if(s.riskPlanVersion===BTC_ATR_LOCK)return s.symbol==='BTCUSD'&&s.entryPolicyVersion===NATIVE_POLICY&&s.planMode===`ATR${s.atrPeriod}`&&btcPlanPass(side,p,s,s.tf?.replace(/m$/,''));
  const fixedLock=fixedLockForRisk(s.riskPlanVersion);
  if(fixedLock)return s.entryPolicyVersion===NATIVE_POLICY&&s.atrPeriod===8&&s.planMode==='Fixed Distance'&&fixedPlanPass(side,p,fixedLock);
  const sign=side==='BUY'?1:side==='SELL'?-1:0,a=s.riskAtrReference;
@@ -140,7 +141,7 @@ function strategy(d={},now=Date.now()){
  const c=confirmations(side,s),p={side,entry:d.normal3Entry,sl:d.initialSl,tp1:d.tp1,tp2:d.tp2,tp3:d.tp3,entryAnchor:'SOP_COMPLETION_PRICE_V1'};
  const fixedLock=fixedLockForRisk(m.riskPlanVersion);
  const fixedMode=m.entryPolicyVersion===NATIVE_POLICY&&fixedLock!==null&&fixedLockAllowsTimeframe(fixedLock,String(tf))&&m.exitLockVersion===fixedLock;
- const btcMode=d.symbol==='BTCUSD'&&m.atrPeriod===BTC_ATR_PERIOD&&m.riskPlanVersion===BTC_ATR_LOCK&&m.exitLockVersion===BTC_ATR_LOCK;
+ const btcMode=d.symbol==='BTCUSD'&&m.atrPeriod===BTC_ATR_PERIODS[tf]&&m.riskPlanVersion===BTC_ATR_LOCK&&m.exitLockVersion===BTC_ATR_LOCK;
  const valid=[POLICY.entryPolicyVersion,FORECAST_POLICY,SOLID_POLICY,NEW_POLICY,NATIVE_POLICY].includes(m.entryPolicyVersion)&&((m.atrPeriod===10&&m.riskPlanVersion===RISK)||(m.atrPeriod===8&&(isAtr8Risk(m.riskPlanVersion)&&[SOLID_POLICY,NEW_POLICY,NATIVE_POLICY].includes(m.entryPolicyVersion)||fixedMode))||btcMode)&&m.solidEligible===true&&finite(m.completedAt)&&m.completedAt>=m.solidTriggeredAt&&m.completedAt<=d.signalObservedAt&&m.completionPrice===p.entry&&planPass(side,p,s)&&([FORECAST_POLICY,SOLID_POLICY,NEW_POLICY,NATIVE_POLICY].includes(m.entryPolicyVersion)||JSON.stringify(ai.dashboard?.mtfTimeframes)===JSON.stringify(POLICY.mtf));
  const followup=Lifecycle.supported(m.lifecycleVersion)&&m.cycleKind==='FOLLOWUP';
  const reentryPass=!followup||!!Lifecycle.reentry(side,s,m.reentryContext?.parentQualifiedAt,d.signalObservedAt);
@@ -170,5 +171,5 @@ function entryDecision(m={},now=Date.now()){
  const snapshot={decisionTimingVersion:s.decisionTimingVersion||null,decisionBarCloseAt:s.decisionBarCloseAt||null,contractVersion:'ZENCORE_ANALYSIS_EXECUTION_V1',decision:'ENTRY_AUTHORIZED',decisionOwner:'ZENCORE_ANALYSIS',strategy:'NORMAL_3M_SOP_V32',schemaVersion:'32.3-EXIT-STEPLOCK',symbol:m.symbol,side:n.side,executionTimeframe:tf,entry:p.entry,sl:p.sl,tp1:p.tp1,tp2:p.tp2,tp3:p.tp3,setupKey:m.setupKey,signalObservedAt:m.signalObservedAt,sourceReceivedAt:m.receivedAt,lifecycleVersion:s.lifecycleVersion||null,cycleKind:s.cycleKind||'INITIAL',sourceSetupAt:s.sourceSetupAt||null,triggerAt:s.triggerAt,qualifiedAt:s.qualifiedAt,entryAuthorizedAt:a,entryDeliveryVersion:m.entryDeliveryVersion||null,analysisSopVersion:version,...([FORECAST_POLICY,SOLID_POLICY,NEW_POLICY,NATIVE_POLICY].includes(s.entryPolicyVersion)?{qualificationPolicyVersion:s.entryPolicyVersion}:{}),entryPolicyVersion:POLICY.entryPolicyVersion,planMode:s.planMode,exitLockVersion:fixedLockForRisk(s.riskPlanVersion)||POLICY.exitLockVersion,confirmationEvidence:{...(s.entryCandle?{entryCandle:JSON.parse(JSON.stringify(s.entryCandle))}:{}),...(s.entrySafety?{entrySafety:JSON.parse(JSON.stringify(s.entrySafety))}:{}),signalObservedAt:m.signalObservedAt,triggerAt:s.triggerAt,qualifiedAt:s.qualifiedAt,sopGreen:s.sopGreen,chopIndex:s.chopIndex,chopIndexExclusiveMaximum:[FORECAST_POLICY,SOLID_POLICY,NEW_POLICY,NATIVE_POLICY].includes(s.entryPolicyVersion)?null:50,forecast:s.forecast,marketPower:s.marketPower,hemaOwn:s.hema1.mode,mtfScore:s.mtfScore,atrPeriod:isAtr8Risk(s.riskPlanVersion)?8:10,...(isAtr8Risk(s.riskPlanVersion)?{riskPlanVersion:s.riskPlanVersion,...(isCapped(s.riskPlanVersion)?{tp1MaximumPrice:1.5,tp2MaximumPrice:[RISK8_CAPS3,RISK8_CAPS4].includes(s.riskPlanVersion)?2.5:2.3,tp3MaximumPrice:3.5,slMaximumPrice:s.riskPlanVersion===RISK8_CAPS4?4:s.riskPlanVersion===RISK8_CAPS3?3:2}:{tp1MaximumPrice:3})}:{}),riskAtrReference:s.riskAtrReference,riskStructure:s.riskStructure,riskTick:s.riskTick,gates:c.gates.map(g=>({key:g.key,passed:g.pass}))}};
  return {signalKey:['ZENCORE_ANALYSIS_EXECUTION_V1',tf,m.symbol,n.side,p.entry,m.setupKey].join('|'),snapshot};
 }
-return {BTC_ATR_LOCK,BTC_ATR_PERIOD,btcPlanPass,FIXED_RISK,FIXED_LOCK,FIVE_TARGETS_RISK,FIVE_TARGETS_LOCK,FIVE_TARGETS_V3_RISK,FIVE_TARGETS_V3_LOCK,FIVE_TARGETS_V4_RISK,FIVE_TARGETS_V4_LOCK,FIVE_TARGETS_V5_RISK,FIVE_TARGETS_V5_LOCK,SOLID_RETEST_RISK,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK,TF3_FIXED_RISK,TF3_FIXED_LOCK,fixedLockAllowsTimeframe,supportsFixedLock,fixedLockForRisk,isFixedLock,fixedPlanPass,NATIVE_POLICY,RULE,VERSION,RISK,RISK8,RISK8_CAPS,RISK8_CAPS3,RISK8_CAPS4,POLICY,FORECAST_POLICY,SOLID_POLICY,NEW_POLICY,CANDLE_VERSION,entryCandleProof,candlePass,confirmations,planPass,strategy,entryDecision};
+return {BTC_ATR_LOCK,btcPlanPass,FIXED_RISK,FIXED_LOCK,FIVE_TARGETS_RISK,FIVE_TARGETS_LOCK,FIVE_TARGETS_V3_RISK,FIVE_TARGETS_V3_LOCK,FIVE_TARGETS_V4_RISK,FIVE_TARGETS_V4_LOCK,FIVE_TARGETS_V5_RISK,FIVE_TARGETS_V5_LOCK,SOLID_RETEST_RISK,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK,TF3_FIXED_RISK,TF3_FIXED_LOCK,fixedLockAllowsTimeframe,supportsFixedLock,fixedLockForRisk,isFixedLock,fixedPlanPass,NATIVE_POLICY,RULE,VERSION,RISK,RISK8,RISK8_CAPS,RISK8_CAPS3,RISK8_CAPS4,POLICY,FORECAST_POLICY,SOLID_POLICY,NEW_POLICY,CANDLE_VERSION,entryCandleProof,candlePass,confirmations,planPass,strategy,entryDecision};
 });
