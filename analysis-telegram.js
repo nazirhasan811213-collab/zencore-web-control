@@ -34,7 +34,7 @@ const {entryQuality}=require('./analysis-execution-contract');
 function messageQuality(m){return entryQuality(m);}
 const SOP_VERSION='SOLID_TF1_3GREEN_HEMA13_V2';
 function entrySopAllowed(e){
- if(e.telegramOriginalSolid)return e.symbol==='XAUUSD'&&['1','3'].includes(e.timeframe)&&
+ if(e.telegramOriginalSolid)return ['XAUUSD','BTCUSD'].includes(e.symbol)&&['1','3'].includes(e.timeframe)&&
   !/^(1|true|yes|on)$/i.test(process.env.ZENCORE_ENTRY_SIGNALS_PAUSED||'');
  if(e.symbol==='BTCUSD')return !/^(1|true|yes|on)$/i.test(process.env.ZENCORE_ENTRY_SIGNALS_PAUSED||'')&&
    ['1','3','15'].includes(e.timeframe)&&e.telegramMarket?.pineDirect===true&&e.telegramSop?.entryPolicyVersion==='PINE_NATIVE_SOLID_ENTRY_V7';
@@ -149,7 +149,7 @@ function originalSolidMessage(e,p,time){
  const context=[hema&&`HEMA ${hema}`,forecast&&`Forecast ${forecast}${power!==null&&power>=0&&power<=100?` · skor ${power}/100`:''}`].filter(Boolean);
  return [
   `${buy?'🟢':'🔴'} ZENCORE | SOLID ${e.side} TF${e.timeframe}`,
-  'XAUUSD • V7.18 SOLID Asal', '',
+  `${e.symbol} • V7.18 SOLID Asal`, '',
   `Entry rujukan ${price(p.entry)}  |  SL awal ${price(p.sl)}`,
   `TP1 ${price(p.tp1)}  |  TP2 ${price(p.tp2)}  |  TP3 ${price(p.tp3)}`,
   `TP4 ${price(p.tp4)}  |  TP5 ${price(p.tp5)}`, '',
@@ -160,7 +160,7 @@ function originalSolidMessage(e,p,time){
   'PANDUAN ZENCORE',
   'Semak harga semasa dan SL di MT5. Jika harga sudah melepasi TP1, tunggu setup baharu.',
   'StepLock Pine: TP1 → SL ke entry, TP2–TP5 → SL ke TP sebelumnya.',
-  'Selepas TP5 + USD 3.00 searah, SL ke TP5.', '',
+  e.symbol==='BTCUSD'?`Apabila harga bergerak USD ${price(Math.abs(p.tp1-p.entry))} lagi selepas TP5, SL ke TP5.`:'Selepas TP5 + USD 3.00 searah, SL ke TP5.', '',
   ...(e.time-s.authorizedAt>10000 ? ['Lewat diterima. Semak semula harga dan setup semasa.'] : []),
   'Status: Signal Pine • Menunggu pengesahan posisi MT5.',
   `🕒 ${time} MYT • ZC-${e.id}`

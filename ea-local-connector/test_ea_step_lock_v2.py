@@ -6,6 +6,7 @@ from pathlib import Path
 
 CPP=r'''
 #include <string>
+const std::string BTC_ATR_LOCK="BTC_ATR_STEPLOCK_V3";
 const std::string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const std::string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7";
 #include <vector>
@@ -214,6 +215,21 @@ int main(){
    Row("tp2",std::to_string(100+sign*4))+Row("tp3",std::to_string(100+sign*6));
   const double triggers[]={1.99,2,4,6,8,10,12.99,13};
   const double locks[]={-4.5,0,2,4,6,8,8,10};
+  for(int i=0;i<8;i++){
+   clockMs+=1000;quote=100+sign*triggers[i];ManageLocalStepLock();
+   assert(oldSl==100+sign*locks[i]&&!closed);
+  }
+ }
+ // The BTC ATR plan is driven by Bid/Ask ticks in either direction.
+ for(int sign:{1,-1}){
+  side=sign==1?POSITION_TYPE_BUY:1;
+  files.clear();closed=false;oldSl=100-sign*5;
+  files["fill-risk-77.tsv"]=Row("version","MT5_FILL_PLAN_V1")+Row("symbol","XAUUSD")+
+   Row("side",sign==1?"BUY":"SELL")+Row("entry","100")+Row("executionTimeframe","3")+
+   Row("exitLockVersion",BTC_ATR_LOCK)+Row("btcAtrUnit","5")+Row("tp1",std::to_string(100+sign*5))+
+   Row("tp2",std::to_string(100+sign*10))+Row("tp3",std::to_string(100+sign*15));
+  const double triggers[]={4.99,5,10,15,20,25,29.99,30};
+  const double locks[]={-5,0,5,10,15,20,20,25};
   for(int i=0;i<8;i++){
    clockMs+=1000;quote=100+sign*triggers[i];ManageLocalStepLock();
    assert(oldSl==100+sign*locks[i]&&!closed);

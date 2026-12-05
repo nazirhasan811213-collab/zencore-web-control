@@ -10,6 +10,7 @@
 #property description "ZenCore local executor: no WebRequest, DLL or Python API. REAL and DEMO."
 #include <Trade/Trade.mqh>
 CTrade trade;
+const string BTC_ATR_LOCK="BTC_ATR_STEPLOCK_V3";
 const string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7";
 const string SOLID_SPLIT_FILE="pending-solid-m1.tsv";
@@ -281,14 +282,18 @@ int SplitEntryRoute(int role,bool worker,bool direct,string source,bool btcAttac
  return 1;
 }
 // The BTC terminal owns this registration while its dedicated chart is attached.
-string SplitBtcSymbol(){
+string SplitBtcSymbol(bool requireAtr=false){
  int file=FileOpen(channel+"\\split-btc.tsv",FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_COMMON,0,CP_UTF8);
  if(file==INVALID_HANDLE)return "";
  string line=FileReadString(file);
  FileClose(file);
  int tab=StringFind(line,"\t");
  int pathStart=StringFind(line,"\t",tab+1);
- if(tab<=0 || pathStart<=tab+1 || StringSubstr(line,pathStart+1)==TerminalInfoString(TERMINAL_DATA_PATH))return "";
+ if(tab<=0 || pathStart<=tab+1)return "";
+ int capabilityStart=StringFind(line,"\t",pathStart+1);
+ string workerPath=capabilityStart<0?StringSubstr(line,pathStart+1):StringSubstr(line,pathStart+1,capabilityStart-pathStart-1);
+ if(workerPath==TerminalInfoString(TERMINAL_DATA_PATH))return "";
+ if(requireAtr && (capabilityStart<0 || StringSubstr(line,capabilityStart+1)!=BTC_ATR_LOCK))return "";
  long age=UtcMs()-StringToInteger(StringSubstr(line,0,tab));
  return age>=-2000 && age<=15000?StringSubstr(line,tab+1,pathStart-tab-1):"";
 }
@@ -317,7 +322,7 @@ bool Heartbeat(){
  bool identity=account==(string)AccountInfoInteger(ACCOUNT_LOGIN) && server==AccountInfoString(ACCOUNT_SERVER);
  string mode=AccountMode();
  string text=Row("writtenAt",(string)UtcMs())+Row("account",(string)AccountInfoInteger(ACCOUNT_LOGIN))+Row("server",AccountInfoString(ACCOUNT_SERVER))+
- Row("manualMarketOrderVersion","MANUAL_MARKET_ORDER_V2")+Row("manualCloseAllVersion","ACCOUNT_POSITIONS_V1")+Row("tf1FixedExitVersion",SOLID_SPLIT_LOCK)+Row("tf3FixedExitVersion",TF3_FIXED_LOCK)+Row("solidSplitVersion","TF1_SOLID_SPLIT_V1")+Row("masterResetVersion","MASTER_RESET_FORCE_V2")+Row("executorPolicyVersion","EXACT_ANALYSIS_V2")+Row("eaVersion",ZENCORE_RELEASE)+Row("splitTerminalMode",ZENCORE_SPLIT_ROLE==CHART_XAUUSD?"XAU_OWNER_V1":"")+Row("m3SolidVersion","NATIVE_SOLID_M3_V1")+Row("directEntryPolicy","PINE_DIRECT_FILL_GAP4_V1")+Row("expandedEntryPolicy","1")+Row("btcUsdChart",IsBtcUsdChart()?"1":"0")+Row("dualPairExecution","1")+Row("entryOwnerChart",(string)primaryChart)+Row("reentryVersion","TF2_POST_CLOSE_HALF_LAYERS_V1")+Row("fillRiskVersion","FILL_PRICE_ATR_V1")+Row("terminalDataPath",TerminalInfoString(TERMINAL_DATA_PATH))+Row("executionArmed",armed?"1":"0")+Row("resumePending",resumePending?"1":"0")+Row("terminalConnected",TerminalInfoInteger(TERMINAL_CONNECTED)?"1":"0")+Row("accountBindingVersion","ACCOUNT_SESSION_V1")+Row("eaSession",eaSession)+Row("accountExecutionVersion","REAL_DEMO_V1")+Row("strategyExecutionVersion","TF2_TF15_V1")+Row("exitPolicyVersion","TF2_TIGHT_SL_3C_V1")+Row("manualExitVersion","MANUAL_PAIR_STEPLOCK_V5")+Row("manualExitEnabled",manualEnabled?"1":"0")+Row("tradeMode",mode)+Row("terminalBuild",(string)TerminalInfoInteger(TERMINAL_BUILD))+
+ Row("manualMarketOrderVersion","MANUAL_MARKET_ORDER_V2")+Row("manualCloseAllVersion","ACCOUNT_POSITIONS_V1")+Row("tf1FixedExitVersion",SOLID_SPLIT_LOCK)+Row("tf3FixedExitVersion",TF3_FIXED_LOCK)+Row("btcAtrExitVersion",(ZENCORE_SPLIT_ROLE==CHART_XAUUSD?SplitBtcSymbol(true)!="":RegisteredChartSymbol("BTCUSD")!="")?BTC_ATR_LOCK:"")+Row("solidSplitVersion","TF1_SOLID_SPLIT_V1")+Row("masterResetVersion","MASTER_RESET_FORCE_V2")+Row("executorPolicyVersion","EXACT_ANALYSIS_V2")+Row("eaVersion",ZENCORE_RELEASE)+Row("splitTerminalMode",ZENCORE_SPLIT_ROLE==CHART_XAUUSD?"XAU_OWNER_V1":"")+Row("m3SolidVersion","NATIVE_SOLID_M3_V1")+Row("directEntryPolicy","PINE_DIRECT_FILL_GAP4_V1")+Row("expandedEntryPolicy","1")+Row("btcUsdChart",IsBtcUsdChart()?"1":"0")+Row("dualPairExecution","1")+Row("entryOwnerChart",(string)primaryChart)+Row("reentryVersion","TF2_POST_CLOSE_HALF_LAYERS_V1")+Row("fillRiskVersion","FILL_PRICE_ATR_V1")+Row("terminalDataPath",TerminalInfoString(TERMINAL_DATA_PATH))+Row("executionArmed",armed?"1":"0")+Row("resumePending",resumePending?"1":"0")+Row("terminalConnected",TerminalInfoInteger(TERMINAL_CONNECTED)?"1":"0")+Row("accountBindingVersion","ACCOUNT_SESSION_V1")+Row("eaSession",eaSession)+Row("accountExecutionVersion","REAL_DEMO_V1")+Row("strategyExecutionVersion","TF2_TF15_V1")+Row("exitPolicyVersion","TF2_TIGHT_SL_3C_V1")+Row("manualExitVersion","MANUAL_PAIR_STEPLOCK_V5")+Row("manualExitEnabled",manualEnabled?"1":"0")+Row("tradeMode",mode)+Row("terminalBuild",(string)TerminalInfoInteger(TERMINAL_BUILD))+
  Row("terminalTradeAllowed",identity && TerminalInfoInteger(TERMINAL_CONNECTED) && TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)?"1":"0")+
  Row("accountTradeAllowed",identity && AccountInfoInteger(ACCOUNT_TRADE_ALLOWED)?"1":"0")+
  Row("expertTradeAllowed",identity && MQLInfoInteger(MQL_TRADE_ALLOWED) && AccountInfoInteger(ACCOUNT_TRADE_EXPERT)?"1":"0");
@@ -547,7 +552,14 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
  if((fixedTf1 || fixedTf3) && (c!="XAUUSD" || !fixedTimeframe || strategyMode!="TF2_SCALPING" || cashLayer || fillAnchor || tightTf2))
   return RejectEntry("EXIT_POLICY_REJECTED");
  bool fillPlan=directEntry || guardedTf2 || fillTf15 || fixedTf1 || fixedTf3;
- bool btcPip=!cashLayer && ZENCORE_SPLIT_ROLE==0 && directEntry && c=="BTCUSD" && strategyMode=="TF2_SCALPING";
+ bool btcAtr=exitLockVersion==BTC_ATR_LOCK;
+ if(btcAtr && (!directEntry || c!="BTCUSD" || (executionTf!="1" && executionTf!="3") || strategyMode!="TF2_SCALPING" || cashLayer || fillAnchor || tightTf2))
+  return RejectEntry("EXIT_POLICY_REJECTED");
+ double btcUnit=MathAbs(tp1-entry);
+ if(btcAtr && (btcUnit<=0 || MathAbs(MathAbs(sl-entry)-btcUnit)>1e-6 || MathAbs(MathAbs(tp2-entry)-2*btcUnit)>1e-6 ||
+               MathAbs(MathAbs(tp3-entry)-3*btcUnit)>1e-6 || (!buy && entry<=6*btcUnit)))
+  return RejectEntry("ENTRY_PLAN_INVALID");
+ bool btcPip=!btcAtr && !cashLayer && ZENCORE_SPLIT_ROLE==0 && directEntry && c=="BTCUSD" && strategyMode=="TF2_SCALPING";
  if(btcPip)exitLockVersion="BTC_TF2_PIP_STEPLOCK_V1";
 
  const double guardRisk=4.0;
@@ -705,6 +717,10 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
     t3=Price(symbol,ExecutionTarget(fill,entry,tp3));
     targetsReady=buy?fill<t1 && t1<t2 && t2<t3:t3>0 && fill>t1 && t1>t2 && t2>t3;
    }
+   if(btcAtr){
+    double sign=buy?1.0:-1.0,t4=Price(symbol,fill+sign*btcUnit*4),t5=Price(symbol,fill+sign*btcUnit*5),extension=Price(symbol,fill+sign*btcUnit*6);
+    targetsReady=targetsReady && extension>0 && sign*(t4-t3)>0 && sign*(t5-t4)>0 && sign*(extension-t5)>0;
+   }
    double fillRisk=buy?fill-safeSl:safeSl-fill;
    bool protectedFill=targetsReady && (!guardedTf2 || directEntry || Tf2EntryPriceAllowed(buy,fill,tp1)) &&
      safeSl>0 && fillRisk>0 && fillRisk<=stopDistance+1e-8;
@@ -715,7 +731,7 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
     stopChanged=trade.PositionModify(filledTicket,brokerSl,0) && BrokerDone();
     protectedFill=stopChanged;
    }
-   if(protectedFill)protectedFill=WriteAtomic("fill-risk-"+(string)identifier+".tsv",Row("version","MT5_FILL_PLAN_V1")+Row("symbol",symbol)+Row("side",side)+Row("entry",Num(fill))+Row("executionTimeframe",executionTf)+Row("exitLockVersion",exitLockVersion)+Row("sl",Num(safeSl))+Row("tp1",Num(t1))+Row("tp2",Num(t2))+Row("tp3",Num(t3))+(btcPip?Row("tp3LockTrigger",Num(lockTrigger)):""));
+   if(protectedFill)protectedFill=WriteAtomic("fill-risk-"+(string)identifier+".tsv",Row("version","MT5_FILL_PLAN_V1")+Row("symbol",symbol)+Row("side",side)+Row("entry",Num(fill))+Row("executionTimeframe",executionTf)+Row("exitLockVersion",exitLockVersion)+Row("sl",Num(safeSl))+Row("tp1",Num(t1))+Row("tp2",Num(t2))+Row("tp3",Num(t3))+(btcPip?Row("tp3LockTrigger",Num(lockTrigger)):"")+(btcAtr?Row("btcAtrUnit",Num(btcUnit)):""));
    if(!protectedFill){
     if(addingNetLayer && stopChanged && !(trade.PositionModify(filledTicket,currentSl,0) && BrokerDone()))
      Print("ZenCore PRIOR_STOP_RESTORE_PENDING ticket=",filledTicket);
@@ -926,7 +942,8 @@ void ManageLocalStepLock(){
   bool pineLock=Get("exitLockVersion")=="PINE_STEPLOCK_150_TP3_PLUS3_V1";
   string exitLockVersion=Get("exitLockVersion");
   bool fixedTf3=exitLockVersion==TF3_FIXED_LOCK;
-  bool lockTp1AtTp2=fixedTf3 || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V4" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V5" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V6" || exitLockVersion==SOLID_SPLIT_LOCK;
+  bool btcAtr=exitLockVersion==BTC_ATR_LOCK || exitLockVersion=="BTC_ATR_STEPLOCK_V2";
+  bool lockTp1AtTp2=btcAtr || fixedTf3 || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V4" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V5" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V6" || exitLockVersion==SOLID_SPLIT_LOCK;
   bool revisedTargets=lockTp1AtTp2 || Get("exitLockVersion")=="TF1_XAU_FIXED_STEPLOCK_V3";
   bool fiveTargets=revisedTargets || Get("exitLockVersion")=="TF1_XAU_FIXED_STEPLOCK_V2";
   bool fixedTf1=fiveTargets || Get("exitLockVersion")=="TF1_XAU_FIXED_STEPLOCK_V1";
@@ -941,7 +958,8 @@ void ManageLocalStepLock(){
                    (pineLock || Get("exitLockVersion")=="BTC_TF2_PIP_STEPLOCK_V1");
   ENUM_TIMEFRAMES lockTimeframe=executionTf=="3"?PERIOD_M3:(executionTf=="1" || untaggedTf1)?PERIOD_M1:PERIOD_M2;
   bool cashTargets=btcCandleLock || Get("exitLockVersion")=="BTC_TF2_CASH_STEPLOCK_V1";
-  double lockTrigger=Val("tp3LockTrigger");
+  double lockTrigger=Val("tp3LockTrigger"),btcUnit=Val("btcAtrUnit");
+  if(btcAtr && btcUnit<=0)continue;
   bool candleLock=pineLock || btcCandleLock;
   bool ordered=buy?(cashTargets?t1<=t2 && t2<=t3:t1<t2 && t2<t3):
                    (cashTargets?t1>=t2 && t2>=t3:t1>t2 && t2>t3);
@@ -959,10 +977,10 @@ void ManageLocalStepLock(){
   // The policy version defines TP4 and TP5 as fixed offsets from this fill.
   double t4=0,t5=0;
   if(fiveTargets){
-   t4=Price(symbol,entry+sign*(fixedTf3?8.0:revisedTargets?6.0:5.0));
-   double tp5Distance=fixedTf3?10.0:revisedTargets?8.0:7.0;
+   t4=Price(symbol,entry+sign*(btcAtr?btcUnit*4:fixedTf3?8.0:revisedTargets?6.0:5.0));
+   double tp5Distance=btcAtr?btcUnit*5:fixedTf3?10.0:revisedTargets?8.0:7.0;
    t5=Price(symbol,entry+sign*tp5Distance);
-   double extension=Price(symbol,entry+sign*(tp5Distance+3.0));
+   double extension=Price(symbol,entry+sign*(tp5Distance+(btcAtr?btcUnit:3.0)));
    if(sign*(quote-extension)>=-1e-8)observed=6;
    else if(sign*(quote-t5)>=-1e-8)observed=5;
    else if(sign*(quote-t4)>=-1e-8)observed=4;
@@ -1195,7 +1213,7 @@ void Process(bool chartWorker){
  bool directEntry=type=="PLACE_SETUP" && Get("executionPolicy")=="PINE_DIRECT_FILL_GAP4_V1";
  long target=directEntry?DirectEntryChart(c):-1;
  if(ZENCORE_SPLIT_ROLE!=CHART_AUTO){
-  bool btcAttached=ZENCORE_SPLIT_ROLE==CHART_XAUUSD && directEntry && c=="BTCUSD" && armed && SplitBtcSymbol()!="";
+  bool btcAttached=ZENCORE_SPLIT_ROLE==CHART_XAUUSD && directEntry && c=="BTCUSD" && armed && SplitBtcSymbol(Get("exitLockVersion")==BTC_ATR_LOCK)!="";
   int route=SplitEntryRoute(ZENCORE_SPLIT_ROLE,chartWorker,directEntry,c,btcAttached);
   if(route==0)return;
   if(directEntry)target=route<0?-1:ChartID();
@@ -1389,7 +1407,7 @@ bool RegisterSplitWorker(){
  }
  ulong now=GetTickCount64();
  if(now>=nextSplitPulse){
-  if(!WriteAtomic("split-btc.tsv",(string)UtcMs()+"\t"+_Symbol+"\t"+TerminalInfoString(TERMINAL_DATA_PATH)+"\n"))return false;
+  if(!WriteAtomic("split-btc.tsv",(string)UtcMs()+"\t"+_Symbol+"\t"+TerminalInfoString(TERMINAL_DATA_PATH)+"\t"+BTC_ATR_LOCK+"\n"))return false;
   if(nextSplitPulse==0)Print("ZenCore: SPLIT_BTC_WORKER_REGISTERED symbol=",_Symbol);
   nextSplitPulse=now+2000;
  }

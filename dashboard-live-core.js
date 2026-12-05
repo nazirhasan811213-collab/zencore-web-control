@@ -197,6 +197,11 @@
   const plan=live?((entryReady?view?.scannerPlan:null)??n.plan):null;
   const levels={...plan};
   const entry=number(plan?.entry),exitLock=s.exitLockVersion??m.setupMeta?.exitLockVersion;
+  if(entry!==null&&side&&m.symbol==='BTCUSD'&&['BTC_ATR_STEPLOCK_V2','BTC_ATR_STEPLOCK_V3'].includes(exitLock)&&number(plan?.tp1)!==null){
+   const unit=number(plan.tp1)-entry;
+   levels.tp4=entry+4*unit;
+   levels.tp5=entry+5*unit;
+  }
   const tf3Fixed=exitLock==='TF3_XAU_FIXED_STEPLOCK_V1';
   if(entry!==null&&side&&m.symbol==='XAUUSD'&&[1,3].includes(Number(view.timeframe))&&(tf3Fixed||exitLock==='TF1_XAU_FIXED_STEPLOCK_V5')){
    const sign=side==='BUY'?1:-1;

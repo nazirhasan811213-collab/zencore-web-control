@@ -23,9 +23,10 @@ function signals(m, now = Date.now()) {
     wt1: m.waveTrend1,
     wt2: m.waveTrend2
   } : null;
-  const setupKey = originalSolid ? `TF${tf}|XAUUSD|${entry.side}|${originalSolid.setupAt}` : entry?.setupKey || m.setupKey || null;
+  const setupKey = originalSolid ? `TF${tf}|${m.symbol}|${entry.side}|${originalSolid.setupAt}` : entry?.setupKey || m.setupKey || null;
   const tf3Fixed = entry?.exitLockVersion === TF3_FIXED_LOCK;
-  const fiveTargets = tf3Fixed || entry?.exitLockVersion === FIVE_TARGETS_V5_LOCK;
+  const btcAtr = entry?.exitLockVersion === Direct.BTC_ATR_LOCK;
+  const fiveTargets = btcAtr || tf3Fixed || entry?.exitLockVersion === FIVE_TARGETS_V5_LOCK;
   const sign = entry?.side === 'BUY' ? 1 : -1;
   const close = createManagementDecision(m)?.snapshot.actions.find(a => a.type === 'CLOSE_PERCENT');
   const items = [];
@@ -35,7 +36,7 @@ function signals(m, now = Date.now()) {
     ...(originalSolid ? {telegramOriginalSolid: originalSolid} : {}),
     ...(fiveTargets ? {telegramPlan: {
       entry: entry.entry, sl: entry.sl, tp1: entry.tp1, tp2: entry.tp2, tp3: entry.tp3,
-      tp4: entry.entry + sign*(tf3Fixed ? 8 : 6), tp5: entry.entry + sign*(tf3Fixed ? 10 : 8)
+      tp4: entry.entry + sign*(btcAtr ? 4*Math.abs(entry.tp1-entry.entry) : tf3Fixed ? 8 : 6), tp5: entry.entry + sign*(btcAtr ? 5*Math.abs(entry.tp1-entry.entry) : tf3Fixed ? 10 : 8)
     }} : {}),
     setupKey,entryType:reentry?entryType:'SOLID_ENTRY',sourceBarTime:m.sourceBarTime||null,
     message:`${m.symbol} • TF${tf} • ${String(m.strategyNormal?.entryType||'').includes('REENTRY')?'RE-ENTRY':'ENTRY'} ${entry.side}\nEntry: ${entry.entry} | SL: ${entry.sl}\nTP1: ${entry.tp1} | TP2: ${entry.tp2} | TP3: ${entry.tp3}`});

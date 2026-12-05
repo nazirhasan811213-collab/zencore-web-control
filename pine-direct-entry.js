@@ -1,6 +1,6 @@
 'use strict';
 // Pine owns signal qualification. Transport only verifies event identity and plan shape.
-const {fixedLockForRisk,isFixedLock,fixedPlanPass,fixedLockAllowsTimeframe,FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK}=require('./tf2-ribbon-scalping');
+const {BTC_ATR_LOCK,BTC_ATR_PREVIOUS_LOCK,btcPlanPass,fixedLockForRisk,isFixedLock,fixedPlanPass,fixedLockAllowsTimeframe,FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK}=require('./tf2-ribbon-scalping');
 const SOLID_SPLIT='TF1_SOLID_SPLIT_V1';
 const SPLIT_CONFIRM_GRACE=15000;
 const SOLID_TICK_WINDOW_MS=10000;
@@ -68,14 +68,20 @@ function decision(m={}) {
  const p={entry:m.normal3Entry,sl:m.initialSl,tp1:m.tp1,tp2:m.tp2,tp3:m.tp3};
  const fixedLock=fixedLockForRisk(meta.riskPlanVersion);
  const tick=meta.solidEntryTick;
+ const btcVersions=[meta.riskPlanVersion,meta.exitLockVersion];
+ // An older BTC entry policy must never fall through to legacy market execution.
+ if(btcVersions.some(v=>v==='BTC_ATR8_STEPLOCK_V1'||v==='BTC_ATR14_STEPLOCK_V1'||v===BTC_ATR_PREVIOUS_LOCK))return null;
+ const btcPolicy=btcVersions.includes(BTC_ATR_LOCK);
+ const btcPlan=btcPolicy&&m.symbol==='BTCUSD'&&['1','3'].includes(tf)&&meta.riskPlanVersion===BTC_ATR_LOCK&&meta.exitLockVersion===BTC_ATR_LOCK&&btcPlanPass(side,p,meta,tf);
+ if(btcPolicy&&!btcPlan)return null;
  if(tf==='3'&&meta.cycleKind==='FOLLOWUP'&&!require('./tf2-bar-close').confirmed(m))return null;
  if(tick!=null&&(
-   m.symbol!=='XAUUSD'||!['1','3'].includes(tf)||(tf==='3'&&tick.trigger!==SOLID_ORIGINAL_ENTRY_TRIGGER)||meta.cycleKind!=='INITIAL'||meta.nativeSolid?.pulse!==true||
+   (!btcPlan&&m.symbol!=='XAUUSD')||!['1','3'].includes(tf)||(btcPlan&&tick.trigger!==SOLID_ORIGINAL_ENTRY_TRIGGER)||(tf==='3'&&tick.trigger!==SOLID_ORIGINAL_ENTRY_TRIGGER)||meta.cycleKind!=='INITIAL'||meta.nativeSolid?.pulse!==true||
    meta.nativeSolid.barTime!==m.time||
    !Number.isSafeInteger(tick.setupAt)||tick.setupAt<=0||tick.setupAt>m.time||
    !Number.isSafeInteger(m.time)||m.time<=0||m.entryAuthorizedAt<m.time||
    m.entryAuthorizedAt>m.time+Number(tf)*60000+5000||!solidTickTriggerPass(m,tick,sign,p.entry)||
-   ![FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK].includes(fixedLock)
+   (!btcPlan&&![FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK].includes(fixedLock))
  ))return null;
  if((fixedLock||isFixedLock(meta.exitLockVersion))&&(m.symbol!=='XAUUSD'||!fixedLockAllowsTimeframe(fixedLock,tf)||meta.exitLockVersion!==fixedLock||!fixedPlanPass(side,p,fixedLock)))return null;
  if(fixedLock===SOLID_RETEST_LOCK&&(!m.confirmed||p.entry!==meta.sourceEntry||
@@ -91,10 +97,10 @@ function decision(m={}) {
   strategy:'NORMAL_3M_SOP_V32',schemaVersion:'32.3-EXIT-STEPLOCK',symbol:m.symbol,side,...p,
   executionPolicy:POLICY,maxEntryGap:4,executionTimeframe:tf,entryAnchor:'MT5_FILL_PLAN_V1',
   analysisSopVersion:`NORMAL_20261001_TF${tf}_RIBBON_V1`,entryPolicyVersion:'PINE_3TRIGGERS_3OF4_CHOP50_V3',
-  qualificationPolicyVersion:meta.entryPolicyVersion,exitLockVersion:m.symbol!=='XAUUSD'?'MT5_FILL_STEPLOCK':tf==='15'?'PINE_STEPLOCK_BE_TF15_V1':(fixedLock||'PINE_STEPLOCK_150_TP3_PLUS3_V1'),
+  qualificationPolicyVersion:meta.entryPolicyVersion,exitLockVersion:btcPlan?BTC_ATR_LOCK:m.symbol!=='XAUUSD'?'MT5_FILL_STEPLOCK':tf==='15'?'PINE_STEPLOCK_BE_TF15_V1':(fixedLock||'PINE_STEPLOCK_150_TP3_PLUS3_V1'),
   setupKey:m.setupKey,signalObservedAt:m.signalObservedAt,sourceReceivedAt:m.receivedAt,
   entryAuthorizedAt:m.entryAuthorizedAt,qualifiedAt:meta.completedAt,cycleKind:meta.cycleKind,
-  confirmationEvidence:{owner:'PINE',executionPolicy:POLICY}};
+  confirmationEvidence:{owner:'PINE',executionPolicy:POLICY,...(btcPlan?{atrPeriod:meta.atrPeriod,riskAtrReference:meta.riskAtrReference,riskTick:meta.riskTick}:{})}};
  if(tick!=null){
   const acceptUntil=m.entryAuthorizedAt+SOLID_TICK_WINDOW_MS;
   snapshot.solidEntryTick=usesTickQuote(tick.trigger)
@@ -104,4 +110,4 @@ function decision(m={}) {
  const identity=tick!=null?['SOLID_PRICE_CROSS',tick.setupAt]:[m.setupKey,meta.completedAt];
  return {signalKey:[POLICY,tf,m.symbol,side,...identity].join('|'),snapshot};
 }
-module.exports={SOLID_SPLIT,SOLID_ORIGINAL_ENTRY_TRIGGER,POLICY,NO_DEADLINE,isEvent,isCommand,decision,hemaAligned};
+module.exports={BTC_ATR_LOCK,SOLID_SPLIT,SOLID_ORIGINAL_ENTRY_TRIGGER,POLICY,NO_DEADLINE,isEvent,isCommand,decision,hemaAligned};
