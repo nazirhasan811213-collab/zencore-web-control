@@ -10,7 +10,7 @@
 #property description "ZenCore local executor: no WebRequest, DLL or Python API. REAL and DEMO."
 #include <Trade/Trade.mqh>
 CTrade trade;
-const string BTC_ATR_LOCK="BTC_ATR_STEPLOCK_V2";
+const string BTC_ATR_LOCK="BTC_ATR_STEPLOCK_V3";
 const string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7";
 const string SOLID_SPLIT_FILE="pending-solid-m1.tsv";
@@ -942,7 +942,7 @@ void ManageLocalStepLock(){
   bool pineLock=Get("exitLockVersion")=="PINE_STEPLOCK_150_TP3_PLUS3_V1";
   string exitLockVersion=Get("exitLockVersion");
   bool fixedTf3=exitLockVersion==TF3_FIXED_LOCK;
-  bool btcAtr=exitLockVersion==BTC_ATR_LOCK;
+  bool btcAtr=exitLockVersion==BTC_ATR_LOCK || exitLockVersion=="BTC_ATR_STEPLOCK_V2";
   bool lockTp1AtTp2=btcAtr || fixedTf3 || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V4" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V5" || exitLockVersion=="TF1_XAU_FIXED_STEPLOCK_V6" || exitLockVersion==SOLID_SPLIT_LOCK;
   bool revisedTargets=lockTp1AtTp2 || Get("exitLockVersion")=="TF1_XAU_FIXED_STEPLOCK_V3";
   bool fiveTargets=revisedTargets || Get("exitLockVersion")=="TF1_XAU_FIXED_STEPLOCK_V2";

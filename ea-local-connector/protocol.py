@@ -17,7 +17,7 @@ TF1_FIVE_TARGETS_V4_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V4'
 TF1_FIVE_TARGETS_V5_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V5'
 TF1_SOLID_RETEST_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V6'
 TF1_SOLID_SPLIT_EXIT = 'TF1_XAU_FIXED_STEPLOCK_V7'
-BTC_ATR_EXIT = 'BTC_ATR_STEPLOCK_V2'
+BTC_ATR_EXIT = 'BTC_ATR_STEPLOCK_V3'
 TF3_FIXED_EXIT = 'TF3_XAU_FIXED_STEPLOCK_V1'
 TF1_SOLID_SPLIT = 'TF1_SOLID_SPLIT_V1'
 TF1_FIXED_EXIT_TARGETS = {
@@ -240,7 +240,7 @@ def command_fields(command, identity):
                         if symbol != 'BTCUSD' or execution_tf not in ('1','3') or mode != 'TF2_SCALPING' or snap.get('executionPolicy') != 'PINE_DIRECT_FILL_GAP4_V1':
                             raise ValueError('EXIT_POLICY_REJECTED')
                         evidence = snap.get('confirmationEvidence')
-                        if not isinstance(evidence, dict) or evidence.get('atrPeriod') != {'1': 14, '3': 20}[execution_tf]:
+                        if not isinstance(evidence, dict) or evidence.get('atrPeriod') != {'1': 8, '3': 12}[execution_tf]:
                             raise ValueError('EXIT_POLICY_REJECTED')
                         entry, sl, tp1, tp2, tp3 = (float(number(payload[k])) for k in ('entry','sl','tp1','tp2','tp3'))
                         sign = 1 if payload['side'] == 'BUY' else -1

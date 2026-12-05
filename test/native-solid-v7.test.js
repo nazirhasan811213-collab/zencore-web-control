@@ -261,7 +261,7 @@ for (const version of [1,2,3,4,5]) for (const side of ['BUY','SELL']) test(`Fixe
 for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf} ${side} keeps the SOLID trigger and shares the ATR ladder across Pine consumers`,async()=>{
  const {f,sign}=native('1',side);
  const L=require('../pine-direct-entry'),entry=64000,p=Number(tf)*60000;
- const [atrPeriod,riskAtrReference,unit]=tf==='1'?[14,30.24,30.25]:[20,68.48,68.50];
+ const [atrPeriod,riskAtrReference,unit]=tf==='1'?[8,30.24,30.25]:[12,68.48,68.50];
  const bar=Math.floor(Date.now()/p)*p,at=bar+30000,source=entry-sign;
  Object.assign(f.batch,{timeframe:tf,feedVersion:`TF${tf}_REALTIME_V1`,emittedAt:at,confirmed:false});
  const expected={entry,sl:entry-sign*unit,tp1:entry+sign*unit,tp2:entry+sign*2*unit,
@@ -278,7 +278,7 @@ for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf
  const d=L.decision(m);
  a.equal(d.snapshot.exitLockVersion,L.BTC_ATR_LOCK);
  a.equal(d.snapshot.confirmationEvidence.atrPeriod,atrPeriod);
- a.equal(L.decision({...m,setupMeta:{...m.setupMeta,atrPeriod:tf==='1'?20:14}}),null);
+ a.equal(L.decision({...m,setupMeta:{...m.setupMeta,atrPeriod:tf==='1'?12:8}}),null);
  a.equal(L.decision({...m,setupMeta:{...m.setupMeta,exitLockVersion:'BTC_ATR8_STEPLOCK_V1',riskPlanVersion:'BTC_ATR8_STEPLOCK_V1',solidEntryTick:null},entryEvent:true}),null);
  a.equal(L.decision({...m,symbol:'XAUUSD'}),null);
  a.equal(L.decision({...m,tp2:expected.tp2+sign}),null);
@@ -286,7 +286,13 @@ for(const tf of ['1','3']) for(const side of ['BUY','SELL']) test(`BTCUSD TF${tf
  const setup=require('../auto-trade-core').buildSetupCommand(m,{capitalUsd:500,lotPerLayer:.01,layers:2,symbols:['BTCUSD']},null,at);
  a.ok(setup);
  const cmd={id:'btc-test',type:'PLACE_SETUP',expiresAt:L.NO_DEADLINE,payload:setup.payload};
- a.ok(require('../pine-position-plan').valid(cmd));
+ const plans=require('../pine-position-plan');
+ a.ok(plans.valid(cmd));
+ const snapshot=setup.payload.analysisSnapshot;
+ const oldSnapshot={...snapshot,exitLockVersion:'BTC_ATR_STEPLOCK_V2',
+  confirmationEvidence:{...snapshot.confirmationEvidence,atrPeriod:tf==='1'?14:20}};
+ a.ok(plans.valid({...cmd,payload:{...cmd.payload,analysisSnapshot:oldSnapshot}}),'Keep managing positions opened before the ATR update');
+ a.equal(L.decision({...m,setupMeta:{...m.setupMeta,riskPlanVersion:oldSnapshot.exitLockVersion,exitLockVersion:oldSnapshot.exitLockVersion}}),null);
  const result=require('child_process').spawnSync('python3',['-c',
   "import json,sys;sys.path.insert(0,'ea-local-connector');from protocol import command_fields;print(json.dumps(command_fields(json.load(sys.stdin),{'account':'123','server':'TEST','tradeMode':'DEMO'})))"],
   {input:JSON.stringify(cmd),encoding:'utf8'});

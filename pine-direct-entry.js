@@ -1,6 +1,6 @@
 'use strict';
 // Pine owns signal qualification. Transport only verifies event identity and plan shape.
-const {BTC_ATR_LOCK,btcPlanPass,fixedLockForRisk,isFixedLock,fixedPlanPass,fixedLockAllowsTimeframe,FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK}=require('./tf2-ribbon-scalping');
+const {BTC_ATR_LOCK,BTC_ATR_PREVIOUS_LOCK,btcPlanPass,fixedLockForRisk,isFixedLock,fixedPlanPass,fixedLockAllowsTimeframe,FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK}=require('./tf2-ribbon-scalping');
 const SOLID_SPLIT='TF1_SOLID_SPLIT_V1';
 const SPLIT_CONFIRM_GRACE=15000;
 const SOLID_TICK_WINDOW_MS=10000;
@@ -69,8 +69,8 @@ function decision(m={}) {
  const fixedLock=fixedLockForRisk(meta.riskPlanVersion);
  const tick=meta.solidEntryTick;
  const btcVersions=[meta.riskPlanVersion,meta.exitLockVersion];
- // An older BTC draft must never fall through to legacy market execution.
- if(btcVersions.some(v=>v==='BTC_ATR8_STEPLOCK_V1'||v==='BTC_ATR14_STEPLOCK_V1'))return null;
+ // An older BTC entry policy must never fall through to legacy market execution.
+ if(btcVersions.some(v=>v==='BTC_ATR8_STEPLOCK_V1'||v==='BTC_ATR14_STEPLOCK_V1'||v===BTC_ATR_PREVIOUS_LOCK))return null;
  const btcPolicy=btcVersions.includes(BTC_ATR_LOCK);
  const btcPlan=btcPolicy&&m.symbol==='BTCUSD'&&['1','3'].includes(tf)&&meta.riskPlanVersion===BTC_ATR_LOCK&&meta.exitLockVersion===BTC_ATR_LOCK&&btcPlanPass(side,p,meta,tf);
  if(btcPolicy&&!btcPlan)return null;
