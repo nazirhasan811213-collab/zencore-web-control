@@ -215,6 +215,12 @@
   const now=Date.now();
   renderLive();const all=views();
   const live=all.filter(fresh).length;dot('feedDot',live>0);$('feedState').textContent=failed?'TERPUTUS':live?live+'/'+(symbols.length*2)+' FEED LIVE':'TUNGGU DATA';
+  const verdicts=all.map(v=>({symbol:v.symbol,timeframe:v.timeframe,verdict:Live.setupVerdict(v,{live:fresh(v),entryReady:ready(v)})}));
+  const best=Live.strongestSetup(verdicts);
+  $('bestSetupPanel').dataset.risk=best?'positive':'unknown';
+  $('bestSetupTitle').textContent=best?best.symbol+' · TF'+best.timeframe+' · '+best.verdict.side:'Tiada signal pilihan sekarang';
+  $('bestSetupDetail').textContent=best?'TP1 '+format(best.verdict.tp1,best.symbol)+' · SL '+format(best.verdict.sl,best.symbol)+' · Sebelum kos.'
+   :'Tunggu setup yang lulus SOP, disokong indikator dan mempunyai ruang ke TP1.';
   for(const [symbol,{fields,scene}] of cardsBySymbol){
    const tf=Number(fields.timeframe.value),v=all.find(v=>v.symbol===symbol&&v.timeframe===tf);
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
@@ -222,12 +228,24 @@
    const scalp=all.find(view=>view.symbol===symbol&&view.timeframe===tf);
    const outlook=fresh(scalp)&&scalp.outlook5?.until>now?scalp.outlook5:null;
    const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
-   metric(fields.outlookBias,confirmed?outlook.state:'—');
+   const rangeWatch=outlook?.state==='RANGE';
+   fields.outlookHeading.textContent='Pandangan 5 minit · M'+tf;
+   metric(fields.outlookBias,confirmed?(outlook.state==='BUY'?'Cenderung naik':'Cenderung turun'):rangeWatch?'Pantau julat':'Data belum cukup');
    fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
-   metric(fields.outlookRange,confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol):'—');
+   fields.outlookRangeLabel.textContent=rangeWatch?'Sokongan – rintangan':'Julat sasaran';
+   metric(fields.outlookRange,confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol)
+    :rangeWatch?format(outlook.support,symbol)+' – '+format(outlook.resistance,symbol):'—');
    metric(fields.outlookInvalidation,format(outlook?.invalidation,symbol));
-   fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Semak posisi semasa sebelum mempertimbangkan entry baharu.'
+   fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Elak kejar harga.'
     :outlook?.reason??`Menunggu pandangan daripada candle M${tf} tertutup.`;
+   const verdict=verdicts.find(v=>v.symbol===symbol&&v.timeframe===tf)?.verdict;
+   fields.setupRisk.dataset.risk=verdict?.tone??'unknown';
+   fields.setupRiskTitle.textContent=verdict?.title??'TUNGGU';
+   fields.setupRiskDetail.textContent=verdict?.detail??'Tunggu data Pine terkini.';
+   fields.setupDistances.hidden=!verdict?.reward;
+   fields.setupDistances.textContent=verdict?.reward
+    ?'Jarak dari harga Pine · TP1 '+format(verdict.reward,symbol)+' · SL '+format(verdict.loss,symbol)+' · Sebelum kos.'
+    :'';
    const entryReady=ready(v);
    const evidence=current?Live.setupEvidence(v,entryReady):null;
    const assessment=evidence?.assessment;

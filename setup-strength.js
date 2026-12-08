@@ -11,7 +11,7 @@ function assess(m,now=Date.now(),candles=[],options={}){
  const sign=side==='BUY'?1:side==='SELL'?-1:0;
  const at=m?.signalObservedAt;
  const base={version:VERSION,asOf:now,sourceAt:at||null,timeframe:tf,symbol:m?.symbol||null,side:side||null,setupKey:m?.setupKey||null,status:'INCOMPLETE',overall:null,targets:null,range:null,coverage:0,missing:[],warnings:[],groups:[],plan:{...p},meaning:'TECHNICAL_SUPPORT_NOT_WIN_PROBABILITY'};
- if(!['1','3','15'].includes(tf)||tf==='3'&&m?.setupMeta?.entryRuleVersion!=='TF1_SOLID_RIBBON_V1'||!sign){base.missing.push('direction/timeframe');base.reason='Arah setup belum tersedia.';return base;}
+ if(!['1','3','15'].includes(tf)||tf==='3'&&s.nativeM3!==true&&m?.setupMeta?.entryRuleVersion!=='TF1_SOLID_RIBBON_V1'||!sign){base.missing.push('direction/timeframe');base.reason='Arah setup belum tersedia.';return base;}
  if(!options.marketOnly&&n.solid!==true){base.missing.push('solid');base.reason='SOLID belum aktif; tunggu signal Pine.';return base;}
  if(!finite(at)||at>now+5000||now-at>(tf!=='15'?60000:30000)){base.status='STALE';base.reason='Data Pine belum segar; tunggu kemas kini.';return base;}
  if(!options.marketOnly&&(!['entry','sl','tp1','tp2','tp3'].every(k=>finite(p[k])&&p[k]>0)||sign*(p.entry-p.sl)<=0||sign*(p.tp1-p.entry)<=0||sign*(p.tp2-p.tp1)<=0||sign*(p.tp3-p.tp2)<=0)){base.missing.push('validPlan');base.reason='Pelan entry, SL dan TP belum lengkap atau tidak sah.';return base;}
