@@ -1510,6 +1510,34 @@ if tap_bear_ob and show_ai_pred
             label.set_color(pred_lbl, pred_col)
             label.set_textcolor(pred_lbl, color.white)
 
+// Dashboard order-block reading uses the current candle and the last known zones.
+float zc_ob_support_top = bull_ob_top[1]
+float zc_ob_support_bottom = bull_ob_bot[1]
+float zc_ob_resistance_top = bear_ob_top[1]
+float zc_ob_resistance_bottom = bear_ob_bot[1]
+bool zc_ob_tap_support = not na(zc_ob_support_top) and low <= zc_ob_support_top and high >= zc_ob_support_bottom
+bool zc_ob_tap_resistance = not na(zc_ob_resistance_top) and low <= zc_ob_resistance_top and high >= zc_ob_resistance_bottom
+float zc_ob_buffer = math.max(2 * syminfo.mintick, 0.10 * atr[1])
+float zc_ob_body = close - open
+string zc_ob_reading = ""
+if show_ai_pred and (zc_ob_tap_support or zc_ob_tap_resistance)
+    zc_ob_reading := "ZC_OB_TESTING"
+    if barstate.isconfirmed
+        bool broke_support = zc_ob_tap_support and close <= zc_ob_support_bottom - zc_ob_buffer and zc_ob_body <= -0.35 * atr[1] and wt1 < wt2
+        bool broke_resistance = zc_ob_tap_resistance and close >= zc_ob_resistance_top + zc_ob_buffer and zc_ob_body >= 0.35 * atr[1] and wt1 > wt2
+        bool bounced = zc_ob_tap_support and close >= zc_ob_support_top + zc_ob_buffer and zc_ob_body >= 0.20 * atr[1] and wt1 > wt2
+        bool rejected = zc_ob_tap_resistance and close <= zc_ob_resistance_bottom - zc_ob_buffer and zc_ob_body <= -0.20 * atr[1] and wt1 < wt2
+        if broke_support
+            zc_ob_reading := "ZC_OB_SUPPORT_BROKEN"
+        else if broke_resistance
+            zc_ob_reading := "ZC_OB_RESISTANCE_BROKEN"
+        else if bounced
+            zc_ob_reading := "ZC_OB_BOUNCE_CONFIRMED"
+        else if rejected
+            zc_ob_reading := "ZC_OB_REJECTION_CONFIRMED"
+        else
+            zc_ob_reading := "ZC_OB_UNCONFIRMED"
+
 // 17. ZenCore web adapter — reads the original variables directly.
 bool zc24_chart_ok = timeframe.period == "1" and tradeMode == "Scalping" and TRADE_MODEL_ON
 // XAUUSD M1 uses the original chart SOLID for the first entry.
@@ -1985,7 +2013,7 @@ bool zc24_event = not zc_gold_initial and barstate.isconfirmed and zc24_event_al
 string zc_tick_meta = zc24_tick_event ? "{\"setupAt\":" + f_int(zc_pulse_setup) + ",\"trigger\":\"NATIVE_SOLID_ORIGINAL_ENTRY_V1\"}" : "null"
 string zc24_protection = str.tostring(zc24_setup_at) + "|" + zc24_exit_stage + "|" + zc24_exit_action + "|" + str.tostring(zc24_lock_stage) + "|" + str.tostring(xc_half_bar) + "|" + f_bool(zc_hold_active)
 string zc24_hema_json = "{\"version\":\"HEMA1_LIVE_V1\",\"tf1\":{\"fast\":" + f_num(he1) + ",\"slow\":" + f_num(he2) + ",\"fastPreviousBar\":" + f_num(he1[1]) + ",\"slowPreviousBar\":" + f_num(he2[1]) + "}}"
-string zc_all_dashboard = "{\"structure\":" + f_quote(mkt_struct) + ",\"demand\":" + f_quote(demand_state) + ",\"volume\":" + f_num(current_vol) + ",\"relativeVolume\":" + f_num(rvol) + ",\"dxy\":" + f_quote(dxy_dir) + ",\"supplyDemand\":" + f_quote(snd_clearance_str) + ",\"whales\":" + f_quote(whale_state) + ",\"chop\":" + f_num(chop_val) + ",\"rsi\":" + f_num(rsi_val) + ",\"risk\":" + f_quote(risk_lvl) + ",\"setupScore\":" + f_num(success_prob) + ",\"stars\":" + f_int(conf_stars) + ",\"next3Bars\":" + f_quote(next_3_forecast) + ",\"mtfTimeframes\":[" + f_quote(tf_1) + "," + f_quote(tf_2) + "," + f_quote(tf_3) + "],\"htfRibbonTimeframe\":" + f_quote(htf_sop) + ",\"htfBull\":" + f_bool(htf_hema_bull) + ",\"htfBear\":" + f_bool(htf_hema_bear) + ",\"obPrediction\":" + f_quote(na(pred_lbl) ? "" : label.get_text(pred_lbl)) + "}"
+string zc_all_dashboard = "{\"structure\":" + f_quote(mkt_struct) + ",\"demand\":" + f_quote(demand_state) + ",\"volume\":" + f_num(current_vol) + ",\"relativeVolume\":" + f_num(rvol) + ",\"dxy\":" + f_quote(dxy_dir) + ",\"supplyDemand\":" + f_quote(snd_clearance_str) + ",\"whales\":" + f_quote(whale_state) + ",\"chop\":" + f_num(chop_val) + ",\"rsi\":" + f_num(rsi_val) + ",\"risk\":" + f_quote(risk_lvl) + ",\"setupScore\":" + f_num(success_prob) + ",\"stars\":" + f_int(conf_stars) + ",\"next3Bars\":" + f_quote(next_3_forecast) + ",\"mtfTimeframes\":[" + f_quote(tf_1) + "," + f_quote(tf_2) + "," + f_quote(tf_3) + "],\"htfRibbonTimeframe\":" + f_quote(htf_sop) + ",\"htfBull\":" + f_bool(htf_hema_bull) + ",\"htfBear\":" + f_bool(htf_hema_bear) + ",\"obPrediction\":" + f_quote(zc_ob_reading) + "}"
 string zc_native_signals = "{\"primaryBuy\":" + f_bool(is_zone_turn_green) + ",\"primarySell\":" + f_bool(is_zone_turn_red) + ",\"solidPulse\":" + f_bool(zc_seq_pulse) + ",\"reentry\":" + f_quote(zc_native_reentry) + ",\"momentumBuy\":" + f_bool(continuation_buy) + ",\"momentumSell\":" + f_bool(continuation_sell) + ",\"nativeEntry\":" + f_num(curr_entry) + ",\"nativeSl\":" + f_num(curr_sl) + ",\"nativeTp1\":" + f_num(curr_tp1) + ",\"nativeTp2\":" + f_num(curr_tp2) + ",\"nativeTp3\":" + f_num(curr_tp3) + "}"
 string zc_seq_ai = "{\"mtfScore\":" + str.tostring(mtf_total) + ",\"mtfOverall\":" + f_quote(mtf_word) + ",\"mtfSummary\":" + f_quote(mtf_summary_txt) + ",\"trend\":" + f_quote(mkt_struct) + ",\"momentum\":" + f_quote(mom_state) + ",\"proTip\":" + f_quote(pro_tip) + ",\"advice\":" + f_quote(f_advice(ai_coach)) + ",\"aiCoach\":" + f_quote(ai_coach) + ",\"dashboard\":" + zc_all_dashboard + ",\"chartSignals\":" + zc_native_signals + "}"
 string[] zc_path_parts = array.new_string()
