@@ -12,3 +12,6 @@
 .scanner-risk p{margin:.3rem 0 0}
 .scanner-risk[data-risk="watch"]{background:#352a17;border-color:#aa7e36;color:#ffdf9c}
 .scanner-risk[data-risk="high"]{background:#381e24;border-color:#c86b77;color:#ffd7dc}
+.scanner-risk[data-risk="positive"]{background:#15342e;border-color:#4c9988;color:#c6f8e8}
+.scanner-best{margin:0 0 1rem}
+.scanner-best strong{display:block;margin-top:.2rem}

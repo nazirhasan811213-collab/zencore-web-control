@@ -48,3 +48,24 @@ test('risk survives a strong setup score and distinguishes geometry from directi
  market.strategyNormal.lifecycleState='EVENT_EXPIRED';
  assert.equal(setupRisk(market,candles,now,1,null,levels),null);
 });
+
+test('only fresh, SOP-ready setups without an adverse Pine reading compete for the single pick',()=>{
+ const Live=require('../dashboard-live-core');
+ const {market}=fixture();
+ Object.assign(market,{hema20:101,hema40:100,waveTrend1:4,waveTrend2:2});
+ const view={market,risk:{tone:'normal'},assessment:{status:'AVAILABLE',overall:85,targets:{tp1:68}}};
+ const flags={live:true,entryReady:true};
+ const positive=Live.setupVerdict(view,flags);
+ assert.equal(positive.tone,'positive');
+ assert.equal(positive.reward,1.75);
+ assert.equal(positive.loss,3.25);
+ assert.equal(Live.setupVerdict(view,{...flags,entryReady:false}).tone,'unknown');
+ assert.equal(Live.setupVerdict(view,{...flags,live:false}).tone,'unknown');
+ const conflict=Live.setupVerdict({...view,market:{...market,hema20:99,waveTrend1:1}},flags);
+ assert.match(conflict.title,/RISIKO SL TINGGI/);
+ const weak=Live.setupVerdict({...view,assessment:{...view.assessment,targets:{tp1:42}}},flags);
+ assert.equal(weak.tone,'watch');
+ const candidates=[{symbol:'XAUUSD',timeframe:1,verdict:conflict},{symbol:'BTCUSD',timeframe:3,verdict:positive}];
+ assert.equal(Live.strongestSetup(candidates),candidates[1]);
+ assert.equal(Live.strongestSetup(candidates.slice(0,1)),null);
+});
