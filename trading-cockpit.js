@@ -225,19 +225,20 @@
    const tf=Number(fields.timeframe.value),v=all.find(v=>v.symbol===symbol&&v.timeframe===tf);
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
    const context=available?Live.context(v):null;
-   const scalp=all.find(view=>view.symbol===symbol&&view.timeframe===tf);
-   const outlook=fresh(scalp)&&scalp.outlook5?.until>now?scalp.outlook5:null;
-   const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
-   const rangeWatch=outlook?.state==='RANGE';
-   fields.outlookHeading.textContent='Pandangan 5 minit · M'+tf;
-   metric(fields.outlookBias,confirmed?(outlook.state==='BUY'?'Cenderung naik':'Cenderung turun'):rangeWatch?'Pantau julat':'Data belum cukup');
-   fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
-   fields.outlookRangeLabel.textContent=rangeWatch?'Sokongan – rintangan':'Julat sasaran';
-   metric(fields.outlookRange,confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol)
-    :rangeWatch?format(outlook.support,symbol)+' – '+format(outlook.resistance,symbol):'—');
-   metric(fields.outlookInvalidation,format(outlook?.invalidation,symbol));
-   fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Elak kejar harga.'
-    :outlook?.reason??`Menunggu pandangan daripada candle M${tf} tertutup.`;
+   const outlook=current&&v.outlook5?.until>now?v.outlook5:null;
+   const market=current?v.market:null;
+   const sop=market?.strategyNormal?.sop;
+   const advisor=sop?.advisor??market?.setupMeta?.dashboardAi;
+   const dashboard=advisor?.dashboard??market?.dashboard;
+   const indicatorNumber=value=>Number.isFinite(value)?value.toLocaleString('en-US',{maximumFractionDigits:3}):'—';
+   const indicatorText=value=>typeof value==='string'&&value.trim()?value.trim():'—';
+   fields.outlookHeading.textContent='Bacaan Pasaran Pine · M'+tf;
+   fields.pineChop.textContent=indicatorNumber(market?.chopIndex??sop?.chopIndex??dashboard?.chop);
+   fields.pineOrderBlock.textContent=indicatorText(dashboard?.obPrediction);
+   fields.pineNextThree.textContent=indicatorText(dashboard?.next3Bars);
+   fields.pineMtfTrend.textContent=indicatorText(advisor?.mtfOverall);
+   fields.pineMtfScore.textContent=indicatorNumber(sop?.mtfScore??advisor?.mtfScore);
+   fields.outlookNote.textContent=current?'— bermaksud Pine belum hantar bacaan itu.':'Tunggu data Pine terkini.';
    const baseVerdict=verdicts.find(v=>v.symbol===symbol&&v.timeframe===tf)?.verdict;
    const alert=current?v.nextCandleAlert:null;
    const verdict=alert?.tone==='high'
