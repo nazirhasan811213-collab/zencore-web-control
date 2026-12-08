@@ -335,6 +335,8 @@
   if(loss<=0||reward<=0)return {tone:'high',title:'SETUP TAMAT · '+side,detail:loss<=0?'Harga sudah di paras SL atau melepasi paras itu.':'Harga sudah di TP1 atau melepasi sasaran pertama.'};
   const result={side,reward,loss,tp1,sl};
   const verdict=(tone,title,detail)=>({...result,tone,title:title+' · '+side,detail});
+  const alert=view.nextCandleAlert;
+  if(alert?.tone==='high')return {...result,...alert};
   const risk=view.risk;
   if(risk?.tone==='high')return verdict('high','ELAK ENTRY',risk.detail);
   const evidence=pineEvidence(market,side),assessment=view.assessment;
