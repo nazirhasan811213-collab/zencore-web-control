@@ -222,12 +222,21 @@
    const scalp=all.find(view=>view.symbol===symbol&&view.timeframe===tf);
    const outlook=fresh(scalp)&&scalp.outlook5?.until>now?scalp.outlook5:null;
    const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
-   metric(fields.outlookBias,confirmed?outlook.state:'—');
+   const rangeWatch=outlook?.state==='RANGE';
+   fields.outlookHeading.textContent='Pandangan 5 minit · M'+tf;
+   metric(fields.outlookBias,confirmed?(outlook.state==='BUY'?'Cenderung naik':'Cenderung turun'):rangeWatch?'Pantau julat':'Data belum cukup');
    fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
-   metric(fields.outlookRange,confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol):'—');
+   fields.outlookRangeLabel.textContent=rangeWatch?'Sokongan – rintangan':'Julat sasaran';
+   metric(fields.outlookRange,confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol)
+    :rangeWatch?format(outlook.support,symbol)+' – '+format(outlook.resistance,symbol):'—');
    metric(fields.outlookInvalidation,format(outlook?.invalidation,symbol));
-   fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Semak posisi semasa sebelum mempertimbangkan entry baharu.'
+   fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Elak kejar harga.'
     :outlook?.reason??`Menunggu pandangan daripada candle M${tf} tertutup.`;
+   const risk=current?v.risk:null;
+   fields.setupRisk.hidden=!risk;
+   fields.setupRisk.dataset.risk=risk?.tone??'';
+   fields.setupRiskTitle.textContent=risk?.title??'';
+   fields.setupRiskDetail.textContent=risk?.detail??'';
    const entryReady=ready(v);
    const evidence=current?Live.setupEvidence(v,entryReady):null;
    const assessment=evidence?.assessment;
