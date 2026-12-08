@@ -30,7 +30,7 @@ function nextCandleAlert(market,candles,now,tf){
  const fields={side,entry,failedLevel};
  if(first&&sign*(first.close-failedLevel)<=0){
   return {...fields,tone:'high',title:'LIBAS DISAHKAN · '+side,
-   detail:'Candle pertama selepas signal tutup kembali di sebelah salah paras entry. Semak posisi dan pelan SL.'};
+   detail:'Candle lepas signal dah tutup lawan arah entry. Kalau dah masuk, semak posisi dan SL.'};
  }
  if(at>=nextBar&&at<nextBar+step){
   const body=signal?sign*(signal.close-signal.open):0;
@@ -39,13 +39,13 @@ function nextCandleAlert(market,candles,now,tf){
   if(sign*(price-failedLevel)<=0||(retraced&&opposite))
    return {...fields,tone:'high',title:'AMARAN AWAL LIBAS · '+side,
     detail:sign*(price-failedLevel)<=0
-     ?'Candle selepas signal sedang bergerak semula melepasi paras entry. Semak posisi sekarang.'
-     :'Candle selepas signal sudah memadam separuh badan candle signal dan WaveTrend melawan arah. Semak posisi sekarang.'};
+     ?'Harga dah patah balik lepas paras entry. Kalau belum masuk, tunggu dulu. Kalau dah masuk, semak posisi dan SL.'
+     :'Harga dah undur separuh candle signal. WaveTrend pun dah lawan arah. Kalau dah masuk, semak posisi dan SL.'};
  }
  if(first&&sign*(first.close-entry)>=padding)return null;
- return {...fields,tone:'watch',title:'TUNGGU CANDLE SUSULAN · '+side,
-  detail:first?'Candle selepas signal belum menunjukkan sambungan yang jelas. Elak tambah posisi.'
-   :'SOP entry sudah lulus. Untuk pengesahan tambahan, tunggu candle seterusnya tutup dan kekal di sisi pecahan.'};
+ return {...fields,tone:'watch',title:'TUNGGU CANDLE NEXT · '+side,
+  detail:first?'Candle next dah tutup, tapi harga belum jalan searah setup. Tunggu dulu, jangan tambah posisi.'
+   :'Setup dah lulus SOP. Tengok candle next dulu. Kalau harga tak sambung arah setup, jangan kejar entry.'};
 }
 
 module.exports={nextCandleAlert};
