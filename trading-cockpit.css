@@ -16,16 +16,18 @@
 .scanner-best{margin:0 0 1rem}
 .scanner-best strong{display:block;margin-top:.2rem}
 
-.scanner-pine-market .scanner-signals{
+.dashboard-pair .scanner-priority-overview{
+ grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+ align-items:start;
+}
+.scanner-priority-overview .summary-indicators{grid-column:1/-1}
+.scanner-priority-overview .scanner-signals{
  display:grid;
- grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));
  gap:.45rem;
 }
-.scanner-pine-market .scanner-pine-wide{grid-column:1/-1}
-.scanner-pine-market .scanner-signals dd{overflow-wrap:anywhere}
-.scanner-pine-market [data-field="pineMtfScore"],
-.scanner-pine-market [data-field="pineChop"]{font-variant-numeric:tabular-nums}
-@media(max-width:480px){
- .scanner-pine-market .scanner-signals{grid-template-columns:repeat(2,minmax(0,1fr))}
- .scanner-pine-market .scanner-signals>div:first-child{grid-column:1/-1}
+.scanner-priority-overview .summary-primary{grid-column:1/-1;border-inline-start:3px solid #66c9ae}
+.scanner-priority-overview .scanner-signals dd{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .dashboard-pair .scanner-priority-overview{grid-template-columns:minmax(0,1fr)}
 }
