@@ -47,7 +47,8 @@ function point(m){
  if(!['XAUUSD','BTCUSD'].includes(m?.symbol)||!['1','3','15'].includes(tf)||(tf==='3'&&m.setupMeta?.entryRuleVersion!=='TF1_SOLID_RIBBON_V1')||!finite(time)||time<=0||
    ![m.open,m.high,m.low,m.close].every(v=>finite(v)&&v>0)||m.high<Math.max(m.open,m.close)||m.low>Math.min(m.open,m.close)||m.low>m.high)return null;
  const s=m.strategyNormal?.sop||{},h=s['hema'+tf]||{},signal=s.chartSignal;
- const pulse=m.setupMeta?.chartVisual?.solidEntry;
+ const visual=m.setupMeta?.chartVisual;
+ const pulse=visual?.solidEntry;
  const native=pulse?.time===time&&['BUY','SELL'].includes(pulse?.side)&&finite(pulse.price)&&pulse.price>0;
  const solidAt=native?pulse.time:signal?.present?signal.triggeredAt:s.triggerAt;
  const side=native?pulse.side:signal?.present?signal.side:m.strategyNormal?.solid?m.strategyNormal.side:null;
@@ -57,7 +58,7 @@ function point(m){
    hema40:finite(m.hema40)?m.hema40:finite(h.slow)?h.slow:null,
    solidTrail:finite(m.setupMeta?.chartVisual?.solidTrail)?m.setupMeta.chartVisual.solidTrail:null,
    annotations:chartAnnotations(m.setupMeta?.chartVisual),
-   basis:finite(m.basis)?m.basis:null,barColor:candleColor(m.setupMeta?.chartVisual?.barColor),confirmed:m.confirmed===true,
+   basis:finite(m.basis)?m.basis:null,barColor:candleColor(visual?.barColor),hasPineColor:visual?.barColor===null||candleColor(visual?.barColor)!==null,confirmed:m.confirmed===true,
    atr:finite(m.atr)?m.atr:null,waveTrend1:finite(m.waveTrend1)?m.waveTrend1:null,waveTrend2:finite(m.waveTrend2)?m.waveTrend2:null,chopIndex:finite(m.chopIndex)?m.chopIndex:null,observedAt:finite(m.signalObservedAt)?m.signalObservedAt:0,
    solid:marker?side:null,solidAt:marker?solidAt:null,solidPrice:native?pulse.price:null};
 }
@@ -73,7 +74,15 @@ function merge(points,next,tf,now=Date.now()){
   // A delayed source pulse can add a marker without replacing newer candle prices.
   const signal=latest.solidPrice!=null?latest:
     earlier?.solidPrice!=null?earlier:latest.solid?latest:earlier;
-  map.set(p.time,{...latest,solid:signal?.solid??null,solidAt:signal?.solidAt??null,solidPrice:signal?.solidPrice??null});
+  // Older execution alerts send OHLC without chart color. Keep the latest
+  // native color observation for this candle, including an explicit Pine clear.
+  const incomingColor=p.hasPineColor===true||typeof p.barColor==='string';
+  const retainedColor=old?.hasPineColor===true||typeof old?.barColor==='string';
+  const incomingColorAt=p.colorObservedAt??p.observedAt;
+  const retainedColorAt=old?.colorObservedAt??old?.observedAt;
+  const colorSource=incomingColor&&(!retainedColor||incomingColorAt>=retainedColorAt)?p:retainedColor?old:null;
+  map.set(p.time,{...latest,barColor:colorSource?.barColor??null,hasPineColor:!!colorSource,
+   colorObservedAt:colorSource?.colorObservedAt??colorSource?.observedAt??null,solid:signal?.solid??null,solidAt:signal?.solidAt??null,solidPrice:signal?.solidPrice??null});
  }
  return [...map.values()].sort((a,b)=>a.time-b.time).slice(-MAX_BARS);
 }
