@@ -16,16 +16,13 @@
 .scanner-best{margin:0 0 1rem}
 .scanner-best strong{display:block;margin-top:.2rem}
 
-.scanner-pine-market .scanner-signals{
- display:grid;
- grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));
- gap:.45rem;
-}
-.scanner-pine-market .scanner-pine-wide{grid-column:1/-1}
-.scanner-pine-market .scanner-signals dd{overflow-wrap:anywhere}
-.scanner-pine-market [data-field="pineMtfScore"],
-.scanner-pine-market [data-field="pineChop"]{font-variant-numeric:tabular-nums}
-@media(max-width:480px){
- .scanner-pine-market .scanner-signals{grid-template-columns:repeat(2,minmax(0,1fr))}
- .scanner-pine-market .scanner-signals>div:first-child{grid-column:1/-1}
-}
+.scanner-pine-market .scanner-pine-section{margin-top:.75rem;min-width:0}
+.scanner-pine-section h4{margin:0 0 .4rem;font-size:.86rem;color:#d9eaf3}
+.scanner-pine-market .scanner-pine-priority{padding:.75rem;border:1px solid #50787b;border-radius:.65rem;background:#142c33}
+.scanner-pine-action{margin:.35rem 0 .65rem;font-weight:700;line-height:1.45}
+.scanner-pine-priority small{display:block;margin-top:.55rem;color:#b8cbd6}
+.scanner-pine-market .scanner-signals{display:grid;gap:.45rem;margin:0}
+.scanner-pine-market .scanner-pine-zone{grid-template-columns:minmax(0,1fr)}
+.scanner-pine-market .scanner-pine-forecast{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}
+.scanner-pine-market .scanner-pine-context{grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr))}
+.scanner-pine-market .scanner-signals dd{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
