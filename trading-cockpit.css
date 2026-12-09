@@ -56,3 +56,16 @@
  .scanner-pine-market .pine-action-band{grid-template-columns:minmax(0,1fr);gap:.5rem}
  .scanner-pine-market .pine-zone-price{padding:.4rem 0 0;border-inline-start:0;border-top:1px solid #41616a}
 }
+
+.scanner-overview-grid .scanner-full-brief{grid-column:1/-1}
+.scanner-full-brief header{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem}
+.scanner-full-brief header h4{margin:0}
+.scanner-full-brief header span,.scanner-brief-sources{font-size:.75rem;color:#afc6d5}
+.scanner-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.55rem}
+.scanner-brief-grid section{min-width:0;padding:.65rem .75rem;background:#142b36;border-radius:.45rem}
+.scanner-brief-grid h5{margin:0 0 .35rem;font-size:.75rem;color:#bad3df}
+.scanner-brief-grid strong{color:#e5fff7;font-size:1rem;overflow-wrap:anywhere}
+.scanner-brief-grid p{margin:.25rem 0 0;font-size:.82rem;color:#c1d5df;line-height:1.45}
+.scanner-brief-grid p:empty{display:none}
+.scanner-brief-sources{margin-top:.55rem}
+.scanner-brief-sources p{margin:.35rem 0}
