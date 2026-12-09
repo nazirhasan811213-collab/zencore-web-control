@@ -132,7 +132,7 @@
    ]],
    ['Struktur dan volum',[
     ['Struktur market',label(dashboard.structure??advisor.trend)],['Permintaan',label(dashboard.demand)],
-    ['Zon bekalan / permintaan',label(dashboard.supplyDemand)],['Order block',label(dashboard.obPrediction)],
+    ['Zon bekalan / permintaan',label(dashboard.supplyDemand)],
     ['Chop Index',fmt(m.chopIndex??s.chopIndex??dashboard.chop)],['ATR',fmt(s.atrReference??m.atr)],
     ['Volume relatif',fmt(m.relativeVolume??dashboard.relativeVolume)],['Volume',fmt(dashboard.volume)],
     ['Risiko Pine',label(dashboard.risk)],['DXY',label(dashboard.dxy)],['Whales',label(dashboard.whales)],
