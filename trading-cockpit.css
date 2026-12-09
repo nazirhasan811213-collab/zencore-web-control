@@ -20,7 +20,7 @@
  grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
  align-items:start;
 }
-.scanner-priority-overview .summary-indicators{grid-column:1/-1}
+.scanner-priority-overview .summary-right:not([hidden]){display:grid;gap:.65rem;min-width:0}
 .scanner-priority-overview .scanner-signals{
  display:grid;
  grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));
