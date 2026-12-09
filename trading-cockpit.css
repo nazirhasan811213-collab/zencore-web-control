@@ -16,11 +16,6 @@
 .scanner-best{margin:0 0 1rem}
 .scanner-best strong{display:block;margin-top:.2rem}
 
-.dashboard-pair .scanner-priority-overview{
- grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
- align-items:start;
-}
-.scanner-priority-overview .summary-right:not([hidden]){display:grid;gap:.65rem;min-width:0}
 .scanner-priority-overview .scanner-signals{
  display:grid;
  grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));
@@ -28,6 +23,9 @@
 }
 .scanner-priority-overview .summary-primary{grid-column:1/-1;border-inline-start:3px solid #66c9ae}
 .scanner-priority-overview .scanner-signals dd{overflow-wrap:anywhere}
-@media(max-width:700px){
- .dashboard-pair .scanner-priority-overview{grid-template-columns:minmax(0,1fr)}
+
+.dashboard-scanner .scanner-priority-overview{width:100%}
+.dashboard-scanner .scanner-priority-overview > .scanner-details{min-width:0}
+.dashboard-scanner .scanner-priority-overview :is(.summary-price,.summary-indicators) .scanner-signals{
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));
 }
