@@ -287,8 +287,6 @@
    const bias=regime?.bias;
    metric(fields.marketBias,bias==='BUY'?'Cenderung naik · BUY':bias==='SELL'?'Cenderung turun · SELL':regime?'Belum jelas':'—');
    fields.marketBias.dataset.direction=bias||'';
-   fields.marketNext.textContent=!current?'Tunggu data baharu':entryReady?scan.title:
-    scan.steps[1]==='pass'?'Tunggu SOP entry':'Tunggu signal SOLID';
    fields.liveScoreNote.textContent=marketReasons[regime?.reason]??(current?'Menunggu bacaan Pine yang lengkap.':'Data Pine belum segar.');
    const range=evidence?.range;
    const price=Number(v.market?.price);
@@ -321,6 +319,10 @@
    fields.nextEntrySymbol.textContent=symbol;
    fields.nextEntryPrice.textContent=format(scan.entryPrice,symbol);
    fields.nextSuggestion.textContent=scan.suggestion;
+   const normalizeMessage=text=>String(text??'').trim().toLocaleLowerCase('ms').replace(/[.!?]+$/,'');
+   const suggestion=normalizeMessage(scan.suggestion);
+   fields.nextSuggestionBlock.hidden=!suggestion||
+    [scan.title,scan.detail,verdict?.title,verdict?.detail].some(message=>normalizeMessage(message)===suggestion);
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
    const horizon=Live.activeThreeCandleGuide(v,current,now);
    scene?.update({market:v.market,tf,current,scan,entryReady},value=>format(value,symbol));
@@ -329,9 +331,7 @@
    fields.nextContext.textContent=directional
     ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
     :horizon.reason;
-   fields.nextMetrics.hidden=!guide.plan;
-   fields.nextStop.textContent=format(guide.plan?.stop,symbol);
-   fields.nextTarget.textContent=format(guide.plan?.target,symbol);
+   fields.nextMetrics.hidden=!guide.rewardRisk;
    fields.nextRatio.textContent=guide.rewardRisk?guide.rewardRisk.current.toFixed(2)+':1':'—';
    fields.nextEvidence.textContent=guide.indicators.length?guide.indicators.join(' · '):'Semak Bukti Pine.';
    fields.nextGeometry.textContent=guide.rewardRisk
