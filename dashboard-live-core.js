@@ -354,7 +354,6 @@
   const marketAgainst=['BUY','SELL'].includes(marketBias)&&marketBias!==side;
   if(shortTermAgainst||marketAgainst)
    return verdict('watch','ARAH BERCANGGAH',shortTermAgainst&&marketAgainst?'Arah pasaran dan unjuran tiga candle melawan setup.':shortTermAgainst?'Unjuran tiga candle melawan setup.':'Arah pasaran semasa melawan setup.');
-  if(alert?.tone==='watch')return {...result,...alert};
   if(!entryReady||evidence.failed.length)
    return verdict('unknown','TUNGGU SOP',evidence.failed.length?'Belum lulus: '+evidence.failed.join(', ')+'.':'Pine belum mengesahkan entry.');
   if(risk?.tone!=='normal'||assessment?.status!=='AVAILABLE')
@@ -374,10 +373,10 @@
    return {title:'Tunggu SOLID baharu',detail:'Belum ada setup aktif pada timeframe ini.',next:'Semak semula bila SOLID BUY atau SELL muncul.'};
   if(verdict?.tone==='high')
    return {title:verdict.title,detail:verdict.detail,next:'Elak entry baharu. Semak posisi di MT5 jika dah masuk.'};
+  if(view.nextCandleAlert?.tone==='watch'&&verdict?.title===view.nextCandleAlert.title)
+   return {title:'Tunggu candle susulan '+side,detail:view.nextCandleAlert.detail,next:'Semak semula selepas candle tutup.'};
   if(verdict?.tone==='watch')
    return {title:'Tunggu pengesahan '+side,detail:verdict.detail,next:'Semak semula bila bacaan dah searah dan SOP lulus.'};
-  if(view.nextCandleAlert?.tone==='watch')
-   return {title:'Tunggu candle susulan '+side,detail:view.nextCandleAlert.detail,next:'Semak semula selepas candle tutup.'};
   const checks=pineEvidence(view.market,side).failed;
   if(!entryReady||checks.length)
    return {title:'Tunggu SOP '+side,detail:checks.length?'Belum lulus: '+checks.join(', ')+'.':'SOLID dah muncul. Pine belum sahkan entry.',next:'Tunggu SOP lulus untuk setup ini.'};
