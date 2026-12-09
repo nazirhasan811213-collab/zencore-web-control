@@ -329,7 +329,7 @@
    const horizon=Live.activeThreeCandleGuide(v,current,now);
    scene?.update({market:v.market,tf,current,scan,entryReady},value=>format(value,symbol));
    const directional=['BUY','SELL'].includes(horizon.state);
-   fields.nextContext.hidden=!directional;
+   fields.nextContext.hidden=!directional||alignment.mixed||scan.status==='Arah bercanggah'||scan.status==='Signal tamat';
    fields.nextContext.textContent=directional
     ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
     :horizon.reason;
