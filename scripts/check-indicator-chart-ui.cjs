@@ -2,9 +2,9 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),ass
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.ZENCORE_QA_CHROMIUM||undefined,args:['--no-sandbox']}),page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[],requests=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push({method:r.method(),url:r.url()}));
- const now=Date.now(),latest=Math.floor(now/900000)*900000;let stale=false,missing=false;
- const candles=tf=>Array.from({length:tf===1?48:18},(_,i)=>{const close=4100+Math.sin(i*.4)*3+i*.15;return {time:latest-((tf===1?48:18)-1-i)*tf*60000,timeframe:String(tf),observedAt:now,open:close-.3,high:close+.6,low:close-.8,close,hema20:close-.8,hema40:close-1.6,solid:i===35?'BUY':null};});
- const views=()=>({ok:true,symbol:'XAUUSD',views:[1,15].map(tf=>({timeframe:tf,status:stale?'STALE':'LIVE',market:missing?null:{symbol:'XAUUSD',timeframe:String(tf),sourceBarTime:latest,receivedAt:now,signalObservedAt:now,open:4106,high:4108,low:4105,close:4107,price:4107,hema20:4106,hema40:4105,strategyNormal:{state:'WAIT',side:tf===1?'BUY':'SELL',solid:true,sop:{triggerAt:latest+1,hema1:{mode:'BUY'},hema15:{mode:'SELL'}},plan:{entry:4107,sl:4104,tp1:4110,tp2:4113,tp3:4116}}}}))});
+ const now=Date.now(),latest=tf=>Math.floor(now/(tf*60000))*tf*60000;let stale=false,missing=false;
+ const candles=tf=>Array.from({length:tf===1?48:18},(_,i)=>{const close=4100+Math.sin(i*.4)*3+i*.15;return {time:latest(tf)-((tf===1?48:18)-i)*tf*60000,timeframe:String(tf),observedAt:now-1000,confirmed:true,open:close-.3,high:close+.6,low:close-.8,close,hema20:close-.8,hema40:close-1.6,barColor:i===35?'rgba(184,64,240,1)':null,solid:i===35?'BUY':null};});
+ const views=()=>({ok:true,symbol:'XAUUSD',views:[1,3].map(tf=>({timeframe:tf,status:stale?'STALE':'LIVE',market:missing?null:{symbol:'XAUUSD',timeframe:String(tf),sourceBarTime:latest(tf),setupMeta:{entryRuleVersion:tf===3?'TF3_SOLID_RIBBON_V1':'TF1_SOLID_RIBBON_V1',chartVisual:{barColor:[184,64,240,0]}},receivedAt:now,signalObservedAt:now,open:4106,high:4108,low:4105,close:4107,price:4107,hema20:4106,hema40:4105,strategyNormal:{state:'WAIT',side:tf===1?'BUY':'SELL',solid:true,sop:{triggerAt:latest(tf)+1,hema1:{mode:'BUY'},hema15:{mode:'SELL'}},plan:{entry:4107,sl:4104,tp1:4110,tp2:4113,tp3:4116}}}}))});
  await page.route('**/*',route=>{
   const u=new URL(route.request().url()),p=u.pathname;
   if(p==='/app')return route.fulfill({body:fs.readFileSync('home.html','utf8').replace('<head>','<head><script>window.EventSource=undefined</script>'),contentType:'text/html; charset=utf-8'});
@@ -17,17 +17,18 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),ass
   const file=p.slice(1);if(/^[\w.-]+\.(js|css)$/.test(file)&&fs.existsSync(file))return route.fulfill({body:fs.readFileSync(file),contentType:file.endsWith('.css')?'text/css':'application/javascript'});
   return route.fulfill({body:''});
  });
- await page.goto('http://localhost/analysis');await page.getByText('FEED LIVE',{exact:true}).first().waitFor();
+ await page.goto('http://localhost/analysis');await page.locator('.zc-chart-status.is-live').first().waitFor();
  assert.equal(await page.locator('.zc-indicator-chart').count(),2);assert.equal(await page.locator('.zc-chart-stage canvas').count(),2);
- assert.match(await page.locator('[data-timeframe="1"] .zc-chart-ohlc').innerText(),/O 4106.00.*C 4107.00/);
- assert.match(await page.locator('[data-timeframe="15"] .zc-chart-note').innerText(),/Sejarah sejak server bermula/);
- assert(await page.locator('.zc-chart-stage canvas').first().evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let green=0,red=0;for(let i=0;i<d.length;i+=4){if(d[i+1]>150&&d[i]<140)green++;if(d[i]>180&&d[i+1]<160)red++;}return green>50&&red>50;}),'canvas draws indicators and levels');
+ assert.match(await page.locator('[data-timeframe="1"] .zc-chart-ohlc').innerText(),/O 4106.000.*C 4107.000/);
+ assert.match(await page.locator('[data-timeframe="3"] .zc-chart-note').innerText(),/Sejarah sejak server bermula/);
+ await page.waitForFunction(()=>{const c=document.querySelector('.zc-chart-stage canvas');return c&&[...c.getContext('2d').getImageData(0,0,c.width,c.height).data].some((v,i,a)=>i%4===0&&v===184&&a[i+1]===64&&a[i+2]===240);});
+ assert(await page.locator('.zc-chart-stage canvas').first().evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let green=0,red=0,pine=0;for(let i=0;i<d.length;i+=4){if(d[i+1]>150&&d[i]<140)green++;if(d[i]>180&&d[i+1]<160)red++;if(d[i]===184&&d[i+1]===64&&d[i+2]===240)pine++;}return green>50&&red>50&&pine>10;}),'canvas draws indicators and levels');
  const out=process.env.ZENCORE_CHART_PREVIEW_DIR||'.';fs.mkdirSync(out,{recursive:true});
  await page.screenshot({path:path.join(out,'native-chart-desktop.png'),fullPage:true});
  await page.getByRole('button',{name:'Besarkan candle TF1',exact:true}).click();
  await page.getByRole('button',{name:'Tutup chart ZenCore TF1',exact:true}).click();assert(await page.locator('[data-timeframe="1"] .zc-indicator-chart').isHidden());
  await page.getByRole('button',{name:'Buka chart ZenCore TF1',exact:true}).click();assert(await page.locator('[data-timeframe="1"] .zc-indicator-chart').isVisible());
- await page.getByRole('button',{name:'TF15 • Intraday',exact:true}).click();assert(await page.locator('[data-timeframe="1"]').isHidden());
+ await page.getByRole('button',{name:'TF3 • Scalping',exact:true}).click();assert(await page.locator('[data-timeframe="1"]').isHidden());
  await page.getByRole('button',{name:'Semua TF',exact:true}).click();
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:path.join(out,'native-chart-mobile.png'),fullPage:true});
@@ -38,14 +39,15 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),ass
  // The dashboard session area reuses the same native Pine chart and history.
  stale=false;missing=false;await page.setViewportSize({width:1440,height:1050});await page.goto('http://localhost/app');
  await page.locator('#dashboardChart1 .zc-chart-status.is-live').waitFor();
- assert.equal(await page.locator('.dashboard-chart .zc-indicator-chart').count(),2);
+ assert.equal(await page.locator('.dashboard-chart .zc-indicator-chart:visible').count(),1);
  assert.equal(await page.locator('#priceTrace').count(),0,'old session-only price trace removed');
- assert.match(await page.locator('#dashboardChart1 .zc-chart-ohlc').innerText(),/O 4106.00.*C 4107.00/);
- assert(await page.locator('#dashboardChart15').isHidden());
+ assert.match(await page.locator('#dashboardChart1 .zc-chart-ohlc').innerText(),/O 4106.000.*C 4107.000/);
+ assert(await page.locator('#dashboardChart3').isHidden());
  await page.screenshot({path:path.join(out,'native-chart-dashboard-desktop.png'),fullPage:true});
- await page.locator('[data-chart-tf="15"]').click();assert(await page.locator('#dashboardChart1').isHidden());
- assert(await page.locator('#dashboardChart15 .zc-chart-stage canvas').isVisible());
- assert.match(await page.locator('#dashboardChart15 .zc-chart-ohlc').innerText(),/C 4107.00/);
+ await page.locator('[data-chart-tf="3"]').click();assert(await page.locator('#dashboardChart1').isHidden());
+ assert(await page.locator('#dashboardChart3 .zc-chart-stage canvas').isVisible());
+ await page.locator('#dashboardChart3 .zc-chart-status.is-live').waitFor();
+ assert.match(await page.locator('#dashboardChart3 .zc-chart-ohlc').innerText(),/C 4107.000/);
  await page.locator('[data-chart-tf="1"]').click();
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:path.join(out,'native-chart-dashboard-mobile.png'),fullPage:true});

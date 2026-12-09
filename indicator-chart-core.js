@@ -44,7 +44,7 @@ function chartAnnotations(visual){
 }
 function point(m){
  const tf=String(m?.timeframe),time=m?.sourceBarTime??m?.time;
- if(!['XAUUSD','BTCUSD'].includes(m?.symbol)||!['1','3','15'].includes(tf)||(tf==='3'&&m.setupMeta?.entryRuleVersion!=='TF1_SOLID_RIBBON_V1')||!finite(time)||time<=0||
+ if(!['XAUUSD','BTCUSD'].includes(m?.symbol)||!['1','3','15'].includes(tf)||(tf==='3'&&!['TF3_SOLID_RIBBON_V1','TF1_SOLID_RIBBON_V1'].includes(m.setupMeta?.entryRuleVersion))||!finite(time)||time<=0||
    ![m.open,m.high,m.low,m.close].every(v=>finite(v)&&v>0)||m.high<Math.max(m.open,m.close)||m.low>Math.min(m.open,m.close)||m.low>m.high)return null;
  const s=m.strategyNormal?.sop||{},h=s['hema'+tf]||{},signal=s.chartSignal;
  const pulse=m.setupMeta?.chartVisual?.solidEntry;

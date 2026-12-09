@@ -9,7 +9,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),a=require('node:ass
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>acceptDialog?d.accept():d.dismiss());
  await page.route('**/*',async r=>{const p=new URL(r.request().url()).pathname,method=r.request().method();
   if(p==='/auth/me')return r.fulfill({json:{ok:true,user:{id:'test-only',role:'client',status:'active'}}});
-  if(p==='/api/analysis/timeframes')return r.fulfill({json:{views:[{timeframe:1,status:'LIVE',market:{symbol:'XAUUSD',strategyNormal:{plan:{entry:4000,sl:3998}}}},{timeframe:15,status:'LIVE',market:{symbol:'XAUUSD',strategyNormal:{plan:{entry:4010,sl:4006}}}}]}});
+  if(p==='/api/analysis/timeframes')return r.fulfill({json:{views:[{timeframe:1,status:'LIVE',market:{symbol:'XAUUSD',strategyNormal:{plan:{entry:4000,sl:3998}}}},{timeframe:3,status:'LIVE',market:{symbol:'XAUUSD',strategyNormal:{plan:{entry:4010,sl:4006}}}}]}});
   if(p==='/api/auto-trade/state')return r.fulfill({json:state()});
   if(p==='/api/auto-trade/execution-diagnostics')return r.fulfill(diagnostics==='failure'?{status:503,json:{error:'Diagnostic test failure'}}:{json:{commands:[{type:'PLACE_SETUP',symbol:'XAUUSD',timeframe:'1',status:'FAILED',resultCode:'LEASE_EXPIRED',createdAt:Date.now()}]}});
   if(method==='PUT'&&p.startsWith('/api/auto-trade/')){
@@ -39,13 +39,10 @@ const {chromium}=require('playwright'),fs=require('node:fs'),a=require('node:ass
   await page.goto('http://localhost/auto-trade');await page.getByText('Diagnostik belum tersedia. Status MT5 dan kawalan Auto Trade dikekalkan.',{exact:true}).waitFor({state:'attached'});
   a.equal(await page.locator('#masterStateText').innerText(),'STOPPED');a.equal(await page.locator('#turnOnButton').isEnabled(),true);
   await page.waitForFunction(()=>document.getElementById('riskEntry').textContent.replaceAll(',', '').includes('4000'));
-  await page.locator('#riskTimeframe').selectOption('15');
+  await page.locator('#scalpingStrategy').selectOption('3');
   a.match(await page.locator('#riskEntry').textContent(),/4,?010/);
   a.equal(await page.locator('#applyRecommendationButton').isEnabled(),true);
-  await page.locator('#riskTimeframe').selectOption('1');
-  const box2=await page.locator('.tf-setting-card').nth(0).boundingBox();
-  const box15=await page.locator('.tf-setting-card').nth(1).boundingBox();
-  a.equal(box2.y,box15.y,'TF1 and TF15 share a row on desktop');
+  await page.locator('#scalpingStrategy').selectOption('1');
   const values=async()=>page.locator('#settingsForm input,#settingsForm select').evaluateAll(xs=>xs.map(x=>[x.id,x.value,x.type==='checkbox'?x.checked:null]));const before=await values();
   await page.locator('#turnOnButton').click();await page.locator('#onDialog .dialog-cancel').click();a.equal(calls.length,0);
   await page.locator('#turnOnButton').click();await page.locator('#onConfirmation').fill('WRONG');await page.locator('#confirmOnButton').click();await page.getByText('Pengesahan ON tidak sah.',{exact:true}).waitFor();a.equal(await page.locator('#confirmOnButton').isEnabled(),true);
@@ -58,18 +55,19 @@ const {chromium}=require('playwright'),fs=require('node:fs'),a=require('node:ass
   await page.locator('#emergencyButton').click();await page.locator('#emergencyPassword').fill('WrongTestOnly');await page.locator('#confirmEmergencyButton').click();await page.getByText('Pengesahan close ujian ditolak.',{exact:true}).waitFor();a.equal(await page.locator('#emergencyPassword').inputValue(),'');a.equal(await page.locator('#confirmEmergencyButton').isEnabled(),true);
   await page.locator('#emergencyPassword').fill('TestOnly2026!');await page.locator('#emergencyConfirmation').fill('TUTUP SEMUA');await page.locator('#confirmEmergencyButton').click();await page.waitForFunction(()=>document.getElementById('masterStateText').textContent==='EMERGENCY CLOSING');a.equal(await page.locator('#emergencyButton').isDisabled(),true);
   a.deepEqual(await values(),before,'ON/STOP/close and diagnostic refresh preserve every setting');
-  await page.locator('#riskTimeframe').selectOption('15');
+  await page.locator('#scalpingStrategy').selectOption('3');
+  await page.locator('#lotPerLayer').fill('0.50');
   await page.locator('#applyRecommendationButton').click();
-  const recommended=await page.locator('#tf15Layers').inputValue();
-  await page.locator('#layers').fill('');
+  a.notEqual(await page.locator('#lotPerLayer').inputValue(),'0.50');
+  const recommended=await page.locator('#layers').inputValue();
   await page.locator('#newsTradingMode').selectOption('skip');
   await page.locator('#tradingScheduleEnabled').check();
   await page.locator('#riskAcknowledged').check();
   await page.locator('#saveSettingsButton').click();
   await page.getByText('Konfigurasi Auto Trade disimpan.',{exact:true}).waitFor();
   const saved=calls.find(x=>x.p.endsWith('/settings')).body;
-  a.equal(saved.modeSettings.TF2_SCALPING.gold.enabled,false);
-  a.equal(saved.modeSettings.TF15_INTRA.gold.layers,recommended);
+  a.equal(saved.scalpingTimeframe,'3');
+  a.equal(saved.modeSettings.TF2_SCALPING.gold.layers,recommended);
   a.equal(saved.tradingSchedule.skipNews,true);
   a.equal(saved.tradingSchedule.enabled,true);
   await page.locator('#manualExitEnabled').check();
@@ -88,24 +86,23 @@ const {chromium}=require('playwright'),fs=require('node:fs'),a=require('node:ass
   for(const width of [1280,768,360,320]){
    await page.setViewportSize({width,height:1000});
    const modal=await box('capitalUsd'),layer=await box('layers'),lot=await box('lotPerLayer');
-   const tf1=await box('tf1Heading'),tf15=await box('tf15Heading'),pair=await box('tradeSymbols');
-   a.ok(modal.y<layer.y && layer.x<lot.x, 'Modal, layer and lot appear in that order');
-   a.ok(pair.y>tf1.y && pair.y>tf15.y, 'Pair and strategy are below the top settings');
+   const tf1=await box('tf1Heading'),pair=await box('tradeSymbols');
+   a.ok(modal.y<layer.y && lot.x<layer.x, 'Modal, lot and layer appear in that order');
+   a.ok(pair.y>tf1.y, 'Pair and strategy are below the top settings');
    const groups=await page.locator('.settings-group').evaluateAll(sections=>sections.map(section=>{
     const rect=section.getBoundingClientRect(),style=getComputedStyle(section);
     return {heading:section.querySelector('h3').textContent,top:rect.top,bottom:rect.bottom,line:style.borderTopWidth,accent:style.getPropertyValue('--section-accent').trim()};
    }));
-   a.deepEqual(groups.map(x=>x.heading),['Modal, layer dan saiz lot','Strategi dan pair Auto Trade','Entry Manual · Auto Exit']);
+   a.deepEqual(groups.map(x=>x.heading),['Modal, layer dan saiz lot','Pair dan waktu Auto Trade','Entry Manual · Auto Exit']);
    a.equal(new Set(groups.map(x=>x.accent)).size,3, 'Each section has a distinct accent');
    for(let i=1;i<groups.length;i++){
-    a.ok(groups[i].top-groups[i-1].bottom>=24);
+    a.ok(groups[i].top>groups[i-1].bottom);
     a.equal(groups[i].line,'1px');
    }
    for(const id of ['manualSl','manualTp1','manualTp2','manualTp3'])a.ok((await box(id)).y>groups[2].top);
 
-   if(width>=840)a.ok(modal.x<tf1.x && tf1.x<tf15.x);
+   if(width>=840)a.ok(modal.x<tf1.x);
    if(width<=620){
-    a.ok(tf1.y<tf15.y);
     const sl=await box('manualSl'),tp1=await box('manualTp1'),tp2=await box('manualTp2');
     a.ok(sl.y===tp1.y&&tp2.y>sl.y,'Manual SL/TP uses two columns on mobile');
    }

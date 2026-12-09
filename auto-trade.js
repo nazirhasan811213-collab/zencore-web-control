@@ -665,10 +665,11 @@
 
   byId('applyRecommendationButton')?.addEventListener('click', () => {
     if (!currentRecommendation) return;
-    const field=tradeFields.find(([mode,symbol])=>mode===editingMode()&&symbol===byId('riskSymbol').value);
+    const field=tradeFields.find(([,symbol])=>symbol===byId('riskSymbol').value);
     if(!field)return;
-    byId(field[3]).value=currentRecommendation.lotPerLayer;
-    byId(field[4]).value=currentRecommendation.layers;
+    const [,,,lotId,layerId]=field;
+    byId(lotId).value=currentRecommendation.lotPerLayer;
+    byId(layerId).value=currentRecommendation.layers;
     settingsDirty = true;
     updateRiskPreview();
     toast('Cadangan lot dan layer digunakan. Simpan konfigurasi untuk confirm.');

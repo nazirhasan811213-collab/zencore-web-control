@@ -8,8 +8,9 @@ function createDemoHandler({now=Date.now,secure=true,credentials={email:EMAIL,sa
  async function json(req){let body='';for await(const c of req){body+=c;if(body.length>8192)throw Object.assign(Error('Permintaan terlalu besar.'),{status:413});}try{const x=JSON.parse(body);if(!x||typeof x!=='object'||Array.isArray(x))throw Error();return x;}catch{throw Object.assign(Error('Permintaan tidak sah.'),{status:400});}}
  return async function handle(req,res,pathname){
   if(!pathname.startsWith('/demo/ib')||!(/^\/demo\/ib(?:\/|$)/.test(pathname)))return false;
-  res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  const dashboardSettings=pathname==='/demo/ib/view/auto-trade'&&new URL(req.url,'http://demo').searchParams.get('view')==='dashboard-settings';
+  res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options',dashboardSettings?'SAMEORIGIN':'DENY');
+  res.setHeader('Content-Security-Policy',`default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; frame-ancestors ${dashboardSettings?"'self'":"'none'"}; base-uri 'none'; form-action 'self'`);
   for(const [k,v]of sessions)if(v.expires<=now())sessions.delete(k);
   const token=(req.headers.cookie||'').match(/(?:^|;\s*)zc_ib_demo=([0-9a-f]{64})(?:;|$)/)?.[1],session=sessions.get(token);
   try{
@@ -33,7 +34,7 @@ function createDemoHandler({now=Date.now,secure=true,credentials={email:EMAIL,sa
    }
    if(!session&&req.method==='GET'&&pathname.startsWith('/demo/ib/view/')){res.writeHead(302,{Location:'/demo/ib'});res.end();return true;}
    if(!session){reply(res,401,{ok:false,error:'Log masuk akaun IB demo.'});return true;}
-   if(req.method==='GET'&&pathname.startsWith('/demo/ib/view/')){const file=presentation.page(pathname);if(!file){reply(res,404,{ok:false,error:'Paparan tidak dijumpai.'});return true;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(presentation.html(file));return true;}
+   if(req.method==='GET'&&pathname.startsWith('/demo/ib/view/')){const file=presentation.page(pathname);if(!file){reply(res,404,{ok:false,error:'Paparan tidak dijumpai.'});return true;}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(presentation.html(file,{dashboardSettings}));return true;}
    if(req.method==='GET'&&pathname.startsWith('/demo/ib/assets/')){const name=pathname.slice('/demo/ib/assets/'.length),body=presentation.asset(name);if(body===null){reply(res,404,{ok:false});return true;}res.writeHead(200,{'Content-Type':name.endsWith('.css')?'text/css; charset=utf-8':'application/javascript; charset=utf-8'});res.end(body);return true;}
    if(pathname==='/demo/ib/presentation-api'){const p=new URL(req.url,'http://demo').searchParams.get('path')||'',b=['GET','HEAD'].includes(req.method)?{}:await json(req);reply(res,200,await presentation.api(session,p,req.method,b,now()));return true;}
    if(req.method==='GET'&&pathname==='/demo/ib/data'){reply(res,200,{ok:true,...session.data,messages:session.messages});return true;}

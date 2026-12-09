@@ -31,8 +31,6 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
    if(polls===2){
     assert.equal(scenes[0].scene.dataset.direction,'buy');
     assert.equal(scenes[0].selectors['[data-map-quote]'].textContent,'100.01');
-    assert.equal(cards[0].nextContext.hidden,true);
-    assert.equal(cards[0].outlookRange.parentElement.hidden,true);
     const now=Date.now();
     response.pairs[0].views[0].guide3={state:'BUY',from:now-1000,until:now+60000,
      reference:100,low:100.5,high:101,target:101,invalidation:99,reason:'2 candle searah.'};
@@ -53,5 +51,6 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  assert.equal(scenes[0].scene.dataset.direction,'buy');
  assert.equal(scenes[0].selectors['[data-map-status]'].textContent,'BUY');
  assert.equal(scenes[0].selectors['[data-map-levels]'].querySelectorAll().length,5);
- assert.equal(cards[0].nextContext.hidden,false);
+ assert.ok(cards[0].nextAction.textContent);
+ assert.equal(cards[0].nextAction.textContent,cards[0].marketNext.textContent);
 });
