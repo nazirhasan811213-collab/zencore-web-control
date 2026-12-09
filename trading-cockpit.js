@@ -362,6 +362,30 @@
    const score=current&&Number.isFinite(rawScore)&&rawScore>=0&&rawScore<=100?Math.round(rawScore):null;
    fields.strengthTf.textContent='TF'+tf+(score===null?'':technicalScore===null?' · Skor Pine':' · '+evidence.scope+(assessment.side?' '+assessment.side:''));
    fields.strengthScore.textContent=score===null?'—':score+'/100';
+   const currentBias=bias==='BUY'?'Cenderung naik':bias==='SELL'?'Cenderung turun':regimeLabel[regime?.regime]??'Arah belum jelas';
+   const watchedSide=alignment.mixed?null:bias;
+   const levels=v.nearbyLevels;
+   const support=levels?.supports?.find(level=>Number.isFinite(level)&&level<price);
+   const resistance=levels?.resistances?.find(level=>Number.isFinite(level)&&level>price);
+   const watchLevels=[Number.isFinite(support)?'Sokongan '+format(support,symbol):'',Number.isFinite(resistance)?'Rintangan '+format(resistance,symbol):''].filter(Boolean).join(' · ');
+   const matchingHorizon=directional&&horizon.state===watchedSide&&Number.isFinite(horizon.target)&&Number.isFinite(horizon.invalidation);
+   const scenario=alignment.mixed?'Arah bercampur. Pantau reaksi harga di paras terdekat.'
+    :matchingHorizon?'Jika harga kekal '+(watchedSide==='BUY'?'di atas ':'di bawah ')+format(horizon.invalidation,symbol)+
+      ', pantau '+format(horizon.target,symbol)+' dalam unjuran tiga candle.'
+    :watchedSide==='BUY'?'Jika candle tutup atas rintangan, pantau sambungan naik.'
+    :watchedSide==='SELL'?'Jika candle tutup bawah sokongan, pantau sambungan turun.'
+    :'Tunggu candle tutup di luar julat untuk arah lebih jelas.';
+   const activeScore=scan.status!=='Signal tamat'&&evidence?.scope==='Setup'&&technicalScore!==null?technicalScore:null;
+   const observedAt=Number(v.market?.signalObservedAt);
+   fields.briefFeed.textContent=current&&Number.isFinite(observedAt)?'Pine · '+new Date(observedAt).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'Menunggu data Pine terkini';
+   fields.briefMarket.textContent=current?(alignment.mixed?'Arah bercampur':currentBias):'Data belum segar';
+   fields.briefMarketDetail.textContent=current?(alignment.detail||fields.liveScoreNote.textContent):'';
+   fields.briefEntry.textContent=!current?'Tunggu data':verdict?.tone==='high'||verdict?.tone==='watch'?verdict.title:scan.title;
+   fields.briefEntryDetail.textContent=current?(verdict?.tone==='high'||verdict?.tone==='watch'?verdict.detail:scan.detail):'';
+   fields.briefStrength.textContent=activeScore===null?'Tiada skor entry aktif':Math.round(activeScore)+'/100';
+   fields.briefStrengthDetail.textContent=activeScore===null?(current?'Skor pasaran ada dalam bacaan terperinci.':''):'Skor sokongan teknikal setup.';
+   fields.briefPrice.textContent=current?format(price,symbol):'—';
+   fields.briefPath.textContent=current?[watchLevels,watchLevels||matchingHorizon||alignment.mixed?scenario:'Tunggu paras struktur yang sah.'].filter(Boolean).join('. '):'';
    fields.strength.textContent=score===null?'':'Skor sokongan teknikal';
    drawScannerDial(fields.dial,score,scan.tone);
    fields.analysisSummary.textContent=context&&current?context.summary:'Menunggu bacaan Pine TF'+tf+'.';
