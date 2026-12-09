@@ -349,13 +349,12 @@
   const advisor=sop?.advisor??market.setupMeta?.dashboardAi??{};
   const dashboard=advisor.dashboard??market.dashboard??{};
   const next3=String(dashboard.next3Bars??'');
-  const demand=String(dashboard.demand??'');
-  const whales=String(dashboard.whales??'');
   const shortTermAgainst=sign>0?/^(Bearish|Pullback)/i.test(next3):/^(Bullish|Bounce)/i.test(next3);
-  const pressureAgainst=sign>0?/Sellers Pushing|Bears Pushing|Absorb Sell/i.test(demand+' '+whales)
-   :/Buyers Pushing|Bulls Pushing|Absorb Buy/i.test(demand+' '+whales);
-  if(shortTermAgainst&&pressureAgainst)
-   return verdict('watch','BERHATI-HATI','Unjuran tiga candle dan tekanan beli/jual melawan setup.');
+  const marketBias=view.directionalStrength?.conditions?.bias;
+  const marketAgainst=['BUY','SELL'].includes(marketBias)&&marketBias!==side;
+  if(shortTermAgainst||marketAgainst)
+   return verdict('watch','ARAH BERCANGGAH',shortTermAgainst&&marketAgainst?'Arah pasaran dan unjuran tiga candle melawan setup.':shortTermAgainst?'Unjuran tiga candle melawan setup.':'Arah pasaran semasa melawan setup.');
+  if(alert?.tone==='watch')return {...result,...alert};
   if(!entryReady||evidence.failed.length)
    return verdict('unknown','TUNGGU SOP',evidence.failed.length?'Belum lulus: '+evidence.failed.join(', ')+'.':'Pine belum mengesahkan entry.');
   if(risk?.tone!=='normal'||assessment?.status!=='AVAILABLE')
@@ -363,6 +362,28 @@
   if(assessment.overall<70||!Number.isFinite(assessment.targets?.tp1)||assessment.targets.tp1<55)
    return verdict('watch','TP1 BELUM MEYAKINKAN','Bacaan teknikal atau ruang pergerakan ke TP1 belum cukup kuat.');
   return {...verdict('positive','TP1 DISOKONG','SOLID dan SOP lulus. Bacaan trend, momentum, struktur dan ruang harga menyokong laluan ke TP1.'),rank:assessment.targets.tp1,ratio:reward/loss};
+ }
+ function dashboardAction(view,scan,verdict,{live=false,entryReady=false}={}){
+  if(!live)return {title:'Tunggu data Pine terkini',detail:'Harga dan signal terkini belum dapat disahkan.',next:'Semak semula bila feed aktif.'};
+  const n=view.market?.strategyNormal,s=n?.sop,side=n?.side;
+  if(view.nextCandleAlert?.tone==='high')
+   return {title:'Awas libas '+(side||''),detail:verdict?.detail??view.nextCandleAlert.detail,next:'Kalau dah masuk, semak posisi dan SL. Kalau belum, tunggu.'};
+  if(n?.lifecycleState==='EVENT_EXPIRED'||s?.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(n?.reason||''))
+   return {title:'Tiada entry aktif',detail:'Signal lama dah tamat.',next:'Tunggu SOLID baharu pada timeframe ini.'};
+  if(scan.steps[1]!=='pass'||!['BUY','SELL'].includes(side))
+   return {title:'Tunggu SOLID baharu',detail:'Belum ada setup aktif pada timeframe ini.',next:'Semak semula bila SOLID BUY atau SELL muncul.'};
+  if(verdict?.tone==='high')
+   return {title:verdict.title,detail:verdict.detail,next:'Elak entry baharu. Semak posisi di MT5 jika dah masuk.'};
+  if(verdict?.tone==='watch')
+   return {title:'Tunggu pengesahan '+side,detail:verdict.detail,next:'Semak semula bila bacaan dah searah dan SOP lulus.'};
+  if(view.nextCandleAlert?.tone==='watch')
+   return {title:'Tunggu candle susulan '+side,detail:view.nextCandleAlert.detail,next:'Semak semula selepas candle tutup.'};
+  const checks=pineEvidence(view.market,side).failed;
+  if(!entryReady||checks.length)
+   return {title:'Tunggu SOP '+side,detail:checks.length?'Belum lulus: '+checks.join(', ')+'.':'SOLID dah muncul. Pine belum sahkan entry.',next:'Tunggu SOP lulus untuk setup ini.'};
+  if(verdict?.tone!=='positive')
+   return {title:'Tunggu semakan '+side,detail:verdict?.detail??'Bacaan setup belum lengkap.',next:'Semak semula bila penilaian risiko tersedia.'};
+  return {title:'Semak setup '+side,detail:'SOLID dan SOP lulus. Bacaan Pine menyokong arah '+side+'.',next:scan.suggestion};
  }
  function strongestSetup(candidates){
   return candidates.filter(c=>c.verdict.tone==='positive')
@@ -375,5 +396,5 @@
   if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
- return {fresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup};
+ return {fresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction};
 });
