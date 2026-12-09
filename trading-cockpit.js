@@ -284,11 +284,13 @@
     ALIGNED:'Skor, HEMA dan WaveTrend menyokong arah yang sama.'
    };
    metric(fields.marketRegime,regimeLabel[regime?.regime]||'—');
+   const alignment=Live.marketAlignment(v);
    const bias=regime?.bias;
    metric(fields.marketBias,bias==='BUY'?'Cenderung naik · BUY':bias==='SELL'?'Cenderung turun · SELL':regime?'Belum jelas':'—');
-   fields.marketBias.dataset.direction=bias||'';
+   if(current&&alignment.mixed)metric(fields.marketBias,'Bercampur · arah belum sepakat');
+   fields.marketBias.dataset.direction=alignment.mixed?'':bias||'';
    fields.liveScoreNote.textContent=marketReasons[regime?.reason]??(current?'Menunggu bacaan Pine yang lengkap.':'Data Pine belum segar.');
-   const range=evidence?.range;
+   const range=scan.levels.entry&&scan.status!=='Arah bercanggah'&&scan.status!=='Signal tamat'?evidence?.range:null;
    const price=Number(v.market?.price);
    const progressed=range&&Number.isFinite(price)&&price>0&&(evidence.side==='BUY'?price>range.high:price<range.low);
    const stoppedAt=Number(scan.levels.sl);
