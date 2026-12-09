@@ -244,8 +244,7 @@
     ?{...baseVerdict,...alert,detail:alert.detail+' Paras amaran '+format(alert.failedLevel,symbol)+'.'}
     :alert?.tone==='watch'&&baseVerdict?.tone==='positive'?{...baseVerdict,...alert}:baseVerdict;
    fields.setupRisk.dataset.risk=verdict?.tone??'unknown';
-   fields.setupRiskTitle.textContent=verdict?.title??'TUNGGU';
-   fields.setupRiskDetail.textContent=verdict?.detail??'Tunggu data Pine terkini.';
+   fields.setupRisk.hidden=!verdict?.reward;
    fields.setupDistances.hidden=!verdict?.reward;
    fields.setupDistances.textContent=verdict?.reward
     ?'Jarak dari harga Pine · TP1 '+format(verdict.reward,symbol)+' · SL '+format(verdict.loss,symbol)+' · Sebelum kos.'
@@ -269,8 +268,8 @@
    const bias=regime?.bias;
    metric(fields.marketBias,bias==='BUY'?'Cenderung naik · BUY':bias==='SELL'?'Cenderung turun · SELL':regime?'Belum jelas':'—');
    fields.marketBias.dataset.direction=bias||'';
-   fields.marketNext.textContent=!current?'Tunggu data baharu':entryReady?scan.title:
-    scan.steps[1]==='pass'?'Tunggu SOP entry':'Tunggu signal SOLID';
+   const action=Live.dashboardAction(v,scan,verdict,{live:current,entryReady});
+   fields.marketNext.textContent=action.title;
    fields.liveScoreNote.textContent=marketReasons[regime?.reason]??(current?'Menunggu bacaan Pine yang lengkap.':'Data Pine belum segar.');
    const range=evidence?.range;
    const price=Number(v.market?.price);
@@ -296,21 +295,15 @@
    fields.state.textContent=scan.status;
    fields.strengthPanel.dataset.tone=scan.tone;
    fields.guidance.dataset.tone=scan.tone;
-   fields.nextAction.textContent=scan.title;
+   fields.nextAction.textContent=action.title;
    const pine=evidence?.pine;
-   fields.nextDetail.textContent=scan.detail;
-   fields.nextEntryBox.hidden=scan.entryPrice===null;
+   fields.nextDetail.textContent=action.detail;
+   fields.nextEntryBox.hidden=scan.entryPrice===null||verdict?.tone!=='positive';
    fields.nextEntrySymbol.textContent=symbol;
    fields.nextEntryPrice.textContent=format(scan.entryPrice,symbol);
-   fields.nextSuggestion.textContent=scan.suggestion;
+   fields.nextSuggestion.textContent=action.next;
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
-   const horizon=Live.activeThreeCandleGuide(v,current,now);
    scene?.update({market:v.market,tf,current,scan,entryReady},value=>format(value,symbol));
-   const directional=['BUY','SELL'].includes(horizon.state);
-   fields.nextContext.hidden=!directional;
-   fields.nextContext.textContent=directional
-    ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
-    :horizon.reason;
    fields.nextMetrics.hidden=!guide.plan;
    fields.nextStop.textContent=format(guide.plan?.stop,symbol);
    fields.nextTarget.textContent=format(guide.plan?.target,symbol);
