@@ -6,20 +6,17 @@
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const format=(v,symbol)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:symbol==='XAUUSD'?3:2});
- function orderBlockText(value){
+ function orderBlockPlan(value){
   const label=typeof value==='string'?value.trim().toUpperCase():'';
-  if(!label||label==='—')return 'Tiada reaksi zon sekarang.';
-  if(label==='ZC_OB_TESTING')return 'Harga tengah uji zon. Tunggu candle tutup.';
-  if(label==='ZC_OB_UNCONFIRMED')return 'Candle dah tutup. Arah belum jelas.';
-  if(label==='ZC_OB_BOUNCE_CONFIRMED')return '🟢 Harga dah melantun dan tutup atas zon bawah.';
-  if(label==='ZC_OB_REJECTION_CONFIRMED')return '🔴 Harga dah patah balik dan tutup bawah zon atas.';
-  if(label==='ZC_OB_SUPPORT_BROKEN')return '🔴 Candle dah pecah dan tutup bawah zon sokongan.';
-  if(label==='ZC_OB_RESISTANCE_BROKEN')return '🟢 Candle dah pecah dan tutup atas zon rintangan.';
-  if(label.includes('SCALP BOUNCE'))return '🟢 Zon bawah: harga boleh melantun naik.';
-  if(label.includes('SCALP REJECT'))return '🔴 Zon atas: harga boleh berpatah turun.';
-  if(label.includes('SUPPORT FAILS'))return '⚠️ Harga boleh pecah zon bawah dan terus turun.';
-  if(label.includes('RESISTANCE FAILS'))return '🟢 Harga boleh pecah zon atas dan terus naik.';
-  return 'Arah harga di zon ini belum jelas.';
+  switch(label){
+   case 'ZC_OB_TESTING':return ['Tunggu dulu · Harga tengah uji zon. Tengok candle tutup di mana.','Arah belum jelas'];
+   case 'ZC_OB_UNCONFIRMED':return ['Tunggu dulu · Candle dah tutup, tapi belum ada arah jelas.','Arah belum jelas'];
+   case 'ZC_OB_BOUNCE_CONFIRMED':return ['Pantau BUY · Harga dah melantun dan candle tutup atas zon bawah.','Bullish · Harga boleh sambung naik'];
+   case 'ZC_OB_REJECTION_CONFIRMED':return ['Pantau SELL · Harga dah patah turun dan candle tutup bawah zon atas.','Bearish · Harga boleh sambung turun'];
+   case 'ZC_OB_SUPPORT_BROKEN':return ['Pantau SELL · Candle dah pecah bawah zon. Kalau harga uji balik dan gagal naik, bias SELL masih ada.','Bearish · Harga boleh sambung turun'];
+   case 'ZC_OB_RESISTANCE_BROKEN':return ['Pantau BUY · Candle dah pecah atas zon. Kalau harga uji balik dan bertahan, bias BUY masih ada.','Bullish · Harga boleh sambung naik'];
+   default:return ['Tiada reaksi zon yang disahkan sekarang.','Arah belum jelas'];
+  }
  }
  const metric=(field,value)=>{
   field.textContent=value;
@@ -249,7 +246,12 @@
    const indicatorText=value=>typeof value==='string'&&value.trim()?value.trim():'—';
    fields.outlookHeading.textContent='Bacaan Pasaran Pine · M'+tf;
    fields.pineChop.textContent=indicatorNumber(market?.chopIndex??sop?.chopIndex??dashboard?.chop);
-   fields.pineOrderBlock.textContent=orderBlockText(dashboard?.obPrediction);
+   const [reaction,obBias]=orderBlockPlan(dashboard?.obPrediction);
+   const low=dashboard?.obZoneLow,high=dashboard?.obZoneHigh;
+   fields.pineOrderZone.textContent=Number.isFinite(low)&&Number.isFinite(high)&&low>0&&high>=low
+    ?format(low,symbol)+' – '+format(high,symbol):'Paras zon belum diterima';
+   fields.pineOrderBlock.textContent=market?reaction:'Tunggu data Pine terkini.';
+   fields.pineOrderBias.textContent=market?obBias:'—';
    fields.pineNextThree.textContent=indicatorText(dashboard?.next3Bars);
    fields.pineMtfTrend.textContent=indicatorText(advisor?.mtfOverall);
    fields.pineMtfScore.textContent=indicatorNumber(sop?.mtfScore??advisor?.mtfScore);
