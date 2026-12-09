@@ -1,6 +1,7 @@
 'use strict';
 const {projectThreeCandles}=require('./dashboard-live-core');
 const {projectFiveMinutes}=require('./five-minute-outlook');
+const {nextCandleAlert}=require('./next-candle-alert');
 const SYMBOLS=['XAUUSD','BTCUSD'];
 // Quote history is display-only. Keep the original observed time on every fallback.
 function lastChartQuote(candles,now){
@@ -63,7 +64,7 @@ function dualAnalysis(markets,symbol,now=Date.now(),scalpingTf=1,timeframes=[sca
   const outlook5=tf!==15?projectFiveMinutes(candles,market,now):null;
   const risk=tf!==15?setupRisk(market,candles,now,tf,outlook5,nearbyLevels):null;
   strength.diagnose(assessment,now);
-  return {lastChartQuote:lastChartQuote(candles,now),guide3:projectThreeCandles(candles,market,tf,now),directionalStrength:strength.compareDirections(market,now),outlook5,risk,timeframe:tf,label:tf===15?'Intra':'Scalping TF'+tf,confirmationTimeframe:tf===15?30:tf,mtfTimeframes:tf===15?[15,30,45]:[3,5,10],status:!at?'WAITING':at>now+5000||emitted>now+5000?'INVALID_TIME':ageMs>freshnessLimitMs||sourceAgeMs>freshnessLimitMs?'STALE':'LIVE',ageMs,sourceAgeMs,transportLagMs,freshnessLimitMs,market,assessment,marketAssessment,nearbyLevels,guide:require('./telegram-trade-guide').buildGuide(String(tf),market,candles,now,undefined,symbol)};
+  return {lastChartQuote:lastChartQuote(candles,now),guide3:projectThreeCandles(candles,market,tf,now),directionalStrength:strength.compareDirections(market,now),outlook5,risk,nextCandleAlert:nextCandleAlert(market,candles,now,tf),timeframe:tf,label:tf===15?'Intra':'Scalping TF'+tf,confirmationTimeframe:tf===15?30:tf,mtfTimeframes:tf===15?[15,30,45]:[3,5,10],status:!at?'WAITING':at>now+5000||emitted>now+5000?'INVALID_TIME':ageMs>freshnessLimitMs||sourceAgeMs>freshnessLimitMs?'STALE':'LIVE',ageMs,sourceAgeMs,transportLagMs,freshnessLimitMs,market,assessment,marketAssessment,nearbyLevels,guide:require('./telegram-trade-guide').buildGuide(String(tf),market,candles,now,undefined,symbol)};
  })};
 }
 module.exports={dualAnalysis,SYMBOLS,setupRisk};

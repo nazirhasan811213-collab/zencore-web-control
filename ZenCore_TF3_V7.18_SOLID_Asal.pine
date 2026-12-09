@@ -1509,6 +1509,34 @@ if tap_bear_ob and show_ai_pred
             label.set_color(pred_lbl, pred_col)
             label.set_textcolor(pred_lbl, color.white)
 
+// Dashboard order-block reading uses the current candle and the last known zones.
+float zc_ob_support_top = bull_ob_top[1]
+float zc_ob_support_bottom = bull_ob_bot[1]
+float zc_ob_resistance_top = bear_ob_top[1]
+float zc_ob_resistance_bottom = bear_ob_bot[1]
+bool zc_ob_tap_support = not na(zc_ob_support_top) and low <= zc_ob_support_top and high >= zc_ob_support_bottom
+bool zc_ob_tap_resistance = not na(zc_ob_resistance_top) and low <= zc_ob_resistance_top and high >= zc_ob_resistance_bottom
+float zc_ob_buffer = math.max(2 * syminfo.mintick, 0.10 * atr[1])
+float zc_ob_body = close - open
+string zc_ob_reading = ""
+if show_ai_pred and (zc_ob_tap_support or zc_ob_tap_resistance)
+    zc_ob_reading := "ZC_OB_TESTING"
+    if barstate.isconfirmed
+        bool broke_support = zc_ob_tap_support and close <= zc_ob_support_bottom - zc_ob_buffer and zc_ob_body <= -0.35 * atr[1] and wt1 < wt2
+        bool broke_resistance = zc_ob_tap_resistance and close >= zc_ob_resistance_top + zc_ob_buffer and zc_ob_body >= 0.35 * atr[1] and wt1 > wt2
+        bool bounced = zc_ob_tap_support and close >= zc_ob_support_top + zc_ob_buffer and zc_ob_body >= 0.20 * atr[1] and wt1 > wt2
+        bool rejected = zc_ob_tap_resistance and close <= zc_ob_resistance_bottom - zc_ob_buffer and zc_ob_body <= -0.20 * atr[1] and wt1 < wt2
+        if broke_support
+            zc_ob_reading := "ZC_OB_SUPPORT_BROKEN"
+        else if broke_resistance
+            zc_ob_reading := "ZC_OB_RESISTANCE_BROKEN"
+        else if bounced
+            zc_ob_reading := "ZC_OB_BOUNCE_CONFIRMED"
+        else if rejected
+            zc_ob_reading := "ZC_OB_REJECTION_CONFIRMED"
+        else
+            zc_ob_reading := "ZC_OB_UNCONFIRMED"
+
 // 17. ZenCore web adapter — reads the original variables directly.
 bool zc24_chart_ok = timeframe.period == "3" and tradeMode == "Scalping" and TRADE_MODEL_ON
 // Use the original chart SOLID for the first entry.
@@ -1984,7 +2012,11 @@ bool zc24_event = not zc_gold_initial and barstate.isconfirmed and zc24_event_al
 string zc_tick_meta = zc24_tick_event ? "{\"setupAt\":" + f_int(zc_pulse_setup) + ",\"trigger\":\"NATIVE_SOLID_ORIGINAL_ENTRY_V1\"}" : "null"
 string zc24_protection = str.tostring(zc24_setup_at) + "|" + zc24_exit_stage + "|" + zc24_exit_action + "|" + str.tostring(zc24_lock_stage) + "|" + str.tostring(xc_half_bar) + "|" + f_bool(zc_hold_active)
 string zc24_hema_json = "{\"version\":\"HEMA1_LIVE_V1\",\"tf1\":{\"fast\":" + f_num(he1) + ",\"slow\":" + f_num(he2) + ",\"fastPreviousBar\":" + f_num(he1[1]) + ",\"slowPreviousBar\":" + f_num(he2[1]) + "}}"
-string zc_all_dashboard = "{\"structure\":" + f_quote(mkt_struct) + ",\"demand\":" + f_quote(demand_state) + ",\"volume\":" + f_num(current_vol) + ",\"relativeVolume\":" + f_num(rvol) + ",\"dxy\":" + f_quote(dxy_dir) + ",\"supplyDemand\":" + f_quote(snd_clearance_str) + ",\"whales\":" + f_quote(whale_state) + ",\"chop\":" + f_num(chop_val) + ",\"rsi\":" + f_num(rsi_val) + ",\"risk\":" + f_quote(risk_lvl) + ",\"setupScore\":" + f_num(success_prob) + ",\"stars\":" + f_int(conf_stars) + ",\"next3Bars\":" + f_quote(next_3_forecast) + ",\"mtfTimeframes\":[" + f_quote(tf_1) + "," + f_quote(tf_2) + "," + f_quote(tf_3) + "],\"htfRibbonTimeframe\":" + f_quote(htf_sop) + ",\"htfBull\":" + f_bool(htf_hema_bull) + ",\"htfBear\":" + f_bool(htf_hema_bear) + ",\"obPrediction\":" + f_quote(na(pred_lbl) ? "" : label.get_text(pred_lbl)) + "}"
+bool zc_ob_support_selected = zc_ob_reading == "ZC_OB_BOUNCE_CONFIRMED" or zc_ob_reading == "ZC_OB_SUPPORT_BROKEN" or ((zc_ob_reading == "ZC_OB_TESTING" or zc_ob_reading == "ZC_OB_UNCONFIRMED") and zc_ob_tap_support and not zc_ob_tap_resistance)
+bool zc_ob_resistance_selected = zc_ob_reading == "ZC_OB_REJECTION_CONFIRMED" or zc_ob_reading == "ZC_OB_RESISTANCE_BROKEN" or ((zc_ob_reading == "ZC_OB_TESTING" or zc_ob_reading == "ZC_OB_UNCONFIRMED") and zc_ob_tap_resistance and not zc_ob_tap_support)
+float zc_ob_zone_low = zc_ob_support_selected ? zc_ob_support_bottom : zc_ob_resistance_selected ? zc_ob_resistance_bottom : na
+float zc_ob_zone_high = zc_ob_support_selected ? zc_ob_support_top : zc_ob_resistance_selected ? zc_ob_resistance_top : na
+string zc_all_dashboard = "{\"structure\":" + f_quote(mkt_struct) + ",\"demand\":" + f_quote(demand_state) + ",\"volume\":" + f_num(current_vol) + ",\"relativeVolume\":" + f_num(rvol) + ",\"dxy\":" + f_quote(dxy_dir) + ",\"supplyDemand\":" + f_quote(snd_clearance_str) + ",\"whales\":" + f_quote(whale_state) + ",\"chop\":" + f_num(chop_val) + ",\"rsi\":" + f_num(rsi_val) + ",\"risk\":" + f_quote(risk_lvl) + ",\"setupScore\":" + f_num(success_prob) + ",\"stars\":" + f_int(conf_stars) + ",\"next3Bars\":" + f_quote(next_3_forecast) + ",\"mtfTimeframes\":[" + f_quote(tf_1) + "," + f_quote(tf_2) + "," + f_quote(tf_3) + "],\"htfRibbonTimeframe\":" + f_quote(htf_sop) + ",\"htfBull\":" + f_bool(htf_hema_bull) + ",\"htfBear\":" + f_bool(htf_hema_bear) + ",\"obPrediction\":" + f_quote(zc_ob_reading) + ",\"obZoneLow\":" + f_num(zc_ob_zone_low) + ",\"obZoneHigh\":" + f_num(zc_ob_zone_high) + "}"
 string zc_native_signals = "{\"primaryBuy\":" + f_bool(is_zone_turn_green) + ",\"primarySell\":" + f_bool(is_zone_turn_red) + ",\"solidPulse\":" + f_bool(zc_seq_pulse) + ",\"reentry\":" + f_quote(zc_native_reentry) + ",\"momentumBuy\":" + f_bool(continuation_buy) + ",\"momentumSell\":" + f_bool(continuation_sell) + ",\"nativeEntry\":" + f_num(curr_entry) + ",\"nativeSl\":" + f_num(curr_sl) + ",\"nativeTp1\":" + f_num(curr_tp1) + ",\"nativeTp2\":" + f_num(curr_tp2) + ",\"nativeTp3\":" + f_num(curr_tp3) + "}"
 string zc_seq_ai = "{\"mtfScore\":" + str.tostring(mtf_total) + ",\"mtfOverall\":" + f_quote(mtf_word) + ",\"mtfSummary\":" + f_quote(mtf_summary_txt) + ",\"trend\":" + f_quote(mkt_struct) + ",\"momentum\":" + f_quote(mom_state) + ",\"proTip\":" + f_quote(pro_tip) + ",\"advice\":" + f_quote(f_advice(ai_coach)) + ",\"aiCoach\":" + f_quote(ai_coach) + ",\"dashboard\":" + zc_all_dashboard + ",\"chartSignals\":" + zc_native_signals + "}"
 string[] zc_path_parts = array.new_string()
@@ -1997,7 +2029,8 @@ string zs_json = "{\"version\":\"TF1_ATR_REVERSALS_V2\",\"barTime\":"+f_int(zs_l
 string zn_reentry_proof = "{\"version\":\"CLOSED_PAUSE_RESUME_V2\",\"parentQualifiedAt\":"+f_int(zc_parent_qualified)+",\"virtualClosedAt\":"+f_int(zn_event_reset_at)+",\"restAt\":"+f_int(zn_event_rest_at)+",\"restKind\":"+f_quote(zn_event_rest_kind)+",\"pullbackAtrMinimum\":"+f_num(zn_pullback)+",\"sidewaysAtrMaximum\":"+f_num(zn_sideways)+",\"confirmed\":"+f_bool(barstate.isconfirmed)+",\"barTime\":"+f_int(time)+",\"closedAt\":"+f_int(time_close)+",\"previousHigh\":"+f_num(high[1])+",\"previousLow\":"+f_num(low[1])+",\"open\":"+f_num(open)+",\"close\":"+f_num(close)+",\"requiresMt5Flat\":true}"
 string zn_solid_evidence = "{\"version\":\"NATIVE_SOLID_LABEL_V1\",\"barTime\":"+f_int(time)+",\"basis\":"+f_num(basis)+",\"rsi\":"+f_num(rsi_val)+",\"pulse\":"+f_bool(zc_seq_pulse)+"}"
 string zn_yellow_evidence = "{\"version\":\"BJ_OPPOSITE_YELLOW_V1\",\"barTime\":"+f_int(time)+",\"fast\":"+f_num(v2_anT3Average)+",\"slow\":"+f_num(v2_nT3Average)+",\"close\":"+f_num(close)+",\"confirmed\":"+f_bool(barstate.isconfirmed)+"}"
-string zc24_meta_json = "{\"solidEntryTick\":"+zc_tick_meta+",\"yellowExit\":"+zn_yellow_evidence+",\"nativeSolid\":"+zn_solid_evidence+",\"entryCandleVersion\":\"TF1_NATIVE_CANDLE_DIRECTION_V1\",\"decisionTimingVersion\":\"TF1_BAR_CLOSE_V1\",\"decisionBarCloseAt\":" + str.tostring(time_close) + ",\"entryRuleVersion\":\"TF1_SOLID_RIBBON_V1\",\"scriptRevision\":\"TF3-NATIVE-SOLID-V7.18-ORIGINAL\",\"entryPolicyVersion\":\"PINE_NATIVE_SOLID_ENTRY_V7\",\"riskPlanVersion\":"+f_quote(zc_fixed_gold ? "TF3_XAU_FIXED_450_200_400_600_800_1000_V1" : zc_btc ? "BTC_ATR_STEPLOCK_V2" : "TF1_PINE_ATR8_SL4_TP150_250_350_CAPS_V3")+",\"exitLockVersion\":"+f_quote(zc_fixed_gold ? "TF3_XAU_FIXED_STEPLOCK_V1" : zc_btc ? "BTC_ATR_STEPLOCK_V2" : "PINE_STEPLOCK_150_TP3_PLUS3_V1")+",\"entryDeliveryVersion\":\"FIXED_EVENT_RETRY_V1\",\"solidStateReason\":" + f_quote(zc_hold_reason) + ",\"entryAttempt\":" + str.tostring(zc24_entry_attempts+1) + ",\"reentryPolicyVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"lifecycleVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"cycleKind\":"+f_quote(zc_cycle_kind)+",\"sourceSetupAt\":"+f_int(zc_source_setup_at)+",\"reentryContext\":"+zn_reentry_proof+",\"planMode\":" + f_quote(zc_seq_plan_mode) + ",\"nativeExitAll\":" + f_bool(zc_close_all_pulse or zc_partial_pulse) + ",\"solidSide\":" + f_quote(zc_seq_side) + ",\"solidAtTrigger\":{\"passed\":" + f_int(zc80_trigger_passed) + ",\"hema40\":" + f_bool(zc80_trigger_hema40) + "},\"solidHoldActive\":" + f_bool(zc_hold_active) + ",\"solidClosedAt\":" + f_int(zc_hold_closed_at) + ",\"atrPeriod\":" + str.tostring(zc_btc ? btcRiskAtrPeriod : 8) + ",\"riskTick\":" + f_num(syminfo.mintick) + ",\"riskAtrReference\":" + f_num(zc_seq_risk) + ",\"solidEligible\":" + f_bool(zc80_eligible) + ",\"solidTriggeredAt\":" + f_int(zc_seq_trigger) + ",\"sourceEntry\":" + f_num(zc_seq_source) + ",\"completedAt\":" + f_int(zc_seq_completed) + ",\"completionPrice\":" + f_num(zc_seq_entry) + ",\"entryEvent\":" + f_bool(zc24_event) + ",\"entryAuthorizedAt\":" + (zc24_event or zc24_tick_event ? str.tostring(zc_seq_completed) : "null") + ",\"setupAt\":" + f_int(zc_seq_bar) + ",\"dashboardAi\":" + zc_seq_ai + "}"
+string zc24_chart_color = na(final_chart_color) ? "null" : "[" + f_num(color.r(final_chart_color)) + "," + f_num(color.g(final_chart_color)) + "," + f_num(color.b(final_chart_color)) + "," + f_num(color.t(final_chart_color)) + "]"
+string zc24_meta_json = "{\"chartVisual\":{\"barColor\":"+zc24_chart_color+"},\"solidEntryTick\":"+zc_tick_meta+",\"yellowExit\":"+zn_yellow_evidence+",\"nativeSolid\":"+zn_solid_evidence+",\"entryCandleVersion\":\"TF1_NATIVE_CANDLE_DIRECTION_V1\",\"decisionTimingVersion\":\"TF1_BAR_CLOSE_V1\",\"decisionBarCloseAt\":" + str.tostring(time_close) + ",\"entryRuleVersion\":\"TF1_SOLID_RIBBON_V1\",\"scriptRevision\":\"TF3-NATIVE-SOLID-V7.18-ORIGINAL\",\"entryPolicyVersion\":\"PINE_NATIVE_SOLID_ENTRY_V7\",\"riskPlanVersion\":"+f_quote(zc_fixed_gold ? "TF3_XAU_FIXED_450_200_400_600_800_1000_V1" : zc_btc ? "BTC_ATR_STEPLOCK_V2" : "TF1_PINE_ATR8_SL4_TP150_250_350_CAPS_V3")+",\"exitLockVersion\":"+f_quote(zc_fixed_gold ? "TF3_XAU_FIXED_STEPLOCK_V1" : zc_btc ? "BTC_ATR_STEPLOCK_V2" : "PINE_STEPLOCK_150_TP3_PLUS3_V1")+",\"entryDeliveryVersion\":\"FIXED_EVENT_RETRY_V1\",\"solidStateReason\":" + f_quote(zc_hold_reason) + ",\"entryAttempt\":" + str.tostring(zc24_entry_attempts+1) + ",\"reentryPolicyVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"lifecycleVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"cycleKind\":"+f_quote(zc_cycle_kind)+",\"sourceSetupAt\":"+f_int(zc_source_setup_at)+",\"reentryContext\":"+zn_reentry_proof+",\"planMode\":" + f_quote(zc_seq_plan_mode) + ",\"nativeExitAll\":" + f_bool(zc_close_all_pulse or zc_partial_pulse) + ",\"solidSide\":" + f_quote(zc_seq_side) + ",\"solidAtTrigger\":{\"passed\":" + f_int(zc80_trigger_passed) + ",\"hema40\":" + f_bool(zc80_trigger_hema40) + "},\"solidHoldActive\":" + f_bool(zc_hold_active) + ",\"solidClosedAt\":" + f_int(zc_hold_closed_at) + ",\"atrPeriod\":" + str.tostring(zc_btc ? btcRiskAtrPeriod : 8) + ",\"riskTick\":" + f_num(syminfo.mintick) + ",\"riskAtrReference\":" + f_num(zc_seq_risk) + ",\"solidEligible\":" + f_bool(zc80_eligible) + ",\"solidTriggeredAt\":" + f_int(zc_seq_trigger) + ",\"sourceEntry\":" + f_num(zc_seq_source) + ",\"completedAt\":" + f_int(zc_seq_completed) + ",\"completionPrice\":" + f_num(zc_seq_entry) + ",\"entryEvent\":" + f_bool(zc24_event) + ",\"entryAuthorizedAt\":" + (zc24_event or zc24_tick_event ? str.tostring(zc_seq_completed) : "null") + ",\"setupAt\":" + f_int(zc_seq_bar) + ",\"dashboardAi\":" + zc_seq_ai + "}"
 
 string[] zc24_parts = array.new_string()
 array.push(zc24_parts, f_quote(zc24_signal_symbol))
@@ -2068,7 +2101,7 @@ array.push(zc24_parts, f_bool(false))
 array.push(zc24_parts, zc24_hema_json)
 array.push(zc24_parts, zc24_meta_json)
 
-string zc24_payload = "{\"authToken\":" + f_quote(zc24_secret) + ",\"feedUpdateVersion\":\"SPLIT_CHANNEL_BOOTSTRAP_V2\",\"snapshotIntervalMs\":30000,\"feedChannel\":" + f_quote(zc24_channel == "Dashboard" ? "DASHBOARD" : "EXECUTION") + ",\"feedVersion\":\"TF3_REALTIME_V1\",\"confirmed\":" + f_bool(barstate.isconfirmed) + ",\"emittedAt\":" + str.tostring(timenow) + ",\"schemaVersion\":\"32.3-EXIT-STEPLOCK\",\"source\":\"ZenCore Multi-Pair Feed\",\"encoding\":\"zencore-compact-v1\",\"timeframe\":\"3\",\"tpMode\":" + f_quote(tpModeStr) + ",\"markets\":[[" + array.join(zc24_parts, ",") + "]]}"
+string zc24_payload = "{\"authToken\":" + f_quote(zc24_secret) + ",\"feedUpdateVersion\":\"SPLIT_CHANNEL_BOOTSTRAP_V2\",\"snapshotIntervalMs\":" + (zc24_channel == "Dashboard" ? "15000" : "30000") + ",\"feedChannel\":" + f_quote(zc24_channel == "Dashboard" ? "DASHBOARD" : "EXECUTION") + ",\"feedVersion\":\"TF3_REALTIME_V1\",\"confirmed\":" + f_bool(barstate.isconfirmed) + ",\"emittedAt\":" + str.tostring(timenow) + ",\"schemaVersion\":\"32.3-EXIT-STEPLOCK\",\"source\":\"ZenCore Multi-Pair Feed\",\"encoding\":\"zencore-compact-v1\",\"timeframe\":\"3\",\"tpMode\":" + f_quote(tpModeStr) + ",\"markets\":[[" + array.join(zc24_parts, ",") + "]]}"
 varip string zc24_closed_entry_packet = ""
 varip int zc24_closed_entry_at = na
 varip int zc24_closed_entry_setup = na
@@ -2095,7 +2128,7 @@ if barstate.isrealtime and zc24_feed and zc24_chart_ok
     while array.size(zc24_sends) > 0 and timenow - array.get(zc24_sends, 0) > 180000
         array.shift(zc24_sends)
     int zc24_count = array.size(zc24_sends)
-    bool zc24_dashboard_due = (zc24_channel != "Execution") and timenow - zc24_last_sent >= 30000 and zc24_count < 6
+    bool zc24_dashboard_due = zc24_channel == "Dashboard" ? timenow - zc24_last_sent >= 15000 and zc24_count < 12 : ((zc24_channel != "Execution") and timenow - zc24_last_sent >= 30000 and zc24_count < 6)
     // Reserve six budget slots for entry attempts and protection/exit events.
     bool zc24_priority = zc24_tick_due or zc24_event or zc_close_all_pulse or zc_partial_pulse or zc24_protection != zc24_sent_protection
     bool zc24_execution_due = zc24_channel != "Dashboard" and zc24_count < 12 and (zc24_tick_due or zc24_closed_retry or (barstate.isconfirmed and (zc24_priority or zc24_count < 6)))

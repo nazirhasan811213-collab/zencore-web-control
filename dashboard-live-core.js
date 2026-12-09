@@ -177,11 +177,33 @@
    warnings:Array.isArray(assessment?.warnings)?assessment.warnings:[],
    missing:assessment?[]:(setup?.missing??[]),at};
  }
+ function setupExpired(n){
+  return n?.lifecycleState==='EVENT_EXPIRED'||n?.sop?.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(n?.reason||'');
+ }
+ function marketAlignment(view){
+  const market=view?.market,n=market?.strategyNormal,sop=n?.sop;
+  const advisor=sop?.advisor??market?.setupMeta?.dashboardAi;
+  const data=advisor?.dashboard??market?.dashboard;
+  const label=String(data?.next3Bars??'');
+  const outlook=/^(Bullish|Bounce)/i.test(label)?'BUY':/^(Bearish|Pullback)/i.test(label)?'SELL':null;
+  const ob=String(data?.obPrediction??'');
+  const orderBlock=/^ZC_OB_(BOUNCE_CONFIRMED|RESISTANCE_BROKEN)$/.test(ob)?'BUY':
+   /^ZC_OB_(REJECTION_CONFIRMED|SUPPORT_BROKEN)$/.test(ob)?'SELL':null;
+  const bias=view?.directionalStrength?.conditions?.bias;
+  const directions=[['pasaran semasa',bias],['unjuran tiga candle',outlook],['Order Block',orderBlock]]
+   .filter(([,value])=>value==='BUY'||value==='SELL');
+  const against=directions.filter(([,value])=>value!==n?.side).map(([name])=>name);
+  const mixed=new Set(directions.map(([,value])=>value)).size>1;
+  const detail=directions.map(([name,value])=>name+' '+(value==='BUY'?'cenderung naik':'cenderung turun')).join(' · ');
+  return {against,mixed,detail};
+ }
  function scanner(view,{live=false,entryReady=false,mt5Ready=false,autoOn=null}={}){
   const m=view?.market||{},n=m.strategyNormal||{},s=n.sop||{};
   const candidateSide=(entryReady?view?.scannerPlan?.side:null)??n.side;
   const side=['BUY','SELL'].includes(candidateSide)?candidateSide:null;
-  const solid=live&&!!side&&(n.solid===true||s.solidHoldActive===true||m.setupMeta?.solidHoldActive===true);
+  const expired=setupExpired(n);
+  const alignment=marketAlignment(view);
+  const solid=live&&!expired&&!!side&&(n.solid===true||s.solidHoldActive===true||m.setupMeta?.solidHoldActive===true);
   const direction=(a,b)=>{
    const x=number(a),y=number(b);
    return x===null||y===null?'—':x>y?'BUY':x<y?'SELL':'Mendatar';
@@ -194,7 +216,7 @@
    momentum:live?(m.momentum||s.advisor?.momentum||'—'):'—',
    forecast:live?forecast:'—'
   };
-  const plan=live?((entryReady?view?.scannerPlan:null)??n.plan):null;
+  const plan=live&&!expired?((entryReady?view?.scannerPlan:null)??n.plan):null;
   const levels={...plan};
   const entry=number(plan?.entry),exitLock=s.exitLockVersion??m.setupMeta?.exitLockVersion;
   if(entry!==null&&side&&m.symbol==='BTCUSD'&&exitLock==='BTC_ATR_STEPLOCK_V2'&&number(plan?.tp1)!==null){
@@ -214,6 +236,12 @@
   if(!live)return guide('Jangan masuk dahulu','Data Pine belum segar.',
    'Tunggu data baharu.',{status:'Data belum segar'});
 
+  if(expired)return guide('Tiada entry aktif',
+   alignment.detail?alignment.detail+'.':'Signal sebelum ini sudah tamat.',
+   'Pantau SOLID baharu.',{status:'Signal tamat'});
+  if(solid&&alignment.against.length)return guide('Tunggu · arah bercanggah',
+   'SOLID '+side+' melawan '+alignment.against.join(' dan ')+'.',
+   alignment.detail?alignment.detail+'.':'Tunggu arah lebih jelas.',{status:'Arah bercanggah'});
   if(entryReady&&side){
    steps.fill('pass');
    const sign=side==='BUY'?1:-1,sl=number(plan?.sl),tp1=number(plan?.tp1),price=number(m.price);
@@ -223,8 +251,8 @@
    }
    if(sign*(price-sl)<=0||sign*(price-tp1)>=0){
     const stopped=sign*(price-sl)<=0;
-    return guide('Tunggu setup baharu',stopped?'Paras batal disentuh.':'TP1 sudah dicapai.',
-     'Semak posisi di MT5.');
+    return guide('Setup '+side+' tamat',stopped?'Harga sampai paras batal.':'Harga sudah sampai TP1.',
+     'Semak posisi di MT5.',{status:'Signal tamat'});
    }
    if(!mt5Ready)return guide('Semak sambungan MT5','MT5 belum bersambung.',
     'Semak Connector.');
@@ -237,10 +265,6 @@
     'Jika harga sudah jauh dari entry, tunggu.',qualified);
   }
 
-  const reason=typeof n.reason==='string'?n.reason.trim():'';
-  const expired=n.lifecycleState==='EVENT_EXPIRED'||s.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(reason);
-  if(expired)return guide('Tunggu setup baharu','Signal lama sudah tamat.',
-   'Tunggu signal baharu.');
   if(!solid)return guide('Tunggu signal SOLID','Tiada SOLID BUY atau SELL.',
    'Semak semula bila signal muncul.');
   const against=[['trend HEMA',readings.hema],['momentum WaveTrend',readings.wave]]
@@ -326,7 +350,7 @@
   const market=view?.market,n=market?.strategyNormal,sop=n?.sop;
   const side=n?.side,sign=side==='BUY'?1:side==='SELL'?-1:0;
   if(!sign||!(n.solid===true||sop?.solidHoldActive===true||market.setupMeta?.solidHoldActive===true)||
-   n.lifecycleState==='EVENT_EXPIRED'||sop?.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(n.reason||''))
+   setupExpired(n))
    return wait('Tiada setup SOLID aktif.');
   const {entry,sl,tp1}=n.plan||{},price=market.price;
   if(![entry,sl,tp1,price].every(v=>Number.isFinite(v)&&v>0)||sign*(entry-sl)<=0||sign*(tp1-entry)<=0)
@@ -335,6 +359,8 @@
   if(loss<=0||reward<=0)return {tone:'high',title:'SETUP TAMAT · '+side,detail:loss<=0?'Harga sudah di paras SL atau melepasi paras itu.':'Harga sudah di TP1 atau melepasi sasaran pertama.'};
   const result={side,reward,loss,tp1,sl};
   const verdict=(tone,title,detail)=>({...result,tone,title:title+' · '+side,detail});
+  const alert=view.nextCandleAlert;
+  if(alert?.tone==='high')return {...result,...alert};
   const risk=view.risk;
   if(risk?.tone==='high')return verdict('high','ELAK ENTRY',risk.detail);
   const evidence=pineEvidence(market,side),assessment=view.assessment;
@@ -344,16 +370,9 @@
   if(risk?.tone==='watch')return verdict('watch','BERHATI-HATI',risk.detail);
   if(evidence.against.length||warnings.length)
    return verdict('watch','BERHATI-HATI',warnings[0]||evidence.against[0]+' melawan arah setup.');
-  const advisor=sop?.advisor??market.setupMeta?.dashboardAi??{};
-  const dashboard=advisor.dashboard??market.dashboard??{};
-  const next3=String(dashboard.next3Bars??'');
-  const demand=String(dashboard.demand??'');
-  const whales=String(dashboard.whales??'');
-  const shortTermAgainst=sign>0?/^(Bearish|Pullback)/i.test(next3):/^(Bullish|Bounce)/i.test(next3);
-  const pressureAgainst=sign>0?/Sellers Pushing|Bears Pushing|Absorb Sell/i.test(demand+' '+whales)
-   :/Buyers Pushing|Bulls Pushing|Absorb Buy/i.test(demand+' '+whales);
-  if(shortTermAgainst&&pressureAgainst)
-   return verdict('watch','BERHATI-HATI','Unjuran tiga candle dan tekanan beli/jual melawan setup.');
+  const alignment=marketAlignment(view);
+  if(alignment.against.length)
+   return verdict('watch','ARAH BERCANGGAH','Setup melawan '+alignment.against.join(' dan ')+'. '+alignment.detail+'.');
   if(!entryReady||evidence.failed.length)
    return verdict('unknown','TUNGGU SOP',evidence.failed.length?'Belum lulus: '+evidence.failed.join(', ')+'.':'Pine belum mengesahkan entry.');
   if(risk?.tone!=='normal'||assessment?.status!=='AVAILABLE')
@@ -373,5 +392,5 @@
   if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
- return {fresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup};
+ return {fresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,marketAlignment};
 });

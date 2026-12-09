@@ -72,3 +72,13 @@ test('TF3 and TF5 carry the Pine overlays and all signals into complete M1 group
   assert.deepEqual(Core.aggregateM1(bars,tf,'BTCUSD'),[]);
  }
 });
+
+test('native candle color survives a colorless confirmed execution snapshot',()=>{
+ const dashboard=Core.point({...frame(),setupMeta:{chartVisual:{barColor:[255,241,118,0]}}});
+ const execution=Core.point({...frame(),confirmed:true,signalObservedAt:now+10});
+ const merged=Core.merge([dashboard],execution,'1',now);
+ assert.equal(merged[0].confirmed,true);
+ assert.equal(merged[0].barColor,'rgba(255,241,118,1)');
+ const cleared=Core.point({...frame(),signalObservedAt:now+20,setupMeta:{chartVisual:{barColor:null}}});
+ assert.equal(Core.merge(merged,cleared,'1',now)[0].barColor,null);
+});

@@ -6,6 +6,18 @@
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const format=(v,symbol)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:symbol==='XAUUSD'?3:2});
+ function orderBlockPlan(value){
+  const label=typeof value==='string'?value.trim().toUpperCase():'';
+  switch(label){
+   case 'ZC_OB_TESTING':return ['Tunggu dulu · Harga tengah uji zon. Tengok candle tutup di mana.','Arah belum jelas'];
+   case 'ZC_OB_UNCONFIRMED':return ['Tunggu dulu · Candle dah tutup, tapi belum ada arah jelas.','Arah belum jelas'];
+   case 'ZC_OB_BOUNCE_CONFIRMED':return ['Pantau BUY · Harga dah melantun dan candle tutup atas zon bawah.','Bullish · Harga boleh sambung naik'];
+   case 'ZC_OB_REJECTION_CONFIRMED':return ['Pantau SELL · Harga dah patah turun dan candle tutup bawah zon atas.','Bearish · Harga boleh sambung turun'];
+   case 'ZC_OB_SUPPORT_BROKEN':return ['Pantau SELL · Candle dah pecah bawah zon. Kalau harga uji balik dan gagal naik, bias SELL masih ada.','Bearish · Harga boleh sambung turun'];
+   case 'ZC_OB_RESISTANCE_BROKEN':return ['Pantau BUY · Candle dah pecah atas zon. Kalau harga uji balik dan bertahan, bias BUY masih ada.','Bullish · Harga boleh sambung naik'];
+   default:return ['Tiada reaksi zon yang disahkan sekarang.','Arah belum jelas'];
+  }
+ }
  const metric=(field,value)=>{
   field.textContent=value;
   field.parentElement.hidden=value==='—';
@@ -219,26 +231,36 @@
   const best=Live.strongestSetup(verdicts);
   $('bestSetupPanel').dataset.risk=best?'positive':'unknown';
   $('bestSetupTitle').textContent=best?best.symbol+' · TF'+best.timeframe+' · '+best.verdict.side:'Tiada signal pilihan sekarang';
-  $('bestSetupDetail').textContent=best?'TP1 '+format(best.verdict.tp1,best.symbol)+' · SL '+format(best.verdict.sl,best.symbol)+' · Sebelum kos.'
+  $('bestSetupDetail').textContent=best?'TP1 '+format(best.verdict.tp1,best.symbol)+' · SL '+format(best.verdict.sl,best.symbol)+' · Semak status candle susulan di kad setup.'
    :'Tunggu setup yang lulus SOP, disokong indikator dan mempunyai ruang ke TP1.';
   for(const [symbol,{fields,scene}] of cardsBySymbol){
    const tf=Number(fields.timeframe.value),v=all.find(v=>v.symbol===symbol&&v.timeframe===tf);
    const current=fresh(v),available=Live.available(v)&&v.market?.symbol===symbol;
    const context=available?Live.context(v):null;
-   const scalp=all.find(view=>view.symbol===symbol&&view.timeframe===tf);
-   const outlook=fresh(scalp)&&scalp.outlook5?.until>now?scalp.outlook5:null;
-   const confirmed=outlook&&['BUY','SELL'].includes(outlook.state);
-   const rangeWatch=outlook?.state==='RANGE';
-   fields.outlookHeading.textContent='Pandangan 5 minit · M'+tf;
-   metric(fields.outlookBias,confirmed?(outlook.state==='BUY'?'Cenderung naik':'Cenderung turun'):rangeWatch?'Pantau julat':'Data belum cukup');
-   fields.outlookBias.dataset.direction=confirmed?outlook.state:'';
-   fields.outlookRangeLabel.textContent=rangeWatch?'Sokongan – rintangan':'Julat sasaran';
-   metric(fields.outlookRange,confirmed?format(outlook.low,symbol)+' – '+format(outlook.high,symbol)
-    :rangeWatch?format(outlook.support,symbol)+' – '+format(outlook.resistance,symbol):'—');
-   metric(fields.outlookInvalidation,format(outlook?.invalidation,symbol));
-   fields.outlookNote.textContent=outlook?.targetPassed?'Harga sudah mencapai hujung julat. Elak kejar harga.'
-    :outlook?.reason??`Menunggu pandangan daripada candle M${tf} tertutup.`;
-   const verdict=verdicts.find(v=>v.symbol===symbol&&v.timeframe===tf)?.verdict;
+   const outlook=current&&v.outlook5?.until>now?v.outlook5:null;
+   const market=current?v.market:null;
+   const sop=market?.strategyNormal?.sop;
+   const advisor=sop?.advisor??market?.setupMeta?.dashboardAi;
+   const dashboard=advisor?.dashboard??market?.dashboard;
+   const indicatorNumber=value=>Number.isFinite(value)?value.toLocaleString('en-US',{maximumFractionDigits:3}):'—';
+   const indicatorText=value=>typeof value==='string'&&value.trim()?value.trim():'—';
+   fields.outlookHeading.textContent='Bacaan Pasaran Pine · M'+tf;
+   fields.pineChop.textContent=indicatorNumber(market?.chopIndex??sop?.chopIndex??dashboard?.chop);
+   const [reaction,obBias]=orderBlockPlan(dashboard?.obPrediction);
+   const low=dashboard?.obZoneLow,high=dashboard?.obZoneHigh;
+   fields.pineOrderZone.textContent=Number.isFinite(low)&&Number.isFinite(high)&&low>0&&high>=low
+    ?format(low,symbol)+' – '+format(high,symbol):'Paras zon belum diterima';
+   fields.pineOrderBlock.textContent=market?reaction:'Tunggu data Pine terkini.';
+   fields.pineOrderBias.textContent=market?obBias:'—';
+   fields.pineNextThree.textContent=indicatorText(dashboard?.next3Bars);
+   fields.pineMtfTrend.textContent=indicatorText(advisor?.mtfOverall);
+   fields.pineMtfScore.textContent=indicatorNumber(sop?.mtfScore??advisor?.mtfScore);
+   fields.outlookNote.textContent=current?'— bermaksud Pine belum hantar bacaan itu.':'Tunggu data Pine terkini.';
+   const baseVerdict=verdicts.find(v=>v.symbol===symbol&&v.timeframe===tf)?.verdict;
+   const alert=current?v.nextCandleAlert:null;
+   const verdict=alert?.tone==='high'
+    ?{...baseVerdict,...alert,detail:alert.detail+' Paras amaran '+format(alert.failedLevel,symbol)+'.'}
+    :alert?.tone==='watch'&&baseVerdict?.tone==='positive'?{...baseVerdict,...alert}:baseVerdict;
    fields.setupRisk.dataset.risk=verdict?.tone??'unknown';
    fields.setupRiskTitle.textContent=verdict?.title??'TUNGGU';
    fields.setupRiskDetail.textContent=verdict?.detail??'Tunggu data Pine terkini.';
@@ -262,13 +284,13 @@
     ALIGNED:'Skor, HEMA dan WaveTrend menyokong arah yang sama.'
    };
    metric(fields.marketRegime,regimeLabel[regime?.regime]||'—');
+   const alignment=Live.marketAlignment(v);
    const bias=regime?.bias;
    metric(fields.marketBias,bias==='BUY'?'Cenderung naik · BUY':bias==='SELL'?'Cenderung turun · SELL':regime?'Belum jelas':'—');
-   fields.marketBias.dataset.direction=bias||'';
-   fields.marketNext.textContent=!current?'Tunggu data baharu':entryReady?scan.title:
-    scan.steps[1]==='pass'?'Tunggu SOP entry':'Tunggu signal SOLID';
+   if(current&&alignment.mixed)metric(fields.marketBias,'Bercampur · arah belum sepakat');
+   fields.marketBias.dataset.direction=alignment.mixed?'':bias||'';
    fields.liveScoreNote.textContent=marketReasons[regime?.reason]??(current?'Menunggu bacaan Pine yang lengkap.':'Data Pine belum segar.');
-   const range=evidence?.range;
+   const range=scan.levels.entry&&scan.status!=='Arah bercanggah'&&scan.status!=='Signal tamat'?evidence?.range:null;
    const price=Number(v.market?.price);
    const progressed=range&&Number.isFinite(price)&&price>0&&(evidence.side==='BUY'?price>range.high:price<range.low);
    const stoppedAt=Number(scan.levels.sl);
@@ -299,17 +321,19 @@
    fields.nextEntrySymbol.textContent=symbol;
    fields.nextEntryPrice.textContent=format(scan.entryPrice,symbol);
    fields.nextSuggestion.textContent=scan.suggestion;
+   const normalizeMessage=text=>String(text??'').trim().toLocaleLowerCase('ms').replace(/[.!?]+$/,'');
+   const suggestion=normalizeMessage(scan.suggestion);
+   fields.nextSuggestionBlock.hidden=!suggestion||
+    [scan.title,scan.detail,verdict?.title,verdict?.detail].some(message=>normalizeMessage(message)===suggestion);
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
    const horizon=Live.activeThreeCandleGuide(v,current,now);
    scene?.update({market:v.market,tf,current,scan,entryReady},value=>format(value,symbol));
    const directional=['BUY','SELL'].includes(horizon.state);
-   fields.nextContext.hidden=!directional;
+   fields.nextContext.hidden=!directional||alignment.mixed||scan.status==='Arah bercanggah'||scan.status==='Signal tamat';
    fields.nextContext.textContent=directional
     ?horizon.reason+' Batal di '+format(horizon.invalidation,symbol)+'.'
     :horizon.reason;
-   fields.nextMetrics.hidden=!guide.plan;
-   fields.nextStop.textContent=format(guide.plan?.stop,symbol);
-   fields.nextTarget.textContent=format(guide.plan?.target,symbol);
+   fields.nextMetrics.hidden=!guide.rewardRisk;
    fields.nextRatio.textContent=guide.rewardRisk?guide.rewardRisk.current.toFixed(2)+':1':'—';
    fields.nextEvidence.textContent=guide.indicators.length?guide.indicators.join(' · '):'Semak Bukti Pine.';
    fields.nextGeometry.textContent=guide.rewardRisk
@@ -338,6 +362,30 @@
    const score=current&&Number.isFinite(rawScore)&&rawScore>=0&&rawScore<=100?Math.round(rawScore):null;
    fields.strengthTf.textContent='TF'+tf+(score===null?'':technicalScore===null?' · Skor Pine':' · '+evidence.scope+(assessment.side?' '+assessment.side:''));
    fields.strengthScore.textContent=score===null?'—':score+'/100';
+   const currentBias=bias==='BUY'?'Cenderung naik':bias==='SELL'?'Cenderung turun':regimeLabel[regime?.regime]??'Arah belum jelas';
+   const watchedSide=alignment.mixed?null:bias;
+   const levels=v.nearbyLevels;
+   const support=levels?.supports?.find(level=>Number.isFinite(level)&&level<price);
+   const resistance=levels?.resistances?.find(level=>Number.isFinite(level)&&level>price);
+   const watchLevels=[Number.isFinite(support)?'Sokongan '+format(support,symbol):'',Number.isFinite(resistance)?'Rintangan '+format(resistance,symbol):''].filter(Boolean).join(' · ');
+   const matchingHorizon=directional&&horizon.state===watchedSide&&Number.isFinite(horizon.target)&&Number.isFinite(horizon.invalidation);
+   const scenario=alignment.mixed?'Arah bercampur. Pantau reaksi harga di paras terdekat.'
+    :matchingHorizon?'Jika harga kekal '+(watchedSide==='BUY'?'di atas ':'di bawah ')+format(horizon.invalidation,symbol)+
+      ', pantau '+format(horizon.target,symbol)+' dalam unjuran tiga candle.'
+    :watchedSide==='BUY'?'Jika candle tutup atas rintangan, pantau sambungan naik.'
+    :watchedSide==='SELL'?'Jika candle tutup bawah sokongan, pantau sambungan turun.'
+    :'Tunggu candle tutup di luar julat untuk arah lebih jelas.';
+   const activeScore=scan.status!=='Signal tamat'&&evidence?.scope==='Setup'&&technicalScore!==null?technicalScore:null;
+   const observedAt=Number(v.market?.signalObservedAt);
+   fields.briefFeed.textContent=current&&Number.isFinite(observedAt)?'Pine · '+new Date(observedAt).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'Menunggu data Pine terkini';
+   fields.briefMarket.textContent=current?(alignment.mixed?'Arah bercampur':currentBias):'Data belum segar';
+   fields.briefMarketDetail.textContent=current?(alignment.detail||fields.liveScoreNote.textContent):'';
+   fields.briefEntry.textContent=!current?'Tunggu data':verdict?.tone==='high'||verdict?.tone==='watch'?verdict.title:scan.title;
+   fields.briefEntryDetail.textContent=current?(verdict?.tone==='high'||verdict?.tone==='watch'?verdict.detail:scan.detail):'';
+   fields.briefStrength.textContent=activeScore===null?'Tiada skor entry aktif':Math.round(activeScore)+'/100';
+   fields.briefStrengthDetail.textContent=activeScore===null?(current?'Skor pasaran ada dalam bacaan terperinci.':''):'Skor sokongan teknikal setup.';
+   fields.briefPrice.textContent=current?format(price,symbol):'—';
+   fields.briefPath.textContent=current?[watchLevels,watchLevels||matchingHorizon||alignment.mixed?scenario:'Tunggu paras struktur yang sah.'].filter(Boolean).join('. '):'';
    fields.strength.textContent=score===null?'':'Skor sokongan teknikal';
    drawScannerDial(fields.dial,score,scan.tone);
    fields.analysisSummary.textContent=context&&current?context.summary:'Menunggu bacaan Pine TF'+tf+'.';

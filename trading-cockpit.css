@@ -15,3 +15,57 @@
 .scanner-risk[data-risk="positive"]{background:#15342e;border-color:#4c9988;color:#c6f8e8}
 .scanner-best{margin:0 0 1rem}
 .scanner-best strong{display:block;margin-top:.2rem}
+
+.dashboard-pair .scanner-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.scanner-overview-grid .scanner-pine-market{grid-column:1/-1}
+.scanner-pine-market .pine-action-band{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) minmax(9rem,auto);
+ align-items:center;
+ gap:.75rem 1.25rem;
+ margin-top:.65rem;
+ padding:.65rem .85rem;
+ border-inline-start:3px solid #67c9b0;
+ border-radius:.35rem;
+ background:#153039;
+}
+.scanner-pine-market h4{margin:0 0 .3rem;font-size:.8rem;color:#a9c9d3}
+.scanner-pine-market .pine-action-text{margin:0 0 .25rem;font-size:.98rem;font-weight:750;line-height:1.4}
+.pine-action-band small{color:#bfd1d8}
+.scanner-pine-market dl{margin:0}
+.scanner-pine-market dt{font-size:.71rem;color:#acc2d0}
+.scanner-pine-market dd{margin:.12rem 0 0;font-weight:650;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.scanner-pine-market .pine-zone-price{padding-inline-start:1rem;border-inline-start:1px solid #41616a}
+.pine-zone-price dd{font-size:1rem;color:#d7fff2}
+.scanner-pine-market .pine-reading-strip{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+ gap:.65rem 1.1rem;
+ margin-top:.65rem;
+}
+.pine-reading-strip>section+section{padding-inline-start:1.1rem;border-inline-start:1px solid #3b535d}
+.scanner-pine-market .pine-reading-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem .75rem}
+.scanner-pine-market .pine-reading-support{grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr))}
+.scanner-pine-market [data-field="outlookNote"]{margin-top:.55rem}
+@media(max-width:640px){
+ .dashboard-pair .scanner-overview-grid,
+ .scanner-pine-market .pine-reading-strip{grid-template-columns:minmax(0,1fr)}
+ .pine-reading-strip>section+section{padding:.55rem 0 0;border-inline-start:0;border-top:1px solid #3b535d}
+}
+@media(max-width:420px){
+ .scanner-pine-market .pine-action-band{grid-template-columns:minmax(0,1fr);gap:.5rem}
+ .scanner-pine-market .pine-zone-price{padding:.4rem 0 0;border-inline-start:0;border-top:1px solid #41616a}
+}
+
+.scanner-overview-grid .scanner-full-brief{grid-column:1/-1}
+.scanner-full-brief header{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem}
+.scanner-full-brief header h4{margin:0}
+.scanner-full-brief header span,.scanner-brief-sources{font-size:.75rem;color:#afc6d5}
+.scanner-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.55rem}
+.scanner-brief-grid section{min-width:0;padding:.65rem .75rem;background:#142b36;border-radius:.45rem}
+.scanner-brief-grid h5{margin:0 0 .35rem;font-size:.75rem;color:#bad3df}
+.scanner-brief-grid strong{color:#e5fff7;font-size:1rem;overflow-wrap:anywhere}
+.scanner-brief-grid p{margin:.25rem 0 0;font-size:.82rem;color:#c1d5df;line-height:1.45}
+.scanner-brief-grid p:empty{display:none}
+.scanner-brief-sources{margin-top:.55rem}
+.scanner-brief-sources p{margin:.35rem 0}

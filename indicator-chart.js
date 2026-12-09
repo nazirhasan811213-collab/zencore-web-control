@@ -7,7 +7,7 @@
  function mount(host,tf,symbol='XAUUSD',native=false){
   let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0;
   const derived=!native&&[3,5].includes(Number(tf)),sourceTf=derived?'1':String(tf);
-  const sourceLabel=derived?'Candle & elemen Pine M1':'Data Pine';
+  const sourceLabel=derived?'Gabungan candle Pine M1':'Data Pine';
   const layers={hema:true,basis:false,plan:true,wave:false,labels:true};
   const fmt=v=>Number.isFinite(v)?v.toFixed(symbol==='XAUUSD'?3:2):'—';
   const box=node('section',null,'zc-indicator-chart');box.setAttribute('aria-label','Chart indikator ZenCore TF'+tf);
@@ -40,14 +40,14 @@
    canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';
    const ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);ctx.fillStyle='#111315';ctx.fillRect(0,0,w,h);
    points=Core.merge(points,null,sourceTf);
-   const candles=derived?Core.aggregateM1(points,tf,symbol):points;
+   const candles=derived?Core.aggregateM1(points,tf,symbol,live?Date.now():null):points;
    const data=candles.slice(-visible),last=data.at(-1);
    empty.hidden=!!last;
    const observed=last?.observedAt||0,age=Date.now()-observed;
    const fresh=live&&age>=-5000&&age<=(Number(tf)!==15?60000:30000);
-   badge.textContent=last?(derived?'CANDLE TUTUP':fresh?'FEED LIVE':'DATA TERAKHIR'):'TUNGGU FEED';badge.className='zc-chart-status'+(!derived&&fresh?' is-live':'');
+   badge.textContent=last?(fresh?(last.confirmed?'CANDLE TUTUP':'CANDLE LIVE'):'DATA TERAKHIR'):'TUNGGU FEED';badge.className='zc-chart-status'+(fresh?' is-live':'');
    note.textContent=(loadFailed?'Sejarah belum tersedia; paparan daripada feed yang diterima. ':'Sejarah sejak server bermula · maksimum 5 jam. ')+(last?'Candle: '+data.length+' · '+clock(last.time)+' MYT. ':'')+'Pelan indikator, bukan pengesahan order MT5.';
-   if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada candle M1 tutup. Indikator ikut M1 terakhir dalam blok; signal dan pelan daripada Pine M1.'+(last?' · Candle terakhir tutup '+clock(last.time+Number(tf)*60000)+' MYT.':'');
+   if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada gabungan candle M1. Warna dan indikator ikut candle Pine M1 terakhir dalam blok.';
    if(!last){readout.textContent='O —  H —  L —  C —';return;}
    const overlay=layers.plan?Core.planOverlay(market):null,plan=overlay?.plan??{},side=overlay?.side;
    const levels=Object.keys(plan);
@@ -174,7 +174,7 @@
     ctx.lineTo(labelX+width,yy+8);ctx.lineTo(labelX+6,yy+8);ctx.closePath();ctx.fill();
     ctx.fillStyle=tag.ink;ctx.fillText(tag.label,labelX+8,yy+3,width-10);
    }
-   const priceY=y(price),priceColor=last.close>=last.open?'#15957f':'#e44951';
+   const priceY=y(price),priceColor=last.barColor??(last.close>=last.open?'#15957f':'#e44951');
    ctx.setLineDash([2,4]);line(left,priceY,right,priceY,priceColor);ctx.setLineDash([]);
    ctx.fillStyle=priceColor;ctx.fillRect(right+2,priceY-8,w-right-4,16);
    ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.fillText(fmt(price),right+7,priceY+3);
