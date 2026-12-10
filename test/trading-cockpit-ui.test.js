@@ -51,6 +51,14 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
   vm.runInContext(read(file),state,{filename:file});
  await new Promise(setImmediate);
  assert.equal(polls,1);
+ const issuedAt=Date.now();
+ streams[1].handlers.timeframes({data:JSON.stringify({ok:true,symbol:'XAUUSD',signals:[
+  {symbol:'XAUUSD',timeframe:1,side:'BUY',entry:100,sl:99,tp1:101,issuedAt,expiresAt:issuedAt+30000}
+ ]})});
+ assert.equal(ids.liveSignalPanel.hidden,false);
+ assert.equal(ids.liveSignalTitle.textContent,'XAUUSD · TF1 · BUY');
+ assert.equal(polls,1,'new signal appears without a dashboard refresh');
+
  assert.equal(timers.length,1);
  assert.equal(cards[0].price.textContent,'100.01');
  assert.equal(cards[0].quoteStatus.textContent,'SNAPSHOT PINE');

@@ -56,3 +56,23 @@ test('chart stream sends Pine market data without an analysis projection',async(
   assert.deepEqual(snapshot.views,[{timeframe:'1',status:'LIVE',market}]);
  }finally{x.stream.close();}
 });
+
+test('a qualified Pine execution signal is pushed before the next dashboard poll',async()=>{
+ const at=99000;
+ const market={...frame(1,at),hema20:4001,hema40:4000,feedChannel:'EXECUTION',
+  feedUpdateVersion:'SPLIT_CHANNEL_BOOTSTRAP_V2',entryEvent:true,setupKey:'TF1|live',
+  entryAuthorizedAt:at,normal3Entry:4000,initialSl:3998,tp1:4001.5,tp2:4002.5,tp3:4003.5,
+  setupMeta:{entryPolicyVersion:'PINE_NATIVE_SOLID_ENTRY_V7',solidSide:'BUY',completedAt:at,cycleKind:'INITIAL'},
+  strategyNormal:{tf:'1m',side:'BUY',entrySopVersion:'NORMAL_20261001_TF1_RIBBON_V1'}};
+ const x=fixture(async()=>[],{signalOnly:true});try{
+  await flush();await flush();
+  x.bus.emit('market',{...market,feedChannel:'DASHBOARD'});
+  await flush();
+  assert.match(x.writes.at(-1),/"signals":\[\]/);
+  x.bus.emit('market',market);
+  await flush();
+  const snapshot=JSON.parse(x.writes.at(-1).split('data: ')[1]);
+  assert.deepEqual(snapshot.signals,[{symbol:'XAUUSD',timeframe:1,side:'BUY',entry:4000,sl:3998,tp1:4001.5,issuedAt:at,expiresAt:at+30000}]);
+  assert.deepEqual(require('../analysis-stream').signalSnapshot('XAUUSD',[market],[1],at+30000).signals,[]);
+ }finally{x.stream.close();}
+});

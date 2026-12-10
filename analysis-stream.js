@@ -13,18 +13,35 @@ function chartSnapshot(symbol,markets,timeframes){
  });
  return {ok:true,symbol,views};
 }
-function marketFrame(bus,symbol,scalpingTf,timeframes,markets,now,chartOnly){
+function signalSnapshot(symbol,markets,timeframes,now=Date.now()){
+ const {entryDecision}=require('./trading-cockpit-model');
+ const eligible=markets.filter(m=>m.feedChannel!=='DASHBOARD');
+ const {views}=chartSnapshot(symbol,eligible,timeframes);
+ const signals=views.flatMap(view=>{
+  const market=view.market,receivedAt=Number(market.receivedAt),observedAt=Number(market.signalObservedAt);
+  if(!Number.isFinite(receivedAt)||receivedAt>now+5000||now-receivedAt>30000)return [];
+  const decision=entryDecision({...view,timeframe:Number(view.timeframe)},now);
+  if(!decision)return [];
+  const {side,entry,sl,tp1,entryAuthorizedAt}=decision.snapshot;
+  const issuedAt=Number.isFinite(entryAuthorizedAt)?entryAuthorizedAt:observedAt;
+  const expiresAt=Math.min(observedAt+30000,issuedAt+30000);
+  if(expiresAt<=now||!['BUY','SELL'].includes(side)||![entry,sl,tp1].every(value=>Number.isFinite(value)&&value>0))return [];
+  return [{symbol,timeframe:Number(view.timeframe),side,entry,sl,tp1,issuedAt,expiresAt}];
+ });
+ return {ok:true,symbol,signals};
+}
+function marketFrame(bus,symbol,scalpingTf,timeframes,markets,now,chartOnly,signalOnly){
  let frames=framesByBus.get(bus);
  if(!frames){
   frames=new Map();
   framesByBus.set(bus,frames);
   setImmediate(()=>framesByBus.delete(bus));
  }
- const key=JSON.stringify([symbol,scalpingTf,timeframes,chartOnly]);
+ const key=JSON.stringify([symbol,scalpingTf,timeframes,chartOnly,signalOnly]);
  const cached=frames.get(key);
  if(cached?.now===now&&markets.length===cached.markets.length&&markets.every((market,index)=>market===cached.markets[index]))
   return cached.frame;
- const data=chartOnly?chartSnapshot(symbol,markets,timeframes):
+ const data=signalOnly?signalSnapshot(symbol,markets,timeframes,now()):chartOnly?chartSnapshot(symbol,markets,timeframes):
   dualAnalysis(markets,symbol,now(),scalpingTf,timeframes);
  const frame='event: timeframes\ndata: '+JSON.stringify(data)+'\n\n';
  frames.set(key,{markets,now,frame});
@@ -32,11 +49,11 @@ function marketFrame(bus,symbol,scalpingTf,timeframes,markets,now,chartOnly){
 }
 // Market events push directly to connected analysis clients. Keepalive comments
 // never refresh observedAt or make an old chart snapshot appear live.
-function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpingTf=1,timeframes=[scalpingTf,15],chartOnly=false}){
+function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpingTf=1,timeframes=[scalpingTf,15],chartOnly=false,signalOnly=false}){
  const markets=new Map();let closed=false,pending=null,dirty=false,blocked=false;
  const accepts=m=>{
   const tf=String(m?.timeframe);
-  return m?.symbol===symbol&&(timeframes.includes(Number(tf))&&(tf!=='3'||m.strategyNormal?.sop?.nativeM3===true));
+  return m?.symbol===symbol&&(!signalOnly||m.feedChannel!=='DASHBOARD')&&(timeframes.includes(Number(tf))&&(tf!=='3'||m.strategyNormal?.sop?.nativeM3===true));
  };
  function update(items){
   let changed=false;
@@ -64,7 +81,7 @@ function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpi
    if(closed||blocked)return;
    dirty=false;
    const inputs=timeframes.map(tf=>markets.get(String(tf))).filter(Boolean);
-   write(marketFrame(bus,symbol,scalpingTf,timeframes,inputs,now,chartOnly));
+   write(marketFrame(bus,symbol,scalpingTf,timeframes,inputs,now,chartOnly,signalOnly));
   });
  }
  function drain(){blocked=false;if(dirty)send();}
@@ -82,5 +99,5 @@ function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpi
  Promise.resolve().then(fetchMarkets).then(items=>{if(closed)return;update(items);send();}).catch(()=>{write('event: unavailable\ndata: {}\n\n');});
  return {close};
 }
-module.exports={openAnalysisStream,chartSnapshot};
+module.exports={openAnalysisStream,chartSnapshot,signalSnapshot};
 

@@ -228,6 +228,53 @@
    chartFallbackTimer=setTimeout(fallback,4000);
   }else fallback();
  }
+ const liveSignals=new Map(),signalConnections=[];
+ let shownSignal=null;
+ function renderLiveSignal(){
+  const now=Date.now();
+  const signal=[...liveSignals.values()].flat().filter(item=>item.expiresAt>now&&item.issuedAt<=now+5000)
+   .sort((a,b)=>b.issuedAt-a.issuedAt)[0]??null;
+  if(shownSignal===signal)return;
+  shownSignal=signal;
+  $('liveSignalPanel').hidden=!signal;
+  $('liveSignalTitle').textContent=signal?signal.symbol+' · TF'+signal.timeframe+' · '+signal.side:'';
+  $('liveSignalDetail').textContent=signal?
+   'Entry '+format(signal.entry,signal.symbol)+' · SL '+format(signal.sl,signal.symbol)+' · TP1 '+format(signal.tp1,signal.symbol):'';
+ }
+ function startSignalStreams(){
+  for(const symbol of symbols){
+   const path='/api/analysis/timeframes',query='?view=signal&symbol='+symbol;
+   const stream=window.EventSource?new EventSource(path+'/events'+query):null;
+   let connected=false,fetching=false,timer=null;
+   const apply=snapshot=>{
+    if(!snapshot?.ok||snapshot.symbol!==symbol||!Array.isArray(snapshot.signals))return false;
+    liveSignals.set(symbol,snapshot.signals);
+    renderLiveSignal();
+    return true;
+   };
+   const fallback=async()=>{
+    if(stopped||connected||fetching)return;
+    fetching=true;
+    try{
+     const data=await api(path+query);
+     if(!stopped&&!connected)apply(data);
+    }catch(_){}finally{
+     fetching=false;
+     if(!stopped&&!connected)timer=setTimeout(fallback,3000);
+    }
+   };
+   if(stream){
+    stream.addEventListener('timeframes',event=>{try{
+     if(apply(JSON.parse(event.data))){connected=true;clearTimeout(timer);}
+    }catch(_){}});
+    const disconnected=()=>{connected=false;fallback();};
+    stream.addEventListener('unavailable',disconnected);
+    stream.onerror=disconnected;
+    timer=setTimeout(fallback,3000);
+   }else fallback();
+   signalConnections.push(()=>{stream?.close();clearTimeout(timer);});
+  }
+ }
  function renderPineEvidence(panel,pine){
   const groups=pine?.groups??[];
   const key=JSON.stringify(groups);
@@ -641,10 +688,10 @@
  }
  api('/auth/me').then(j=>{$('welcomeName').textContent=j.user?.displayName||'Trader';}).catch(()=>{});
  $('logoutButton').onclick=async()=>{$('logoutButton').disabled=true;try{await fetch('/auth/logout',{method:'POST',credentials:'same-origin',headers:{Accept:'application/json'}});}finally{location.replace('/login');}};
- selectChart();render();poll();connections();let stateKey='';const clockTimer=setInterval(()=>{
+ selectChart();render();poll();connections();startSignalStreams();let stateKey='';const clockTimer=setInterval(()=>{
   const key=views().map(v=>String(fresh(v))+String(ready(v))).join('|');
   if(key!==stateKey){stateKey=key;render();}
   else renderQuotes();
-  renderChart();
- },1000);window.addEventListener('pagehide',()=>{stopped=true;chartStream?.close();clearTimeout(chartFallbackTimer);clearInterval(clockTimer);});
+  renderChart();renderLiveSignal();
+ },1000);window.addEventListener('pagehide',()=>{stopped=true;signalConnections.forEach(close=>close());chartStream?.close();clearTimeout(chartFallbackTimer);clearInterval(clockTimer);});
 })();
