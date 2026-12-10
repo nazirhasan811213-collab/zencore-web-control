@@ -203,24 +203,26 @@
   const path='/api/analysis/timeframes',query='?view=chart&symbol='+symbol;
   const stream=window.EventSource?new EventSource(path+'/events'+query):null;
   chartStream=stream;
-  let connected=false,fetching=false;
+  let connected=false,fetching=false,lastFrameAt=0;
   const selected=()=>!stopped&&chartStreamSymbol===symbol&&chartStream===stream;
   const fallback=async()=>{
-   if(!selected()||connected||fetching)return;
+   if(!selected()||fetching)return;
+   clearTimeout(chartFallbackTimer);
+   if(connected&&Date.now()-lastFrameAt<20000){chartFallbackTimer=setTimeout(fallback,4000);return;}
    fetching=true;
    try{
     const data=await api(path+query);
-    if(selected()&&!connected)applyChartSnapshot(symbol,data);
+    if(selected())applyChartSnapshot(symbol,data);
    }catch(_){}finally{
     fetching=false;
-    if(selected()&&!connected)chartFallbackTimer=setTimeout(fallback,4000);
+    if(selected()){clearTimeout(chartFallbackTimer);chartFallbackTimer=setTimeout(fallback,4000);}
    }
   };
   if(stream){
    stream.addEventListener('timeframes',e=>{try{
     if(selected()&&applyChartSnapshot(symbol,JSON.parse(e.data))){
-     connected=true;
-     clearTimeout(chartFallbackTimer);
+     connected=true;lastFrameAt=Date.now();
+     clearTimeout(chartFallbackTimer);chartFallbackTimer=setTimeout(fallback,4000);
     }
    }catch(_){}});
    stream.addEventListener('unavailable',()=>{connected=false;fallback();});
@@ -349,7 +351,8 @@
    metric(fields.marketBias,bias==='BUY'?'Cenderung naik · BUY':bias==='SELL'?'Cenderung turun · SELL':regime?'Belum jelas':'—');
    fields.marketBias.dataset.direction=bias||'';
    const action=Live.dashboardAction(v,scan,verdict,{live:current,entryReady});
-   fields.marketNext.textContent=action.title;
+   const heading=Live.setupHeading(v,action);
+   fields.marketNext.textContent=heading;
    fields.liveScoreNote.textContent=marketReasons[regime?.reason]??(current?'Menunggu bacaan Pine yang lengkap.':'Data Pine belum segar.');
    const range=evidence?.range;
    const price=Number(v?.market?.price);
@@ -375,9 +378,9 @@
    fields.state.textContent=scan.status;
    fields.strengthPanel.dataset.tone=scan.tone;
    fields.guidance.dataset.tone=scan.tone;
-   fields.nextAction.textContent=action.title;
+   fields.nextAction.textContent=heading;
    const pine=evidence?.pine;
-   fields.nextDetail.textContent=action.detail;
+   fields.nextDetail.textContent=(heading===action.title?'':action.title+' · ')+action.detail;
    const savedPlan=scan.levels;
    const hasSavedLevel=Number.isFinite(savedPlan.entry)&&savedPlan.entry>0;
    const activeEntry=scan.entryPrice!==null&&verdict?.tone==='positive';
