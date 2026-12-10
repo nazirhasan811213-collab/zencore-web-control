@@ -758,3 +758,8 @@ body.dashboard-settings-view .settings-panel input[type="number"],
 @media(max-width:760px){
  .dashboard-scanner .scanner-overview-grid { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Compact setup caution beneath the existing technical gauge. */
+.scanner-strength-alert{width:100%;margin-top:12px;padding:10px 11px;border:1px solid #465a59;border-radius:9px;background:#0d1e25;text-align:left;box-sizing:border-box}
+.scanner-strength-alert strong{font-size:12px;color:#e9c98c;display:block;margin-bottom:5px}
+.scanner-strength-alert p{margin:0;color:#d4e4e5;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
