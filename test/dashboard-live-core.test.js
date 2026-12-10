@@ -112,3 +112,15 @@ test('plan headline remains stable while freshness or SOP changes, risk warnings
  assert.equal(setupHeading(v,{title:'SETUP TAMAT · BUY'}),'SETUP TAMAT · BUY');
  assert.equal(setupHeading({market:{strategyNormal:{...v.market.strategyNormal,side:'SELL'}}},{title:'Tunggu SOP SELL'}),'Setup SELL · pelan Pine');
 });
+
+test('strength panel retains Pine direction but warns on opposing indicators and stale data',()=>{
+ const {strengthAlert}=require('../dashboard-live-core');
+ const v={market:{price:100,strategyNormal:{side:'BUY',plan:{entry:100,sl:99,tp1:101}}}};
+ const scan={readings:{hema:'BUY',wave:'SELL'}};
+ const result=strengthAlert(v,scan,null,{live:false,score:70});
+ assert.equal(result.title,'Sokongan BUY');
+ assert.match(result.alert,/WaveTrend melawan BUY/);
+ assert.match(result.note,/Bacaan terakhir.*belum sah/);
+ assert.match(strengthAlert({...v,market:{...v.market,price:101}},scan,null,{live:true}).alert,/TP1/);
+ assert.match(strengthAlert({},scan,null).title,/Belum ada/);
+});
