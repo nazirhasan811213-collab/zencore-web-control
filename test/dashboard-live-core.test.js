@@ -102,3 +102,13 @@ test('dashboard warns after the display window even while Pine analysis remains 
  assert.equal(fresh(view(3,now-25001,4000),now),true);
  assert.equal(displayFresh({...view(1,now,4000),status:'STALE'},now),false);
 });
+
+test('plan headline remains stable while freshness or SOP changes, risk warnings stay immediate',()=>{
+ const {setupHeading}=require('../dashboard-live-core');
+ const v={market:{strategyNormal:{side:'BUY',plan:{entry:100,sl:99,tp1:101}}}};
+ for(const title of ['Tunggu SOP BUY','Setup BUY terakhir · tunggu pengesahan','Tiada entry aktif','Semak setup BUY'])
+  assert.equal(setupHeading(v,{title}),'Setup BUY · pelan Pine');
+ assert.equal(setupHeading(v,{title:'Awas libas BUY'}),'Awas libas BUY');
+ assert.equal(setupHeading(v,{title:'SETUP TAMAT · BUY'}),'SETUP TAMAT · BUY');
+ assert.equal(setupHeading({market:{strategyNormal:{...v.market.strategyNormal,side:'SELL'}}},{title:'Tunggu SOP SELL'}),'Setup SELL · pelan Pine');
+});
