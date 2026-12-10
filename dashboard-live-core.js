@@ -368,8 +368,22 @@
   return {...verdict('positive','TP1 DISOKONG','SOLID dan SOP lulus. Bacaan trend, momentum, struktur dan ruang harga menyokong laluan ke TP1.'),rank:assessment.targets.tp1,ratio:reward/loss};
  }
  function dashboardAction(view,scan,verdict,{live=false,entryReady=false}={}){
-  if(!live)return {title:'Tunggu data Pine terkini',detail:'Harga dan signal terkini belum dapat disahkan.',next:'Semak semula bila feed aktif.'};
   const n=view.market?.strategyNormal,s=n?.sop,side=n?.side;
+  if(!live){
+   if(!view.market)return {title:'Menunggu bacaan Pine',detail:'Belum ada bacaan untuk TF'+view.timeframe+'.',
+    next:'Buka Carta Pine dan semak masa candle terakhir. Tunggu SOLID dan semakan SOP pada timeframe ini.'};
+   const hasSide=['BUY','SELL'].includes(side);
+   const readings=[['HEMA',scan.readings.hema],['WaveTrend',scan.readings.wave]]
+    .filter(([,value])=>value&&value!=='—').map(([name,value])=>name+' '+value);
+   const isExpired=n?.lifecycleState==='EVENT_EXPIRED'||s?.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(n?.reason||'');
+   return {
+    title:isExpired?'Signal '+(hasSide?side+' ':'')+'terakhir dah tamat':hasSide?'Setup '+side+' terakhir · tunggu pengesahan':'Arah belum jelas · bacaan terakhir',
+    detail:'Bacaan Pine terakhir'+(readings.length?' · '+readings.join(' · '):'')+'. Tunggu data baharu sebelum entry.',
+    next:isExpired?'Tunggu SOLID baharu dan SOP lulus pada timeframe ini.':
+     hasSide?'Semak candle terkini pada carta. Tunggu SOLID '+side+' aktif dan SOP lulus semula.':
+     'Semak arah HEMA dan WaveTrend pada carta. Tunggu SOLID dan SOP lulus pada timeframe ini.'
+   };
+  }
   if(view.nextCandleAlert?.tone==='high')
    return {title:'Awas libas '+(side||''),detail:verdict?.detail??view.nextCandleAlert.detail,next:'Kalau dah masuk, semak posisi dan SL. Kalau belum, tunggu.'};
   if(n?.lifecycleState==='EVENT_EXPIRED'||s?.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(n?.reason||''))

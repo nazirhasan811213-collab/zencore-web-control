@@ -80,7 +80,13 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  assert.equal(cards[0].quoteStatus.textContent,'HARGA TERAKHIR');
  assert.equal(cards[0].price.textContent,'100.25');
  assert.notEqual(cards[0].entry.textContent,'—','plan remains visible when a poll fails');
- assert.equal(cards[0].nextAction.textContent,'Tunggu data Pine terkini');
+ assert.match(cards[0].nextAction.textContent,/Setup BUY terakhir/);
+ assert.match(cards[0].nextSuggestion.textContent,/Tunggu SOLID BUY aktif dan SOP lulus/);
+ assert.equal(cards[0].nextEntryLabel.textContent,'Paras entry terakhir');
+ assert.equal(cards[0].nextEntryBox.hidden,false);
+ assert.equal(cards[0].nextMetrics.hidden,false);
+ assert.equal(cards[0].nextStop.textContent,'99.00');
+ assert.equal(cards[0].nextTarget.textContent,'101.00');
  await timers.shift()();
  assert.equal(cards[0].price.textContent,'100.25','empty response keeps the last snapshot');
  assert.notEqual(cards[0].entry.textContent,'—');

@@ -378,22 +378,28 @@
    fields.nextAction.textContent=action.title;
    const pine=evidence?.pine;
    fields.nextDetail.textContent=action.detail;
-   fields.nextEntryBox.hidden=scan.entryPrice===null||verdict?.tone!=='positive';
+   const savedPlan=scan.levels;
+   const hasSavedLevel=Number.isFinite(savedPlan.entry)&&savedPlan.entry>0;
+   const activeEntry=scan.entryPrice!==null&&verdict?.tone==='positive';
+   fields.nextEntryBox.hidden=!activeEntry&&!hasSavedLevel;
+   fields.nextEntryLabel.textContent=activeEntry?'Harga entry Pine':current?'Paras entry pelan':'Paras entry terakhir';
    fields.nextEntrySymbol.textContent=symbol;
-   fields.nextEntryPrice.textContent=format(scan.entryPrice,symbol);
+   fields.nextEntryPrice.textContent=format(activeEntry?scan.entryPrice:savedPlan.entry,symbol);
    fields.nextSuggestion.textContent=action.next;
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
    scene?.update({market,tf,current:!!market,scan,entryReady},value=>format(value,symbol));
-   fields.nextMetrics.hidden=!guide.plan;
-   fields.nextStop.textContent=format(guide.plan?.stop,symbol);
-   fields.nextTarget.textContent=format(guide.plan?.target,symbol);
+   const stop=format(guide.plan?.stop??savedPlan.sl,symbol),target=format(guide.plan?.target??savedPlan.tp1,symbol);
+   fields.nextMetrics.hidden=stop==='—'&&target==='—';
+   fields.nextStop.textContent=stop;
+   fields.nextTarget.textContent=target;
+   fields.nextRatioRow.hidden=!guide.rewardRisk;
    fields.nextRatio.textContent=guide.rewardRisk?guide.rewardRisk.current.toFixed(2)+':1':'—';
    fields.nextEvidence.textContent=guide.indicators.length?guide.indicators.join(' · '):'Semak Bukti Pine.';
    fields.nextGeometry.textContent=guide.rewardRisk
     ?'Nisbah ke TP1 · Entry '+guide.rewardRisk.planned.toFixed(2)+':1 · Kini '+guide.rewardRisk.current.toFixed(2)+':1.'+
      (guide.obstruction===null?'':' Halangan sebelum TP1 di '+format(guide.obstruction,symbol)+'.')+
      (guide.coverage===null?'':' Liputan data setup '+guide.coverage+'%.')+(guide.guidance?' '+guide.guidance:'')
-    :'Tunggu entry, SL dan TP1.';
+    :hasSavedLevel?'Semak semula paras pelan dengan signal Pine baharu sebelum guna.':'Paras entry, SL dan TP1 belum tersedia.';
    renderPineEvidence(fields.pineEvidence,pine);
    const labels=['Feed','SOLID','SOP'];
    for(const [index,key] of ['stepFeed','stepSolid','stepSop'].entries()){
@@ -415,7 +421,7 @@
    const score=market&&Number.isFinite(rawScore)&&rawScore>=0&&rawScore<=100?Math.round(rawScore):null;
    fields.strengthTf.textContent='TF'+tf+(score===null?'':technicalScore===null?' · Skor Pine':' · '+evidence.scope+(assessment.side?' '+assessment.side:''));
    fields.strengthScore.textContent=score===null?'—':score+'/100';
-   fields.strength.textContent=score===null?'':'Skor sokongan teknikal';
+   fields.strength.textContent=score===null?'':current?'Skor sokongan teknikal':'Skor teknikal terakhir';
    drawScannerDial(fields.dial,score,scan.tone);
    fields.analysisSummary.textContent=context?context.summary:'Menunggu bacaan Pine TF'+tf+'.';
    fields.analysisReason.textContent=current&&context?context.advice:'';
