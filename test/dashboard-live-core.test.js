@@ -92,3 +92,13 @@ test('last available quote shows the real historical price without promoting it 
  assert.equal(lastQuote([{...old,status:'INVALID_TIME'}],now),null);
  assert.equal(lastQuote([missing],now+5*60*60*1000),null);
 });
+
+test('dashboard warns after the display window even while Pine analysis remains eligible',()=>{
+ const {displayFresh}=require('../dashboard-live-core');
+ const now=Date.now();
+ assert.equal(displayFresh(view(1,now-25000,4000),now),true);
+ assert.equal(displayFresh(view(1,now-25001,4000),now),false);
+ assert.equal(displayFresh(view(3,now-25001,4000),now),false);
+ assert.equal(fresh(view(3,now-25001,4000),now),true);
+ assert.equal(displayFresh({...view(1,now,4000),status:'STALE'},now),false);
+});

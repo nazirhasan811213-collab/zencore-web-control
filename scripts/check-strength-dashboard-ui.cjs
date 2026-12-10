@@ -11,8 +11,12 @@ const {cockpit}=require('../trading-cockpit-model');
  const fakeOrderId='11111111-1111-4111-8111-111111111111';
  function payload(){const now=Date.now();const gold=[1,3].map(tf=>({symbol:'XAUUSD',timeframe:String(tf),receivedAt:now,signalObservedAt:now,price:4100,setupMeta:{entryQuality:{score:65}},open:4099,high:4101,low:4098,close:4100,hema20:4100,hema40:4099,ema9:4100,ema20:4099,ema50:4098,waveTrend1:10,waveTrend2:5,rsi:missing?undefined:58,chopIndex:55,relativeVolume:1.2,atr:2,strategyNormal:{tf:tf+'m',state:'WAIT',solid:true,side:'BUY',plan:{entry:4100,sl:4096,tp1:4101.5,tp2:4102.5,tp3:4103.5},sop:{nativeM3:tf===3,atrReference:2,mtfScore:1,forecast:'CHOPPY',marketPower:65,advisor:{trend:'Sideways',momentum:'Mula perlahan',proTip:'Tunggu arah jelas.',mtfSummary:'TF1 dan TF3 masih bercampur.',aiCoach:'[NASIHAT]: Tunggu candle tutup.'}}}}));const bitcoin=gold.map(m=>({...m,symbol:'BTCUSD',price:m.timeframe==='1'?63711.98:63720, strategyNormal:{...m.strategyNormal,side:'SELL',plan:{entry:m.timeframe==='1'?63759.36:63900,sl:64050,tp1:63620,tp2:63500,tp3:63400}}}));return cockpit([...(missingGold?[]:gold),...bitcoin],now,1,[1,3]);}
  await page.route('**/*',route=>{const path=new URL(route.request().url()).pathname;
-  if(path==='/app'){const html=fs.readFileSync('home.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');return route.fulfill({body:html+'<script>window.EventSource=undefined;</script><script src="/dashboard-live-core.js"></script><script src="/trading-cockpit.js"></script>',contentType:'text/html'});}
+  if(path==='/app'){const html=fs.readFileSync('home.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');return route.fulfill({body:html+'<script>window.EventSource=undefined;const delay=window.setTimeout.bind(window);window.setTimeout=(fn,ms,...args)=>delay(fn,ms>119000&&ms<=120000?400:ms,...args);</script><script src="/dashboard-live-core.js"></script><script src="/trading-cockpit.js"></script>',contentType:'text/html'});}
   if(path==='/api/trading-cockpit')return route.fulfill({json:payload()});
+  if(path==='/api/analysis/timeframes'){
+   const symbol=new URL(route.request().url()).searchParams.get('symbol');
+   return route.fulfill({json:{ok:true,...payload().pairs.find(pair=>pair.symbol===symbol)}});
+  }
   if(path==='/api/auto-trade/state'||['/api/auto-trade/on','/api/auto-trade/stop'].includes(path)){
    if(path!=='/api/auto-trade/state'){
     assert.equal(route.request().method(),'POST');
@@ -135,15 +139,21 @@ const {cockpit}=require('../trading-cockpit-model');
  assert.equal(await page.locator('#dashboardAutoSettingsFrame').count(),1);
  await page.locator('#chartPair').selectOption('BTCUSD');
  await page.getByRole('button',{name:'TF3 Scalping',exact:true}).click();
- assert.match(await page.locator('#liveTfSummary').innerText(),/BTCUSD · TF3/);
+ await page.getByText(/BTCUSD · TF3 · CANDLE LIVE/).waitFor();
  missing=true;
  await page.waitForFunction(()=>document.querySelector('[data-pair="XAUUSD"] [data-field="strengthTf"]').textContent.includes('Skor Pine'));
  missingGold=true;
  await page.waitForFunction(()=>document.querySelector('[data-pair="XAUUSD"] [data-field="quoteStatus"]').textContent==='HARGA TERAKHIR');
- assert.equal(await gold.locator('[data-field="entry"]').innerText(),'—');
- assert.equal(await btc.locator('[data-field="quoteStatus"]').innerText(),'FEED LIVE');
+ assert.equal(await gold.locator('[data-field="entry"]').innerText(),'4,100.00');
+ assert.equal(await btc.locator('[data-field="quoteStatus"]').innerText(),'SNAPSHOT PINE');
  missing=false;missingGold=false;
- await page.waitForFunction(()=>document.querySelector('[data-pair="XAUUSD"] [data-field="quoteStatus"]').textContent==='FEED LIVE');
+ await page.waitForFunction(()=>document.querySelector('[data-pair="XAUUSD"] [data-field="quoteStatus"]').textContent==='SNAPSHOT PINE');
+ missingGold=true;
+ await page.reload();
+ await page.waitForFunction(()=>document.querySelector('[data-pair="XAUUSD"] [data-field="quoteStatus"]')?.textContent==='HARGA TERAKHIR');
+ assert.equal(await gold.locator('[data-field="price"]').innerText(),'4,100.00');
+ assert.equal(await gold.locator('[data-field="entry"]').innerText(),'4,100.00');
+ missingGold=false;
  for(const width of [1440,390,320]){
   await page.setViewportSize({width,height:844});
   await page.locator('[data-scanner-pair="XAUUSD"]').click();

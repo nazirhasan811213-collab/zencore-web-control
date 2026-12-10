@@ -24,13 +24,18 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  const m=require(dir+'test/fixtures/current-market').readyMarket();
  const response=require(dir+'trading-cockpit-model').cockpit([m]);
  const document={getElementById:id=>ids[id]??null,querySelector:()=>null,querySelectorAll:()=>[],createElement:make,dispatchEvent:noop};
- let scheduled=0,polls=0;
+ const streams=[];
+ class EventSource {constructor(){this.handlers={};streams.push(this);} addEventListener(name,fn){this.handlers[name]=fn;}}
+ const timers=[],charts=[];let polls=0;
  const fetch=async path=>({ok:true,json:async()=>{
   if(path.includes('/api/trading-cockpit')){
    polls++;
+   if(polls===3)throw Error('poll timeout');
+   if(polls===4)return {ok:true,pairs:[]};
    if(polls===2){
     assert.equal(scenes[0].scene.dataset.direction,'buy');
     assert.equal(scenes[0].selectors['[data-map-quote]'].textContent,'100.01');
+    response.pairs[0].views[0].market={...m,price:100.25,signalObservedAt:Date.now()+1};
     const now=Date.now();
     response.pairs[0].views[0].guide3={state:'BUY',from:now-1000,until:now+60000,
      reference:100,low:100.5,high:101,target:101,invalidation:99,reason:'2 candle searah.'};
@@ -40,17 +45,36 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
   if(path.includes('/api/analysis/chart'))return {ok:true,timeframe:'1',symbol:'XAUUSD',candles:[]};
   return {};
  }});
- const state={document,fetch,matchMedia:()=>({matches:true}),ResizeObserver:class{observe(){}},cancelAnimationFrame:noop,addEventListener:noop,CustomEvent:class{},AbortSignal,console,location:{replace:noop},setInterval:noop,clearInterval:noop,setTimeout(f,ms){if(ms===2e3&&scheduled++<1)queueMicrotask(f);}};state.window=state;
+ const state={document,fetch,EventSource,matchMedia:()=>({matches:true}),ResizeObserver:class{observe(){}},cancelAnimationFrame:noop,addEventListener:noop,CustomEvent:class{},AbortSignal,console,location:{replace:noop},setInterval:noop,clearInterval:noop,clearTimeout:noop,setTimeout(f,ms){if(ms>119000)timers.push(f);},ZenCoreIndicatorChart:{mount(){return {update(m){charts.push(m);},resize:noop};}}};state.window=state;
  vm.createContext(state);
- for(const file of ['dashboard-live-core.js','indicator-chart-core.js','indicator-chart.js','price-map-3d.js','trading-cockpit.js'])
+ for(const file of ['dashboard-live-core.js','price-map-3d.js','trading-cockpit.js'])
   vm.runInContext(read(file),state,{filename:file});
  await new Promise(setImmediate);
- assert.equal(polls,2);
+ assert.equal(polls,1);
+ assert.equal(timers.length,1);
  assert.equal(cards[0].price.textContent,'100.01');
- assert.equal(cards[0].quoteStatus.textContent,'FEED LIVE');
+ assert.equal(cards[0].quoteStatus.textContent,'SNAPSHOT PINE');
  assert.equal(scenes[0].scene.dataset.direction,'buy');
  assert.equal(scenes[0].selectors['[data-map-status]'].textContent,'BUY');
  assert.equal(scenes[0].selectors['[data-map-levels]'].querySelectorAll().length,5);
  assert.ok(cards[0].nextAction.textContent);
  assert.equal(cards[0].nextAction.textContent,cards[0].marketNext.textContent);
+ const initial=response.pairs[0].views[0],at=Date.now();
+ const updated={...initial,market:{...initial.market,price:101.25,receivedAt:at,signalObservedAt:at}};
+ streams[0].handlers.timeframes({data:JSON.stringify({ok:true,symbol:'XAUUSD',views:[updated]})});
+ assert.equal(charts.at(-1).price,101.25,'Pine updates the chart immediately');
+ assert.equal(cards[0].price.textContent,'100.01','Pine stream does not change the dashboard snapshot');
+ streams[0].onerror();
+ assert.equal(charts.at(-1).price,101.25,'SSE reconnect keeps the last chart quote');
+ await timers.shift()();
+ assert.equal(cards[0].price.textContent,'100.25','dashboard refresh updates the snapshot');
+ await timers.shift()();
+ assert.equal(cards[0].quoteStatus.textContent,'HARGA TERAKHIR');
+ assert.equal(cards[0].price.textContent,'100.25');
+ assert.notEqual(cards[0].entry.textContent,'—','plan remains visible when a poll fails');
+ assert.equal(cards[0].nextAction.textContent,'Tunggu data Pine terkini');
+ await timers.shift()();
+ assert.equal(cards[0].price.textContent,'100.25','empty response keeps the last snapshot');
+ assert.notEqual(cards[0].entry.textContent,'—');
+ assert.match(cards[0].source.textContent,/\ds lalu/);
 });

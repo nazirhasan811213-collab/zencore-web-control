@@ -5,6 +5,11 @@
   const m=view?.market,received=number(m?.receivedAt),observed=number(m?.signalObservedAt)??received,limit=Number(view?.timeframe)!==15?60000:30000;
   return view?.status==='LIVE'&&received>0&&observed>0&&now-received>=-5000&&now-received<=limit&&now-observed>=-5000&&now-observed<=limit;
  }
+ // A dashboard snapshot is scheduled every 15s. Allow 10s for tick and delivery jitter.
+ function displayFresh(view,now=Date.now()){
+  const m=view?.market,at=number(m?.signalObservedAt)??number(m?.receivedAt);
+  return fresh(view,now)&&now-at<=25000;
+ }
  function available(view,now=Date.now()){
   const m=view?.market,received=number(m?.receivedAt),observed=number(m?.signalObservedAt)??received;
   return !!m&&received>0&&observed>0&&now-received>=-5000&&now-observed>=-5000&&
@@ -177,7 +182,7 @@
    warnings:Array.isArray(assessment?.warnings)?assessment.warnings:[],
    missing:assessment?[]:(setup?.missing??[]),at};
  }
- function scanner(view,{live=false,entryReady=false,mt5Ready=false,autoOn=null}={}){
+ function scanner(view,{live=false,showSnapshot=live,entryReady=false,mt5Ready=false,autoOn=null}={}){
   const m=view?.market||{},n=m.strategyNormal||{},s=n.sop||{};
   const candidateSide=(entryReady?view?.scannerPlan?.side:null)??n.side;
   const side=['BUY','SELL'].includes(candidateSide)?candidateSide:null;
@@ -189,12 +194,12 @@
   const power=number(s.marketPower);
   const forecast=s.forecast&&s.forecast!=='—'?String(s.forecast)+(power!==null&&power>=0&&power<=100?' · '+power+'%':''):'—';
   const readings={
-   hema:live?direction(m.hemaFast??m.hema20,m.hemaSlow??m.hema40):'—',
-   wave:live?direction(m.waveTrend1,m.waveTrend2):'—',
-   momentum:live?(m.momentum||s.advisor?.momentum||'—'):'—',
-   forecast:live?forecast:'—'
+   hema:showSnapshot?direction(m.hemaFast??m.hema20,m.hemaSlow??m.hema40):'—',
+   wave:showSnapshot?direction(m.waveTrend1,m.waveTrend2):'—',
+   momentum:showSnapshot?(m.momentum||s.advisor?.momentum||'—'):'—',
+   forecast:showSnapshot?forecast:'—'
   };
-  const plan=live?((entryReady?view?.scannerPlan:null)??n.plan):null;
+  const plan=showSnapshot?((entryReady?view?.scannerPlan:null)??n.plan):null;
   const levels={...plan};
   const entry=number(plan?.entry),exitLock=s.exitLockVersion??m.setupMeta?.exitLockVersion;
   if(entry!==null&&side&&m.symbol==='BTCUSD'&&exitLock==='BTC_ATR_STEPLOCK_V2'&&number(plan?.tp1)!==null){
@@ -395,5 +400,5 @@
   if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
- return {fresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction};
+ return {fresh,displayFresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction};
 });

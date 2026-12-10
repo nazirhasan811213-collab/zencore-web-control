@@ -2160,7 +2160,7 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
-    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:fetchLocalAnalysisMarkets,scalpingTf,timeframes:entryTimeframes});
+    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:fetchLocalAnalysisMarkets,scalpingTf,timeframes:entryTimeframes,chartOnly:url.searchParams.get('view')==='chart'});
     return;
   }
 
@@ -2168,7 +2168,13 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
-    try{return sendJson(res,200,require('./analysis-dual-model').dualAnalysis(await fetchLocalAnalysisMarkets(),symbol,Date.now(),scalpingTf,entryTimeframes));}
+    try{
+      const markets=await fetchLocalAnalysisMarkets();
+      const data=url.searchParams.get('view')==='chart'
+        ?require('./analysis-stream').chartSnapshot(symbol,markets,entryTimeframes)
+        :require('./analysis-dual-model').dualAnalysis(markets,symbol,Date.now(),scalpingTf,entryTimeframes);
+      return sendJson(res,200,data);
+    }
     catch(_){return sendJson(res,503,{ok:false,error:'Feed tidak tersedia. Cuba lagi.'});}
   }
 

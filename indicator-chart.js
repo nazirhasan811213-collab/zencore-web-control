@@ -5,7 +5,7 @@
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
  const clock=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'}).format(t);
  function mount(host,tf,symbol='XAUUSD',native=false){
-  let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0;
+  let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0,lastLiveBar=null;
   const derived=!native&&[3,5].includes(Number(tf)),sourceTf=derived?'1':String(tf);
   const sourceLabel=derived?'Gabungan candle Pine M1':'Data Pine';
   const layers={hema:true,basis:false,plan:true,wave:false,labels:true};
@@ -217,9 +217,17 @@
   window.addEventListener('pagehide',()=>{closed=true;clearInterval(refresh);observer?.disconnect();},{once:true});
   return {
    dispose(){closed=true;clearInterval(refresh);observer?.disconnect();box.remove();},
-   update(m,isLive){market=m?.symbol===symbol&&String(m.timeframe)===sourceTf?m:null;live=!!market&&isLive;const p=Core.point(market);if(p)points=Core.merge(points,p,sourceTf);draw();},
+   update(m,isLive){market=m?.symbol===symbol&&String(m.timeframe)===sourceTf?m:null;live=!!market&&isLive;const p=Core.point(market);if(p){
+     const previous=lastLiveBar;
+     if(previous===null||p.time>previous){
+      lastLiveBar=p.time;
+      if(previous!==null&&live&&(p.time-previous>Number(sourceTf)*60000||
+       !points.some(candle=>candle.time===previous&&candle.confirmed===true)))load();
+     }
+     points=Core.merge(points,p,sourceTf);
+    }draw();},
    clear(pair=symbol){
-    symbol=pair;points=[];market=null;live=false;loadFailed=false;hover=null;
+    symbol=pair;points=[];lastLiveBar=null;market=null;live=false;loadFailed=false;hover=null;
     subtitle.textContent=symbol+' · TF'+tf+' · '+sourceLabel;
     canvas.setAttribute('aria-label','Candle '+symbol+' TF'+tf+(derived?', candle dan elemen Pine M1':', ribbon HEMA dan paras pelan indikator'));
     draw();load();
