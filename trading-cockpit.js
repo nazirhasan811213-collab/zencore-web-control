@@ -375,7 +375,6 @@
    ].filter(Boolean).join(' · '):'';
    fields.technicalEvidence.textContent=evidence
     ?[...evidence.lines,...evidence.warnings,evidence.missing.length?'Data belum lengkap '+evidence.missing.join(', '):''].filter(Boolean).join(' · '):'';
-   fields.state.textContent=scan.status;
    fields.strengthPanel.dataset.tone=scan.tone;
    fields.guidance.dataset.tone=scan.tone;
    fields.nextAction.textContent=heading;
@@ -424,7 +423,10 @@
    const score=market&&Number.isFinite(rawScore)&&rawScore>=0&&rawScore<=100?Math.round(rawScore):null;
    fields.strengthTf.textContent='TF'+tf+(score===null?'':technicalScore===null?' · Skor Pine':' · '+evidence.scope+(assessment.side?' '+assessment.side:''));
    fields.strengthScore.textContent=score===null?'—':score+'/100';
-   fields.strength.textContent=score===null?'':current?'Skor sokongan teknikal':'Skor teknikal terakhir';
+   const setupAlert=Live.strengthAlert(v,scan,verdict,{live:current,entryReady,score});
+   fields.state.textContent=setupAlert.title;
+   fields.strength.textContent=setupAlert.note;
+   fields.strengthAlert.textContent=setupAlert.alert;
    drawScannerDial(fields.dial,score,scan.tone);
    fields.analysisSummary.textContent=context?context.summary:'Menunggu bacaan Pine TF'+tf+'.';
    fields.analysisReason.textContent=current&&context?context.advice:'';
