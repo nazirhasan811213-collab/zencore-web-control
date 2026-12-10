@@ -26,7 +26,7 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  const document={getElementById:id=>ids[id]??null,querySelector:()=>null,querySelectorAll:()=>[],createElement:make,dispatchEvent:noop};
  const streams=[];
  class EventSource {constructor(){this.handlers={};streams.push(this);} addEventListener(name,fn){this.handlers[name]=fn;}}
- const timers=[],charts=[];let polls=0;
+ const timers=[],charts=[],fallbacks=[];let polls=0,chartPolls=0;
  const fetch=async path=>({ok:true,json:async()=>{
   if(path.includes('/api/trading-cockpit')){
    polls++;
@@ -42,10 +42,11 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
    }
    return response;
   }
+  if(path.includes('/api/analysis/timeframes?view=chart')){chartPolls++;const now=Date.now();return {ok:true,symbol:'XAUUSD',views:[{...response.pairs[0].views[0],market:{...m,price:102,receivedAt:now,signalObservedAt:now+2}}]};}
   if(path.includes('/api/analysis/chart'))return {ok:true,timeframe:'1',symbol:'XAUUSD',candles:[]};
   return {};
  }});
- const state={document,fetch,EventSource,matchMedia:()=>({matches:true}),ResizeObserver:class{observe(){}},cancelAnimationFrame:noop,addEventListener:noop,CustomEvent:class{},AbortSignal,console,location:{replace:noop},setInterval:noop,clearInterval:noop,clearTimeout:noop,setTimeout(f,ms){if(ms>119000)timers.push(f);},ZenCoreIndicatorChart:{mount(){return {update(m){charts.push(m);},resize:noop};}}};state.window=state;
+ const state={document,fetch,EventSource,matchMedia:()=>({matches:true}),ResizeObserver:class{observe(){}},cancelAnimationFrame:noop,addEventListener:noop,CustomEvent:class{},AbortSignal,console,location:{replace:noop},setInterval:noop,clearInterval:noop,clearTimeout:noop,setTimeout(f,ms){if(ms>119000)timers.push(f);else if(ms===4000)fallbacks.push(f);},ZenCoreIndicatorChart:{mount(){return {update(m){charts.push(m);},resize:noop};}}};state.window=state;
  vm.createContext(state);
  for(const file of ['dashboard-live-core.js','price-map-3d.js','trading-cockpit.js'])
   vm.runInContext(read(file),state,{filename:file});
@@ -74,13 +75,17 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  assert.equal(cards[0].price.textContent,'100.01','Pine stream does not change the dashboard snapshot');
  streams[0].onerror();
  assert.equal(charts.at(-1).price,101.25,'SSE reconnect keeps the last chart quote');
+ await new Promise(setImmediate);
+ assert.equal(chartPolls,1,'HTTP fallback on SSE disconnect');
+ assert.equal(charts.at(-1).price,102,'fallback updates chart without dashboard refresh');
  await timers.shift()();
  assert.equal(cards[0].price.textContent,'100.25','dashboard refresh updates the snapshot');
  await timers.shift()();
  assert.equal(cards[0].quoteStatus.textContent,'HARGA TERAKHIR');
  assert.equal(cards[0].price.textContent,'100.25');
  assert.notEqual(cards[0].entry.textContent,'—','plan remains visible when a poll fails');
- assert.match(cards[0].nextAction.textContent,/Setup BUY terakhir/);
+ assert.equal(cards[0].nextAction.textContent,'Setup BUY · pelan Pine');
+ assert.match(cards[0].nextDetail.textContent,/Setup BUY terakhir/);
  assert.match(cards[0].nextSuggestion.textContent,/Tunggu SOLID BUY aktif dan SOP lulus/);
  assert.equal(cards[0].nextEntryLabel.textContent,'Paras entry terakhir');
  assert.equal(cards[0].nextEntryBox.hidden,false);
