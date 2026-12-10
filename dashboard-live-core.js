@@ -411,6 +411,30 @@
    action.title.startsWith('ELAK ENTRY')||action.title.startsWith('RISIKO SL TINGGI'))return action.title;
   return ['BUY','SELL'].includes(side)&&n?.plan?'Setup '+side+' · pelan Pine':action.title;
  }
+ // Presentation only: retain the last measured score and surface the most
+ // relevant caution; never promote a retained snapshot to an active entry.
+ function strengthAlert(view,scan,verdict,{live=false,entryReady=false,score=null}={}){
+  const m=view?.market,n=m?.strategyNormal,s=n?.sop;
+  if(!m)return {title:'Belum ada bacaan setup',alert:'Tunggu Pine hantar bacaan pertama.',note:'Tiada data untuk menilai setup.'};
+  const side=['BUY','SELL'].includes(n?.side)?n.side:null;
+  const title=side?'Sokongan '+side:'Kekuatan market';
+  const notes=[];
+  const expired=n?.lifecycleState==='EVENT_EXPIRED'||s?.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(n?.reason||'');
+  const sign=side==='BUY'?1:side==='SELL'?-1:0;
+  const price=number(m.price),sl=number(n?.plan?.sl),tp=number(n?.plan?.tp1);
+  if(sign&&price>0&&sl>0&&sign*(price-sl)<=0)notes.push('Harga sudah lepas SL pelan.');
+  else if(sign&&price>0&&tp>0&&sign*(price-tp)>=0)notes.push('Harga sudah sampai TP1; jangan kejar.');
+  else if(live&&verdict?.tone==='high'&&verdict.detail)notes.push(verdict.detail);
+  else if(live&&verdict?.tone==='watch'&&verdict.detail)notes.push(verdict.detail);
+  if(side){
+   const against=[['HEMA',scan.readings.hema],['WaveTrend',scan.readings.wave]].filter(([,v])=>['BUY','SELL'].includes(v)&&v!==side).map(([k])=>k);
+   if(against.length)notes.push(against.join(' dan ')+' melawan '+side+'; awas libas.');
+  }
+  if(s?.entrySafety?.chopBlocked===true)notes.push('Market berulang-alik; risiko libas.');
+  if(!notes.length)notes.push(expired?'Signal lama sudah tamat.':!entryReady?'SOLID/SOP belum sahkan entry.':'Semak jarak harga ke TP1 dan SL.');
+  return {title,alert:notes.filter(Boolean).slice(0,2).join(' '),
+   note:!live?'Bacaan terakhir · belum sah untuk entry baharu.':score===null?'Skor teknikal belum tersedia.':'Skor sokongan teknikal, bukan kebarangkalian profit.'};
+ }
  function strongestSetup(candidates){
   return candidates.filter(c=>c.verdict.tone==='positive')
    .sort((a,b)=>b.verdict.rank-a.verdict.rank||b.verdict.ratio-a.verdict.ratio||a.symbol.localeCompare(b.symbol)||a.timeframe-b.timeframe)[0]??null;
@@ -422,5 +446,5 @@
   if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
- return {fresh,displayFresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading};
+ return {fresh,displayFresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
 });
