@@ -5,7 +5,7 @@
   const m=view?.market,received=number(m?.receivedAt),observed=number(m?.signalObservedAt)??received,limit=Number(view?.timeframe)!==15?60000:30000;
   return view?.status==='LIVE'&&received>0&&observed>0&&now-received>=-5000&&now-received<=limit&&now-observed>=-5000&&now-observed<=limit;
  }
- // A dashboard snapshot is scheduled every 15s. Allow 10s for tick and delivery jitter.
+ // Execution guidance and chart freshness remain strict; the dashboard retains the last plan separately.
  function displayFresh(view,now=Date.now()){
   const m=view?.market,at=number(m?.signalObservedAt)??number(m?.receivedAt);
   return fresh(view,now)&&now-at<=25000;
@@ -403,6 +403,14 @@
    return {title:'Tunggu semakan '+side,detail:verdict?.detail??'Bacaan setup belum lengkap.',next:'Semak semula bila penilaian risiko tersedia.'};
   return {title:'Semak setup '+side,detail:'SOLID dan SOP lulus. Bacaan Pine menyokong arah '+side+'.',next:scan.suggestion};
  }
+ // Direction is a label for the Pine plan, not an instruction to enter or exit.
+ // Freshness and entry expiry change the visible status/detail, not the plan's direction.
+ function setupHeading(view,action){
+  const n=view?.market?.strategyNormal,side=n?.side;
+  if(action.title.startsWith('Awas libas')||action.title.startsWith('SETUP TAMAT')||
+   action.title.startsWith('ELAK ENTRY')||action.title.startsWith('RISIKO SL TINGGI'))return action.title;
+  return ['BUY','SELL'].includes(side)&&n?.plan?'Setup '+side+' · pelan Pine':action.title;
+ }
  function strongestSetup(candidates){
   return candidates.filter(c=>c.verdict.tone==='positive')
    .sort((a,b)=>b.verdict.rank-a.verdict.rank||b.verdict.ratio-a.verdict.ratio||a.symbol.localeCompare(b.symbol)||a.timeframe-b.timeframe)[0]??null;
@@ -414,5 +422,5 @@
   if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
- return {fresh,displayFresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction};
+ return {fresh,displayFresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading};
 });
