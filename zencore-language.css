@@ -1,0 +1,4 @@
+.zc-language-switch{display:grid;gap:6px;margin:12px 14px;color:#b6ceda;font-size:11px;line-height:1.4;max-width:100%;z-index:5}
+.zc-language-switch select{width:100%;border:1px solid #416067;border-radius:7px;background:#101d2b;color:#e8f5fb;padding:8px 9px;font:inherit;font-size:13px}
+.zc-language-floating{position:absolute;right:16px;top:9px;min-width:130px;max-width:170px;margin:0}
+@media(max-width:640px){.zc-language-floating{position:relative;margin:12px 16px 0 auto;right:auto;top:auto}.zc-language-switch select{font-size:14px}}
