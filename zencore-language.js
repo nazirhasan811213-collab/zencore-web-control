@@ -1,0 +1,613 @@
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else api.mount(root);})(typeof globalThis!=='undefined'?globalThis:this,function(){
+ 'use strict';
+ const rows=`
+Analisis|Analysis
+Rekod|Records
+Akaun|Account
+Akaun saya|My account
+Navigasi utama|Main navigation
+Baca setup. Ikut SOP. Jaga risiko.|Read the setup. Follow the SOP. Manage risk.
+Kenali ZenCore ↗|Discover ZenCore ↗
+Dashboard pasaran|Market dashboard
+Harga semasa dan pelan trade untuk Gold dan Bitcoin.|Current prices and trade plans for Gold and Bitcoin.
+Order manual MT5|Manual MT5 order
+Menyemak sambungan MT5…|Checking MT5 connection…
+Sahkan order MT5|Confirm MT5 order
+BATAL|CANCEL
+HANTAR ORDER|SUBMIT ORDER
+Kawalan Auto Trade|Auto Trade controls
+SEMAK STATUS|CHECK STATUS
+Menunggu status sistem.|Waiting for system status.
+ON SISTEM|SYSTEM ON
+SAHKAN|CONFIRM
+Snapshot posisi MT5|MT5 position snapshot
+Menunggu snapshot MT5|Waiting for MT5 snapshot
+ANALISIS PINE|PINE ANALYSIS
+Pilih pair scanner|Select scanner pair
+Signal Pine baharu|New Pine signal
+Pilihan utama · XAUUSD dan BTCUSD|Top pick · XAUUSD and BTCUSD
+Tunggu data Pine|Waiting for Pine data
+Setup dan pelan trade|Setup and trade plan
+TUNGGU DATA|WAITING FOR DATA
+Menunggu data Pine|Waiting for Pine data
+Pelan trade|Trade plan
+Tindakan seterusnya|Next action
+Tunggu data terkini|Waiting for latest data
+Harga entry Pine|Pine entry price
+Apa perlu tunggu atau semak|What to wait for or check
+Sasaran pertama|First target
+Ganjaran : Risiko|Reward : Risk
+Semak sebelum trade|Check before trading
+Semak trend dan momentum di Bukti Pine.|Check trend and momentum in Pine evidence.
+Semak entry, SL dan TP1.|Check entry, SL and TP1.
+Semak Bid/Ask, spread dan komisen di MT5. Nisbah sebelum kos.|Check bid/ask, spread and commission in MT5. Ratio before costs.
+Hadkan risiko semua layer. Semak berita sebelum pilih lot.|Limit combined layer risk. Check news before choosing lot size.
+Saiz posisi · CME|Position sizing · CME
+Kalendar ekonomi · FRED|Economic calendar · FRED
+Kemajuan setup|Setup progress
+Lihat carta Pine ↓|View Pine chart ↓
+Buka analisis penuh →|Open full analysis →
+Kekuatan setup|Setup strength
+SKOR TEKNIKAL|TECHNICAL SCORE
+Perkara penting trader kena alert|Important trader alerts
+Peta Harga 3D|3D Price Map
+Harga Pine|Pine price
+Tunggu data|Waiting for data
+Paras pelan harga|Trade plan levels
+Menunggu data TradingView.|Waiting for TradingView data.
+Paparan scanner|Scanner view
+Ringkasan|Summary
+Pelan harga|Price plan
+Bukti Pine|Pine evidence
+Keadaan market dan entry|Market and entry conditions
+Langkah seterusnya|Next step
+Arah harga|Price direction
+Keadaan pasaran|Market conditions
+Kekuatan BUY|BUY strength
+Kekuatan SELL|SELL strength
+Pergerakan harga|Price movement
+Jangkaan tiga candle|Three-candle outlook
+Julat harga anggaran|Estimated price range
+Halangan searah setup|Obstacle in setup direction
+Bacaan sokongan Pine untuk timeframe ini.|Pine supporting readings for this timeframe.
+Menunggu bacaan Pine untuk timeframe ini.|Waiting for Pine readings for this timeframe.
+Ulasan dan bukti setup|Setup notes and evidence
+Menunggu bacaan Pine.|Waiting for Pine readings.
+Paras pelan Pine|Pine plan levels
+Tiada paras entry, SL atau TP tersedia.|No entry, SL or TP levels available.
+Carta Pine|Pine chart
+Pair carta|Chart pair
+Timeframe chart dashboard|Dashboard chart timeframe
+Tetapan Auto Trade|Auto Trade settings
+Konfigurasi Auto Trade|Auto Trade configuration
+Lihat update market|View market updates
+Update setup akan keluar bila data masuk.|Setup updates will appear when data arrives.
+Status order & sambungan|Order and connection status
+Status sambungan|Connection status
+ANALISIS · SETIAP 2 MIN|ANALYSIS · EVERY 2 MIN
+TENGAH CONNECT|CONNECTING
+TENGAH CHECK|CHECKING
+SAMBUNGAN MT5|MT5 CONNECTION
+Ringkasan akaun MT5|MT5 account summary
+AKAUN MT5|MT5 ACCOUNT
+Menunggu pengesahan sambungan|Waiting for connection confirmation
+Penafian risiko|Risk disclaimer
+PENAFIAN RISIKO|RISK DISCLAIMER
+ZenCore tidak menjamin keuntungan; dagangan berisiko tinggi dan boleh menyebabkan kehilangan sebahagian atau seluruh modal.|ZenCore does not guarantee profits; trading involves high risk and may result in loss of part or all of your capital.
+Rekod signal ↗|Signal records ↗
+Buka ZenCore Copilot untuk analisis Gold|Open ZenCore Copilot for Gold analysis
+Gold sekarang macam mana? ↗|What is Gold doing now? ↗
+Gold sekarang macam mana?|What is Gold doing now?
+Jom check arah Gold, setup dan apa yang patut buat sekarang.|Review Gold direction, setups and what to watch next.
+Tutup analisis|Close analysis
+Strategi untuk analisis Copilot|Copilot analysis strategy
+Bacaan ikut data latest. Market boleh berubah — tak ada jaminan tepat atau profit.|Readings use the latest data. Markets can change; accuracy and profits are not guaranteed.
+TF1 dan TF3 Scalping|TF1 and TF3 scalping
+Paparan timeframe|Timeframe view
+Semua TF|All timeframes
+Tengah connect data…|Connecting to data…
+Analisis TF1 dan TF3|TF1 and TF3 analysis
+Chart ZenCore ikut candle dan indikator daripada feed Pine TF masing-masing. Sejarah dikumpul sejak server bermula; data yang belum diterima tidak direka. Chart TradingView tersedia sebagai rujukan harga.|ZenCore charts use candles and indicators from the corresponding Pine timeframe. History is collected from server startup; missing data is not fabricated. TradingView charts are available for price reference.
+Status Auto Trade MT5|MT5 Auto Trade status
+Entry baharu disekat.|New entries are blocked.
+BELUM TERSAMBUNG|NOT CONNECTED
+POSISI PAIR SEMASA|CURRENT PAIR POSITIONS
+BUKA AUTO TRADE →|OPEN AUTO TRADE →
+Tiada posisi MT5 untuk pair ini.|No MT5 positions for this pair.
+sekat entry baharu; posisi terbuka terus diurus oleh EXIT 32.3 StepLock. Emergency Close All hanya tersedia dalam Auto Trade Control Center.|Blocks new entries; open positions remain managed by EXIT 32.3 StepLock. Emergency Close All is available only in Auto Trade Control Center.
+Tengah load akaun…|Loading account…
+MEMUATKAN|LOADING
+Keputusan signal, jelas tanpa teka-teki.|Clear signal results without guesswork.
+Semak entry, sasaran dicapai dan signal exit untuk XAUUSD dan BTCUSD.|Review entries, targets reached and exit signals for XAUUSD and BTCUSD.
+STATUS DATA|DATA STATUS
+VALIDATION SAHAJA|VALIDATION ONLY
+Bukan trade broker atau rekod P/L MT5|Not broker trades or MT5 P/L records
+Penerangan data result|About results data
+Ini prestasi signal ZenCore, bukan keuntungan akaun.|This is ZenCore signal performance, not account profit.
+Rekod bermula 1 November 2026 (MYT). Simpanan 2 bulan bergulir berdasarkan tarikh entry; rekod lebih lama dipadam automatik.|Records start on 1 November 2026 (MYT). Rolling two-month retention is based on entry date; older records are deleted automatically.
+Entry, TP dan close signal TF1/TF15 disimpan dalam database dan kekal selepas restart. Kadar TP menggunakan jumlah signal tersimpan. Kadar SL hanya dipaparkan jika bukti setiap setup lengkap; — bermaksud belum cukup bukti. TP dicapai bukan bukti untung; hasil untung/rugi close tidak diandaikan.|TF1/TF15 entry, TP and close signals are stored persistently. TP rates use stored signal counts. SL rates are shown only with complete evidence; — means insufficient evidence. Reaching TP does not prove profit; closing P/L is not assumed.
+Ringkasan keputusan signal|Signal results summary
+JUMLAH SAMPLE|TOTAL SAMPLE
+Signal entry direkod|Recorded entry signals
+Termasuk setup diganti|Includes replaced setups
+TP1 DICAPAI|TP1 REACHED
+Harga mencapai TP1|Price reached TP1
+SIGNAL TAMAT|SIGNAL ENDED
+Close atau setup diganti|Closed or replaced setup
+KADAR TP1|TP1 RATE
+KADAR TP2|TP2 RATE
+KADAR TP3|TP3 RATE
+KADAR SL|SL RATE
+Bukti SL belum tersedia|SL evidence unavailable
+BELUM ADA CLOSE|NO CLOSE YET
+Belum ada signal close direkod|No close signals recorded
+Rekod mengikut pair|Records by pair
+TP1 / TAMAT|TP1 / ENDED
+Memuatkan scoreboard...|Loading scoreboard...
+Signal masih open|Open signals
+Belum ada signal open.|No open signals yet.
+Bila setup aktif, rekod signal akan keluar kat sini.|Active setups will appear here.
+Kawalan result|Results controls
+Filter outcome|Filter outcome
+SEMUA|ALL
+SEMUA PAIR|ALL PAIRS
+ARAH|DIRECTION
+Semua keputusan terkini|All latest results
+Belum diupdate|Not updated yet
+MASA|TIME
+TP DICAPAI|TP REACHED
+Memuatkan signal history...|Loading signal history...
+Arkib keputusan signal kekal|Persistent signal results archive
+Arkib validation lama|Historical validation archive
+Ini rekod signal selesai yang dah disimpan, bukan profit/loss broker. Rekod lama atau signal yang tak diterima masa sistem down tak boleh direka semula.|These are stored completed signal records, not broker profit/loss. Missing records from downtime cannot be reconstructed.
+HASIL|RESULT
+SKOR SOP|SOP SCORE
+Memuatkan arkib…|Loading archive…
+Keputusan validation bukan jaminan prestasi masa depan.|Validation results do not guarantee future performance.
+Kawal Auto Trade MT5.|Manage MT5 Auto Trade.
+Pilih TF1 atau TF3, tetapkan lot dan layer, kemudian semak sambungan MT5.|Choose TF1 or TF3, set lot size and layers, then check the MT5 connection.
+REAL melalui EA/Connector Windows terbaru|REAL through the latest Windows EA/Connector
+Perlindungan credential|Credential protection
+Credential MT5 dienkripsi dalam browser sebelum dihantar.|MT5 credentials are encrypted in the browser before submission.
+Password broker kekal dalam MT5. Nombor akaun dipaparkan separa sahaja.|Broker passwords remain in MT5. Account numbers are partially masked.
+PASSWORD DILINDUNGI|PASSWORD PROTECTED
+Fasa 1: EA + Connector pada PC Windows.|Phase 1: EA + Connector on Windows PC.
+Buka ZenCore Connector → klik Pasang EA → login ZenCore → link akaun MT5 pilihan anda. Tak perlu set WebRequest atau API Python. Password broker kekal dalam MT5.|Open ZenCore Connector → install EA → sign in to ZenCore → link your chosen MT5 account. No WebRequest or Python API needed. Broker passwords stay in MT5.
+Stop worker lama sebelum tukar. Bila akaun dah link, pair, lot, layer dan ON/OFF semua set kat sini.|Stop the old worker before switching. Once linked, configure pairs, lot size, layers and ON/OFF here.
+Auto Trade ialah pilihan trader|Auto Trade is optional
+Nak guna Auto Trade? Sambung MT5 dulu.|Want to use Auto Trade? Connect MT5 first.
+Bila pilih Auto Trade, akaun MT5, cadangan lot/layer dan butang ON/STOP akan keluar.|Choose Auto Trade to see the MT5 account, lot/layer suggestions and ON/STOP controls.
+MULA AUTO TRADE|START AUTO TRADE
+Ringkasan Auto Trade|Auto Trade summary
+Entry baharu disekat|New entries blocked
+BELUM CONNECT|NOT CONNECTED
+Tiada heartbeat|No heartbeat
+Daripada snapshot MT5|From MT5 snapshot
+Belum dikonfigurasi|Not configured
+Sambungan akaun MT5|MT5 account connection
+Belum dipautkan|Not linked
+BELUM LINK|NOT LINKED
+MT5 belum connect. Buka Connector kat PC Windows untuk link akaun.|MT5 is not connected. Open Connector on Windows to link your account.
+Sambung dalam ZenCore|Connect in ZenCore
+Isi login, password dan server dalam popup. Browser encrypt dulu sebelum hantar.|Enter your login, password and server in the popup. The browser encrypts them before submission.
+SAMBUNG MT5|CONNECT MT5
+Nak tukar akaun MT5?|Switch MT5 account?
+Reset kosongkan semua setting dan putus link lama. Posisi broker perlu ditutup sendiri di MT5.|Reset clears settings and disconnects the old link. Broker positions must be closed manually in MT5.
+RESET LINK AKAUN MT5|RESET MT5 ACCOUNT LINK
+Legacy Secure Pod (rollback sahaja)|Legacy Secure Pod (rollback only)
+Aliran PC/Azure lama dikekalkan sementara sebagai rollback dan tidak digunakan oleh reka bentuk hosted baharu.|The old PC/Azure workflow is retained for rollback only and is not used by the new hosted design.
+JANA KOD LEGACY|GENERATE LEGACY CODE
+KAWALAN SISTEM|SYSTEM CONTROLS
+Tiada entry baharu akan dihantar.|No new entries will be sent.
+STOP ENTRY hanya menghentikan entry baharu.|STOP ENTRY only stops new entries.
+Entry baru terus stop. Posisi yang dah buka tetap diurus ikut EXIT 32.3 StepLock.|New entries stop immediately. Open positions remain managed by EXIT 32.3 StepLock.
+Strategi MT5|MT5 strategy
+SEMAK RISIKO|CHECK RISK
+Modal, layer dan saiz lot|Capital, layers and lot size
+MODAL (USD)|CAPITAL (USD)
+Saiz posisi scalping|Scalping position size
+TIADA ENTRY|NO ENTRY
+Isi lot|Enter lot size
+Bilangan layer|Number of layers
+Isi layer|Enter layers
+Jumlah lot|Total lot
+Isi lot dan layer untuk aktifkan entry bagi pair dan timeframe tersebut.|Enter lot size and layers to enable entries for that pair and timeframe.
+Pair dan waktu Auto Trade|Auto Trade pairs and trading hours
+Strategi Auto Trade|Auto Trade strategy
+Pilih strategi|Choose strategy
+TF1 · Scalping 1 minit|TF1 · 1-minute scalping
+TF3 · Scalping 3 minit|TF3 · 3-minute scalping
+Pair Auto Trade|Auto Trade pair
+XAUUSD sahaja|XAUUSD only
+BTCUSD sahaja|BTCUSD only
+Waktu news|News hours
+Trade waktu news|Trade during news
+Skip waktu news|Skip news hours
+Jika skip, entry berehat pada 2:00–2:30 pagi, 8:30–9:00 malam dan 9:30–10:30 malam MYT.|If skipped, entries pause at 2:00–2:30 AM, 8:30–9:00 PM and 9:30–10:30 PM MYT.
+Jadual dagangan Malaysia|Malaysia trading schedule
+Guna jadual dagangan (MYT)|Use trading schedule (MYT)
+Awal pagi|Early morning
+Pagi|Morning
+Petang|Afternoon
+Malam|Evening
+2:00–4:00 pagi|2:00–4:00 AM
+8:30–11:30 pagi|8:30–11:30 AM
+2:30–5:00 petang|2:30–5:00 PM
+8:30–11:00 malam|8:30–11:00 PM
+Entry Manual · Auto Exit|Manual Entry · Auto Exit
+Auto Exit posisi manual|Manual position Auto Exit
+BELUM DISAHKAN EA|NOT CONFIRMED BY EA
+Urus exit untuk posisi manual baharu|Manage exits for new manual positions
+Pair Auto Exit|Auto Exit pair
+EA 2.35 mengira BTCUSD daripada ATR(8) M2 candle terakhir yang tutup ketika entry. SL = 1× ATR, TP1 = 1×, TP2 = 2× dan TP3 = 3×. Isian di bawah ialah jarak harga XAUUSD.|EA 2.35 calculates BTCUSD from ATR(8) of the last closed M2 candle at entry. SL = 1× ATR, TP1 = 1×, TP2 = 2× and TP3 = 3×. The fields below are XAUUSD price distances.
+Tick/untick dihantar terus kepada EA. OFF menghentikan pengurusan EA selepas disahkan; SL/TP yang sudah dipasang pada broker kekal. Posisi auto trade mempunyai kawalan berasingan.|Checkbox changes are sent directly to the EA. OFF stops EA management after confirmation; broker SL/TP already set remain. Auto Trade positions have separate controls.
+SL dan TP XAUUSD|XAUUSD SL and TP
+Jarak harga daripada entry. BTCUSD ikut ATR.|Price distance from entry. BTCUSD uses ATR.
+SIMPAN TP/SL MANUAL|SAVE MANUAL TP/SL
+Khusus entry manual:|Manual entries only:
+TP1/TP2/TP3 ialah paras untuk menggerakkan SL, bukan arahan tutup posisi. EA mengosongkan TP broker pada posisi yang diambil alih.|TP1/TP2/TP3 are levels for moving SL, not position-close instructions. The EA clears broker TP for positions it manages.
+Entry dibuka: SL dikira daripada harga fill MT5.|Entry opened: SL is calculated from the MT5 fill price.
+Harga sampai TP1: SL ke harga entry.|Price reaches TP1: SL moves to entry.
+Harga sampai TP2: SL ke TP1.|Price reaches TP2: SL moves to TP1.
+Harga sampai TP3: SL ke TP2.|Price reaches TP3: SL moves to TP2.
+Harga melepasi TP3 sebanyak 2.00 untuk XAUUSD atau 1× ATR untuk BTCUSD pada EA 2.35: SL ke TP3.|Price exceeds TP3 by 2.00 for XAUUSD or 1× ATR for BTCUSD on EA 2.35: SL moves to TP3.
+BUY: paras sasaran di atas entry. SELL: paras sasaran di bawah entry. SL hanya bergerak ke arah mengunci untung. Posisi ditutup apabila SL aktif disentuh. Signal exit Pine tidak menutup posisi dalam mod ini. Gunakan EA 2.44 / Connector 2.1.44 atau VPS Manager 1.1.28 untuk TF1 baharu.|BUY targets are above entry; SELL targets are below entry. SL moves only to lock profit. Positions close when active SL is touched. Pine exit signals do not close positions in this mode. Use EA 2.44 / Connector 2.1.44 or VPS Manager 1.1.28 for the newer TF1.
+Untuk XAUUSD, anda boleh ubah jarak TP/SL. Medan kosong guna default: TP1 2.00, TP2 4.00, TP3 6.00, SL 3.00. TP1 mesti kurang daripada TP2 dan TP2 kurang daripada TP3. Tetapan baharu digunakan untuk posisi manual baharu; pelan posisi yang sudah diambil alih dikekalkan.  Hanya akaun hedging; posisi lama dan EA lain tidak diambil alih. TP/SL dikira dari entry setiap tiket. Had 10 layer ialah amaran sahaja; posisi tambahan tetap dilindungi. Saiz lot ikut entry anda. Tetapan berkuat kuasa selepas EA menerima arahan Simpan. SL sedia ada yang lebih ketat dikekalkan.|For XAUUSD you can change TP/SL distances. Blank fields use defaults: TP1 2.00, TP2 4.00, TP3 6.00, SL 3.00. TP1 must be below TP2, and TP2 below TP3. New settings apply to new manual positions; existing managed plans stay unchanged. Hedging accounts only; older positions and positions from other EAs are not taken over. TP/SL is calculated from each ticket's entry. The 10-layer limit is a warning only; additional positions remain protected. Lot size follows your entry. Settings take effect after the EA receives Save. A tighter existing SL is retained.
+Saya faham lot dan layer besar boleh naikkan risiko. ZenCore akan bagi warning, tapi order tak dihalang selepas saya confirm.|I understand larger lots and layers increase risk. ZenCore warns me but does not block orders after I confirm.
+Saya faham risiko saiz lot dan layer.|I understand the risk of lot size and layers.
+SIMPAN KONFIGURASI|SAVE CONFIGURATION
+Anggaran setup semasa|Current setup estimate
+PAIR RUJUKAN|REFERENCE PAIR
+ANGGARAN RISIKO|ESTIMATED RISK
+Menunggu active plan|Waiting for active plan
+Tunggu level entry, SL dan info broker dulu untuk kira risiko sebenar.|Wait for entry, SL and broker details to calculate actual risk.
+CADANGAN ZENCORE|ZENCORE SUGGESTION
+Cadangan lot/layer perlukan setup aktif dan info saiz lot broker.|Lot/layer suggestions require an active setup and broker volume specifications.
+GUNA CADANGAN|USE SUGGESTION
+Tiada hard block kerana risk level.|No hard block based on risk level.
+Security, invalid command atau Secure Pod offline tetap boleh menghalang execution.|Security, invalid commands or an offline Secure Pod may still block execution.
+Posisi sedang diurus|Managed positions
+Belum ada posisi MT5 aktif.|No active MT5 positions yet.
+Aktiviti Auto Trade|Auto Trade activity
+BELUM UPDATE|NOT UPDATED
+Butiran teknikal dan sebab penolakan entry|Technical details and entry rejection reasons
+Diagnostik execution|Execution diagnostics
+Belum ada aktiviti Auto Trade.|No Auto Trade activity yet.
+Tutup|Close
+Hidupkan keseluruhan sistem?|Activate the entire system?
+Selepas Secure Pod mengakui arahan ini, setup Normal SOP yang READY boleh dihantar terus ke MT5.|After the Secure Pod acknowledges this command, READY Normal SOP setups may be sent directly to MT5.
+TAIP AKTIFKAN DEMO|TYPE AKTIFKAN DEMO
+Sambungkan akaun MT5 Demo|Connect MT5 Demo account
+Memuatkan public encryption key…|Loading public encryption key…
+PASSWORD AKAUN ZENCORE|ZENCORE ACCOUNT PASSWORD
+TAIP CONNECT MT5 DEMO|TYPE CONNECT MT5 DEMO
+Sebelum submit:|Before submitting:
+Login, password dan server dienkripsi menggunakan RSA-OAEP + AES-256-GCM. ZenCore web hanya menerima ciphertext.|Login, password and server are encrypted using RSA-OAEP + AES-256-GCM. ZenCore web receives only ciphertext.
+ENKRIP & SAMBUNG|ENCRYPT & CONNECT
+Pautkan Secure Pod|Pair Secure Pod
+Kod sekali guna ini memasangkan worker pada Windows milik trader. Ia bukan ID atau password MT5.|This one-time code pairs the worker on the trader's Windows system. It is not an MT5 ID or password.
+PC WINDOWS SENDIRI|OWN WINDOWS PC
+Untuk sambungan Demo sekarang. PC dan MT5 kena sentiasa hidup.|For the current Demo connection. PC and MT5 must remain running.
+Untuk host Windows terasing milik trader.|For a trader-owned isolated Windows host.
+TAIP PAIR SECURE POD|TYPE PAIR SECURE POD
+KOD PAIRING SEKALI GUNA|ONE-TIME PAIRING CODE
+SALIN KOD|COPY CODE
+TUTUP|CLOSE
+JANA KOD|GENERATE CODE
+Tutup semua posisi MT5?|Close all MT5 positions?
+Butang ni akan cuba close semua posisi dan stop entry baru. Order close masih perlukan connection broker.|This attempts to close all positions and stop new entries. Closing orders still requires a broker connection.
+TAIP TUTUP SEMUA|TYPE TUTUP SEMUA
+Update profil dan keselamatan akaun kat sini. Urusan tukar IB masih melalui Admin.|Update profile and account security here. IB changes must go through an administrator.
+Tempoh aktif 14 hari|14-day active period
+Nama penuh|Full name
+No. telefon|Phone number
+Nombor telefon|Phone number
+E-mel|Email
+Password sekarang|Current password
+Wajib jika ubah e-mel|Required when changing email
+🔒 Client tak boleh tukar IB sendiri. Nak tukar e-mel? Confirm dengan password sekarang.|🔒 Clients cannot change their own IB. Confirm email changes with your current password.
+Tukar Password|Change password
+Password baru minimum 10 aksara, dengan sekurang-kurangnya satu huruf dan satu nombor.|New password must have at least 10 characters, including one letter and one number.
+Password baru|New password
+Ulang password baharu|Repeat new password
+Pengenalan ZenCore|About ZenCore
+Analysis dahulu. Entry bila cukup syarat.|Analysis first. Enter only when conditions are met.
+Semua yang trader perlu, dalam satu tempat.|Everything traders need, in one place.
+Check Gold TF1 dan TF15, tengok SOP entry dan manage posisi ikut EXIT 32.3 StepLock — semua dalam ZenCore.|Review Gold TF1 and TF15, check entry SOP and manage positions using EXIT 32.3 StepLock — all in ZenCore.
+Ciri utama|Key features
+ZenCore bantu baca market dan manage proses trade. Tak ada jaminan profit. Jaga risiko dan guna akaun demo masa test.|ZenCore helps you read markets and manage trading. Profits are not guaranteed. Manage risk and use a demo account for testing.
+Selamat kembali|Welcome back
+Login ZenCore untuk buka dashboard dan Analysis.|Sign in to ZenCore to open Dashboard and Analysis.
+ID ZenCore / E-mel|ZenCore ID / Email
+ZCuser 1 atau nama@email.com|ZCuser 1 or name@email.com
+Masukkan password|Enter password
+Tunjukkan password|Show password
+LIHAT|SHOW
+MASUK KE ZENCORE|SIGN IN TO ZENCORE
+Nak daftar akaun baru? Guna link rasmi dari Admin atau IB.|Need an account? Use an official link from your administrator or IB.
+Daftar Client — ZenCore Precision Entry|Client Registration — ZenCore Precision Entry
+Pendaftaran client ZenCore|ZenCore client registration
+Satu akaun. Satu IB. Rekod kekal.|One account. One IB. Persistent records.
+Client ikut IB pada link yang digunakan untuk daftar. Lepas daftar, client tak boleh tukar IB sendiri.|Clients are assigned to the IB in their registration link. They cannot change their own IB after registering.
+Ciri pendaftaran|Registration features
+Daftar guna link rasmi Admin atau IB yang masih aktif. Link tanpa kod IB sah tak boleh digunakan.|Register using an active official administrator or IB link. Links without a valid IB code cannot be used.
+Client baharu|New client
+Daftar ZenCore|Register for ZenCore
+Isi maklumat client. Pendaftaran mesti diluluskan Admin sebelum boleh log masuk. IB ikut link daftar.|Enter client information. Registration must be approved by an administrator before sign-in. The IB follows your registration link.
+DAFTAR DI BAWAH IB|REGISTER UNDER IB
+Mengesahkan link IB...|Verifying IB link...
+Sila tunggu sebentar.|Please wait.
+Masukkan nama penuh|Enter full name
+Contoh: 0123456789|Example: 0123456789
+Minimum 10 aksara|At least 10 characters
+Ulang password|Repeat password
+Masukkan semula password|Re-enter password
+Saya confirm maklumat ni betul dan faham ZenCore bantu analysis, bukan jamin profit.|I confirm this information is correct and understand ZenCore supports analysis, not guaranteed profit.
+DAFTAR CLIENT|REGISTER CLIENT
+Sudah mempunyai akaun?|Already have an account?
+ZENCORE • SERAHAN AKAUN|ZENCORE • ACCOUNT HANDOVER
+Memuatkan akaun...|Loading account...
+Password baharu|New password
+Minimum 10 aksara, termasuk huruf dan nombor.|At least 10 characters, including letters and numbers.
+Sahkan password baharu|Confirm new password
+Lengkapkan & aktifkan akaun|Complete and activate account
+Log keluar|Sign out
+Tempoh aktif 14 hari bermula selepas profil lengkap. Tetapan trading telah disediakan oleh admin; akaun hanya boleh digunakan selepas langkah ini selesai.|The 14-day active period begins once your profile is complete. Trading settings have been prepared by the administrator; your account is usable only after this step.
+Signal Aktif|Active signals
+History Signal|Signal history
+Rekod Pair|Pair records
+Paparan rekod|Records view
+Tiada signal pilihan sekarang|No preferred signal right now
+Tunggu setup yang lulus SOP, disokong indikator dan mempunyai ruang ke TP1.|Wait for a setup that passes SOP, is supported by indicators and has room to TP1.
+PAPAR BACAAN TERAKHIR|SHOWING LAST READINGS
+SNAPSHOT PINE|PINE SNAPSHOT
+HARGA TERAKHIR|LAST PRICE
+DATA TERAKHIR|LAST DATA
+DATA LAMA|OLD DATA
+CANDLE LIVE|LIVE CANDLE
+Data Pine belum segar.|Pine data is not fresh.
+Tunggu data Pine terkini.|Wait for current Pine data.
+— bermaksud Pine belum hantar bacaan itu.|— means Pine has not provided this reading.
+Bacaan Pine terakhir · tunggu kemas kini.|Last Pine reading · awaiting update.
+Harga bergerak sehala|Trending market
+Arah sedang terbentuk|Direction forming
+Harga berulang-alik|Choppy market
+Harga masih bergerak dalam julat.|Price is still ranging.
+HEMA dan WaveTrend belum menyokong arah skor yang sama.|HEMA and WaveTrend do not yet support the same direction.
+Perbezaan skor masih kecil atau sokongan arah belum cukup kuat.|The score difference is small or directional support is not strong enough.
+Skor, HEMA dan WaveTrend menyokong arah yang sama.|Score, HEMA and WaveTrend support the same direction.
+Cenderung naik · BUY|Bullish bias · BUY
+Cenderung turun · SELL|Bearish bias · SELL
+Belum jelas|Unclear
+Menunggu bacaan Pine yang lengkap.|Waiting for complete Pine readings.
+Harga sudah melepasi paras pembatalan pelan. Tunggu setup baharu.|Price has passed the plan invalidation level. Wait for a new setup.
+Harga sudah melepasi julat anggaran. Semak pelan dan status posisi semasa.|Price has exceeded the estimated range. Check the plan and current positions.
+Julat belum tersedia untuk pelan ini. Semak paras Pine dan struktur semasa.|Range is unavailable for this plan. Check Pine levels and current structure.
+Paras entry pelan|Planned entry level
+Paras entry terakhir|Last entry level
+Skor teknikal terakhir|Last technical score
+Skor sokongan teknikal|Technical support score
+Skor sokongan teknikal, bukan kebarangkalian profit.|Technical support score, not a profit probability.
+Skor teknikal belum tersedia.|Technical score unavailable.
+Bacaan terakhir · belum sah untuk entry baharu.|Last reading · not valid for a new entry.
+Belum ada bacaan setup|No setup reading yet
+Tunggu Pine hantar bacaan pertama.|Wait for the first Pine reading.
+Tiada data untuk menilai setup.|No data to assess the setup.
+Kekuatan market|Market strength
+Harga sudah lepas SL pelan.|Price has passed the planned SL.
+Harga sudah sampai TP1; jangan kejar.|Price has reached TP1; do not chase.
+Market berulang-alik; risiko libas.|Choppy market; whipsaw risk.
+Signal lama sudah tamat.|The previous signal has ended.
+SOLID/SOP belum sahkan entry.|SOLID/SOP has not confirmed entry.
+Semak jarak harga ke TP1 dan SL.|Check price distance to TP1 and SL.
+Menunggu bacaan Pine|Waiting for Pine readings
+Tiada entry aktif|No active entry
+Signal lama dah tamat.|The previous signal has ended.
+Tunggu SOLID baharu pada timeframe ini.|Wait for a new SOLID on this timeframe.
+Tunggu SOLID baharu|Wait for a new SOLID
+Belum ada setup aktif pada timeframe ini.|No active setup on this timeframe.
+Semak semula bila SOLID BUY atau SELL muncul.|Check again when a SOLID BUY or SELL appears.
+Elak entry baharu. Semak posisi di MT5 jika dah masuk.|Avoid new entries. Check MT5 positions if already entered.
+Semak semula selepas candle tutup.|Check again after candle close.
+Semak semula bila bacaan dah searah dan SOP lulus.|Check again when readings align and SOP passes.
+Semak semula bila penilaian risiko tersedia.|Check again when the risk assessment is available.
+Tunggu signal baharu.|Wait for a new signal.
+Tiada setup SOLID aktif.|No active SOLID setup.
+Paras entry, TP1 dan SL belum lengkap.|Entry, TP1 and SL levels are incomplete.
+Harga sudah di paras SL atau melepasi paras itu.|Price has reached or passed SL.
+Harga sudah di TP1 atau melepasi sasaran pertama.|Price has reached or passed TP1.
+Sekatan libas Pine aktif.|Pine whipsaw filter is active.
+Pine belum mengesahkan entry.|Pine has not confirmed entry.
+Tunggu bacaan Pine dan semakan risiko yang lengkap.|Wait for complete Pine readings and risk checks.
+Bacaan teknikal atau ruang pergerakan ke TP1 belum cukup kuat.|Technical support or room to TP1 is insufficient.
+SOLID dan SOP lulus. Bacaan trend, momentum, struktur dan ruang harga menyokong laluan ke TP1.|SOLID and SOP pass. Trend, momentum, structure and price room support the path to TP1.
+Data TF1 & TF3 masuk terus • connection aktif|TF1 & TF3 data streaming • connected
+Tengah connect balik • masih check data sementara|Reconnecting • checking data meanwhile
+Data TF1 & TF3 • check berkala sementara|TF1 & TF3 data • temporary polling
+Feed terputus. Tengah cuba connect balik…|Feed disconnected. Reconnecting…
+Ini data terakhir sahaja. Signal tak aktif sampai data fresh masuk.|Last data only. Signals are inactive until fresh data arrives.
+Panduan ZenCore · 30 minit seterusnya|ZenCore guide · next 30 minutes
+Panduan ZenCore · 1 jam seterusnya|ZenCore guide · next hour
+BIAS PINE|PINE BIAS
+SOP HIJAU|SOP PASSED
+SOLID CHART TERAKHIR|LAST CHART SOLID
+AKTIF|ACTIVE
+BELUM|NOT YET
+STATUS SETUP|SETUP STATUS
+BELUM LENGKAP|INCOMPLETE
+STATUS ORDER|ORDER STATUS
+SEMAK AKTIVITI AUTO TRADE|CHECK AUTO TRADE ACTIVITY
+KELENGKAPAN SOP|SOP COMPLETION
+HEMA40 WAJIB|HEMA40 REQUIRED
+LULUS|PASS
+BATAL|CANCEL
+Harga vs HEMA|Price vs HEMA
+Arah HEMA|HEMA direction
+80% ialah kelengkapan SOP, bukan win rate. Tiada tunggu candle berikutnya.|80% is SOP completion, not win rate. No waiting for the next candle.
+SKOR ENTRY PINE|PINE ENTRY SCORE
+Mendatar|Ranging
+Lulus|Pass
+Tunggu|Wait
+TERPUTUS|DISCONNECTED
+TUNGGU|WAIT
+MONITOR DULU|MONITOR FIRST
+DI ATAS|ABOVE
+DI BAWAH|BELOW
+DALAM CANDLE|INTRABAR
+CANDLE DAH CLOSE|CANDLE CLOSED
+Jangan masuk dahulu|Do not enter yet
+Tunggu data baharu.|Wait for new data.
+Data belum segar|Data is not fresh
+Tunggu harga lengkap|Wait for complete prices
+Pelan harga belum lengkap.|Price plan incomplete.
+Tunggu entry, SL dan TP1.|Wait for entry, SL and TP1.
+Tunggu setup baharu|Wait for a new setup
+Paras batal disentuh.|Invalidation level touched.
+TP1 sudah dicapai.|TP1 reached.
+Semak posisi di MT5.|Check positions in MT5.
+Semak sambungan MT5|Check MT5 connection
+MT5 belum bersambung.|MT5 is not connected.
+Semak Connector.|Check Connector.
+Auto Trade aktif.|Auto Trade is active.
+Elakkan buka order manual yang sama.|Avoid opening the same order manually.
+Semak status Auto Trade|Check Auto Trade status
+Semak posisi di MT5 dahulu.|Check MT5 positions first.
+Auto Trade tidak aktif.|Auto Trade is inactive.
+Tunggu signal SOLID|Wait for SOLID signal
+Tiada SOLID BUY atau SELL.|No SOLID BUY or SELL.
+Semak semula bila signal muncul.|Check again when a signal appears.
+Tunggu pengesahan entry|Wait for entry confirmation
+Tunggu harga entry.|Wait for entry price.
+Harga tidak stabil. Tunggu.|Price is unstable. Wait.
+Arah M1 bercanggah. Semak carta.|M1 direction conflicts. Check the chart.
+Elak entry lewat. Semak baki ke TP1.|Avoid late entry. Check remaining distance to TP1.
+Tunggu harga Pine terkini.|Wait for current Pine price.
+Tunggu 2 candle tutup.|Wait for two candles to close.
+Tunggu data Pine baharu.|Wait for new Pine data.
+Arah pasaran dan unjuran tiga candle melawan setup.|Market direction and the three-candle outlook oppose the setup.
+Unjuran tiga candle melawan setup.|The three-candle outlook opposes the setup.
+Arah pasaran melawan setup.|Market direction opposes the setup.
+Arah belum jelas · bacaan terakhir|Direction unclear · last reading
+Semak arah HEMA dan WaveTrend pada carta. Tunggu SOLID dan SOP lulus pada timeframe ini.|Check HEMA and WaveTrend on the chart. Wait for SOLID and SOP confirmation on this timeframe.
+Buka Carta Pine dan semak masa candle terakhir. Tunggu SOLID dan semakan SOP pada timeframe ini.|Open the Pine chart and check the last candle time. Wait for SOLID and SOP confirmation on this timeframe.
+Bacaan setup belum lengkap.|Setup readings are incomplete.
+Harga vs Basis|Price vs basis
+Trend HEMA|HEMA trend
+Harga lepas SOLID|Price passed SOLID
+Signal carta|Chart signal
+Arahan exit Pine|Pine exit command
+Sebab exit Pine|Pine exit reason
+Semak Bukti Pine.|Check Pine evidence.
+Semak semula paras pelan dengan signal Pine baharu sebelum guna.|Recheck plan levels against a new Pine signal before use.
+Paras entry, SL dan TP1 belum tersedia.|Entry, SL and TP1 levels are unavailable.
+Akaun ZenCore|ZenCore account
+Akaun tidak tersedia|Account unavailable
+Tempoh belum bermula|Active period has not started
+KEMAS KINI MT5|UPDATE MT5
+JANA SEMULA|REGENERATE
+JANA KOD PAIRING|GENERATE PAIRING CODE
+Admin menghentikan entry Auto Trade untuk semua pengguna.|The administrator has stopped Auto Trade entries for all users.
+Rehat news — entry baharu disekat; posisi terus diurus.|News pause — new entries blocked; existing positions remain managed.
+Di luar waktu aktif trader Malaysia; posisi terus diurus.|Outside Malaysia trading hours; positions remain managed.
+SEMAK INPUT|CHECK INPUT
+ENTRY AKTIF|ENTRY ACTIVE
+Diagnostik belum tersedia. Status MT5 dan kawalan Auto Trade dikekalkan.|Diagnostics unavailable. MT5 status and Auto Trade controls remain.
+Tunggu setup aktif|Wait for an active setup
+SOROK|HIDE
+Link pendaftaran tidak sah|Invalid registration link
+Minta link pendaftaran baharu daripada Admin atau IB anda.|Request a new registration link from your administrator or IB.
+Aktifkan Akaun|Activate account
+Belum ada data|No data yet
+Menunggu setup|Waiting for a setup
+Menunggu data Pine segar.|Waiting for fresh Pine data.
+Tunggu pengesahan setup Pine.|Wait for Pine setup confirmation.
+`;
+ const norm=s=>s.replace(/\s+/g,' ').trim();
+ const exact=new Map(rows.trim().split('\n').map(row=>{const i=row.indexOf('|');return [norm(row.slice(0,i)),row.slice(i+1)];}));
+ // Only presentation. Keep order-side values and confirmation tokens untouched.
+ const patterns=[
+ [/^Aktifkan Akaun \| ZenCore$/,'Activate account | ZenCore'],
+ [/^Belum ada bacaan untuk TF(\d+)\.$/,'No reading for TF$1 yet.'],
+ [/^Semak order (BUY|SELL) di MT5$/,'Check $1 order in MT5'],
+ [/^Semak pelan (BUY|SELL)$/,'Review $1 plan'],
+ [/^Signal (BUY|SELL) belum disahkan\.$/,'$1 signal not confirmed.'],
+ [/^Setup (BUY|SELL) dikesan\.$/,'$1 setup detected.'],
+ [/^Tamat: /,'Expires: '],
+ [/^Jarak dari harga Pine · TP1 (.+) · SL (.+) · Sebelum kos\.$/,'Distance from Pine price · TP1 $1 · SL $2 · Before costs.'],
+ [/^Bacaan diterima /,'Reading received '],
+ [/^Kod IB: (.+) • Assignment ini tidak boleh diubah selepas daftar\.$/,'IB code: $1 • This assignment cannot be changed after registration.'],
+ [/^Sokongan (BUY|SELL)$/,'$1 support'],
+ [/^Setup (BUY|SELL) · pelan Pine$/,'$1 setup · Pine plan'],
+ [/^Setup (BUY|SELL) terakhir · tunggu pengesahan$/,'Last $1 setup · awaiting confirmation'],
+ [/^Signal (BUY |SELL )?terakhir dah tamat$/,'Last $1signal has ended'],
+ [/^Tunggu (SOP|pengesahan|semakan|candle susulan) (BUY|SELL)$/,(m,a,b)=>'Wait for '+b+' '+({SOP:'SOP',pengesahan:'confirmation',semakan:'review','candle susulan':'follow-up candle'}[a])],
+ [/^Semak setup (BUY|SELL)$/,'Review $1 setup'],
+ [/^Awas libas (BUY|SELL)$/,'Whipsaw warning · $1'],
+ [/^Bacaan sokongan Pine · M(\d+)$/,'Pine supporting readings · M$1'],
+ [/^TUNGGU DATA TF(\d+)$/,'WAITING FOR TF$1 DATA'],
+ [/^SOP LENGKAP (BUY|SELL)$/,'SOP COMPLETE $1'],
+ [/^TF(\d+) · MENUNGGU$/,'TF$1 · WAITING'],
+ [/^Feed TF(\d+) belum diterima untuk (\w+)\.$/,'TF$1 feed not yet received for $2.'],
+ [/^Menyambung (\w+)…$/,'Connecting to $1…'],
+ [/^(HEMA|WaveTrend|HEMA dan WaveTrend) melawan (BUY|SELL); awas libas\.$/,(m,a,b)=>a.replace(' dan ',' and ')+' opposes '+b+'; whipsaw risk.'],
+ [/^Belum lulus: (.+)\.$/,'Not yet passed: $1.'],
+ [/^SOLID dah muncul\. Pine belum sahkan entry\.$/,'SOLID appeared. Pine has not confirmed entry.'],
+ [/^Tunggu SOP lulus untuk setup ini\.$/,'Wait for this setup to pass SOP.'],
+ [/^Bacaan Pine terakhir(.*)\. Tunggu data baharu sebelum entry\.$/,'Last Pine reading$1. Wait for new data before entry.'],
+ [/^Tunggu SOLID baharu dan SOP lulus pada timeframe ini\.$/,'Wait for a new SOLID and SOP confirmation on this timeframe.'],
+ [/^Semak candle terkini pada carta\. Tunggu SOLID (BUY|SELL) aktif dan SOP lulus semula\.$/,'Check the latest chart candle. Wait for an active $1 SOLID and SOP confirmation.'],
+ [/^SOLID dan SOP lulus\. Bacaan Pine menyokong arah (BUY|SELL)\.$/,'SOLID and SOP pass. Pine supports $1.'],
+ [/^Harga Pine terakhir · TF/,'Last Pine price · TF'],
+ [/\b(\d+)s lalu$/,'$1s ago'],
+ [/^Anggaran (\d+) minit daripada ATR dan struktur searah\. Paras TP penuh di bawah\.$/,'$1-minute estimate from ATR and directional structure. Full TP levels below.'],
+ [/^([\d.]+) rekod$/,'$1 records'],
+ [/^([\d.]+) signal$/,'$1 signals'],
+ [/^Feed · Lulus$/,'Feed · Pass'],
+ [/^(SOLID|SOP|Feed) · Tunggu$/,'$1 · Wait'],
+ [/^(SOLID|SOP) · Lulus$/,'$1 · Pass'],
+ [/^Layer aktif: (.+)$/,'Active layers: $1'],
+ [/^Plan terakhir • /,'Last plan • '],
+ [/^Plan trade • /,'Trade plan • '],
+ [/^Bentuk HEMA: /,'HEMA shape: '],
+ [/^Halangan harga terdekat: /,'Nearest price obstacle: '],
+ [/^TP(\d+) ÷ jumlah signal$/,'TP$1 ÷ total signals'],
+ [/^Rekod signal([ ·•].*)$/,'Signal records$1'],
+ [/^Skor MTF$/,'MTF score'],
+ [/^Pine TF(\d+) · /,'Pine TF$1 · '],
+ [/^ELAK ENTRY · (BUY|SELL)$/,'AVOID ENTRY · $1'],
+ [/^RISIKO SL TINGGI · (BUY|SELL)$/,'HIGH SL RISK · $1'],
+ [/^BERHATI-HATI · (BUY|SELL)$/,'CAUTION · $1'],
+ [/^SETUP TAMAT · (BUY|SELL)$/,'SETUP ENDED · $1'],
+ [/^ARAH BERCANGGAH · (BUY|SELL)$/,'CONFLICTING DIRECTION · $1'],
+ [/^TP1 BELUM MEYAKINKAN · (BUY|SELL)$/,'TP1 NOT WELL SUPPORTED · $1'],
+ [/^TUNGGU SOP · (BUY|SELL)$/,'WAIT FOR SOP · $1']
+ ];
+ function translate(s){if(typeof s!=='string'||!s.trim())return s;const key=norm(s);let result=exact.get(key);if(result===undefined){for(const [re,replacement] of patterns){if(re.test(key)){result=key.replace(re,replacement);break;}}}
+ if(result===undefined){
+  const segments=key.split(/(?<=[.!?])\s+|\s+·\s+/);
+  if(segments.length>1){
+   // Preserve separators and only replace complete recognized pieces.
+   const pieces=key.split(/((?<=[.!?])\s+|\s+·\s+)/);
+   let changed=false;
+   result=pieces.map((piece,i)=>{if(i%2)return piece;const translated=translate(piece);if(translated!==piece)changed=true;return translated;}).join('');
+   if(!changed)return s;
+  }else return s;
+ }return s.match(/^\s*/)[0]+result+s.match(/\s*$/)[0];}
+ function mount(win){
+  const doc=win.document,key='zencore.ui.language';if(!doc?.body)return;
+  let language='ms';try{language=win.localStorage.getItem(key)==='en'?'en':'ms';}catch(_){}
+  const originals=new WeakMap(),attrs=new WeakMap();
+  const skip='script,style,code,pre,textarea,[data-i18n-ignore],#welcomeName,#accountName,#accountEmail,#profileName,#userPill,#referrerName';
+  const attrNames=['title','aria-label','placeholder'];
+  function localizeText(n){if(!n.parentElement||n.parentElement.closest(skip))return;const previous=originals.get(n),value=n.nodeValue;const source=previous&&value===previous.output?previous.input:value;const output=language==='en'?translate(source):source;originals.set(n,{input:source,output});if(value!==output)n.nodeValue=output;}
+  function localizeAttrs(el){if(el.closest(skip))return;let memo=attrs.get(el);if(!memo){memo={};attrs.set(el,memo);}for(const name of attrNames){if(!el.hasAttribute(name))continue;const value=el.getAttribute(name),old=memo[name],source=old&&value===old.output?old.input:value,output=language==='en'?translate(source):source;memo[name]={input:source,output};if(output!==value)el.setAttribute(name,output);}}
+  function walk(n){if(n.nodeType===3){localizeText(n);return;}if(n.nodeType!==1)return;if(n.closest(skip))return;localizeAttrs(n);for(const child of n.childNodes)walk(child);}
+  function apply(){doc.documentElement.lang=language;walk(doc.body);localizeText(doc.querySelector('title')?.firstChild||{parentElement:null});}
+  // Do not mount duplicate controls in the embedded Auto Trade settings panel.
+  let select=null;if(win.self===win.top){const wrap=doc.createElement('label');wrap.className='zc-language-switch';wrap.setAttribute('data-i18n-ignore','');wrap.setAttribute('aria-label','Language / Bahasa');const label=doc.createElement('span');label.textContent='Language / Bahasa';select=doc.createElement('select');select.setAttribute('aria-label','Language / Bahasa');for(const [value,name] of [['ms','Bahasa Melayu'],['en','English']]){const opt=doc.createElement('option');opt.value=value;opt.textContent=name;select.append(opt);}select.value=language;wrap.append(label,select);const target=doc.querySelector('.zc-workspace-nav')||doc.querySelector('.mg-sidebar');if(target)target.append(wrap);else{wrap.classList.add('zc-language-floating');doc.body.prepend(wrap);}
+  select.addEventListener('change',()=>{language=select.value==='en'?'en':'ms';try{win.localStorage.setItem(key,language);}catch(_){}apply();});}
+  apply();const observer=new win.MutationObserver(records=>{for(const r of records){if(r.type==='characterData')localizeText(r.target);else if(r.type==='attributes')localizeAttrs(r.target);else for(const n of r.addedNodes)walk(n);}});observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attrNames});
+  win.addEventListener('storage',e=>{if(e.key!==key)return;language=e.newValue==='en'?'en':'ms';if(select)select.value=language;apply();});
+ }
+ return {translate,mount};
+});
