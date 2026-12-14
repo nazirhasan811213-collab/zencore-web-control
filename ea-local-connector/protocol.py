@@ -36,7 +36,7 @@ def supports_tf1_fixed_exit(capability, requested):
     return (requested not in versions or
             (capability in versions and versions.index(capability) >= versions.index(requested)))
 
-EA_VERSION = '2.60'
+EA_VERSION = '2.61'
 CONNECTOR_BUILD = '2.1.61'
 CONTRACT = 'ZENCORE_ANALYSIS_EXECUTION_V1'
 STRATEGY = 'NORMAL_3M_SOP_V32'

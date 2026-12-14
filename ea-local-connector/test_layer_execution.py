@@ -46,6 +46,12 @@ const string BTC_ATR_LOCK="BTC_ATR_STEPLOCK_V2";
 const string TF3_FIXED_LOCK="TF3_XAU_FIXED_STEPLOCK_V1";
 const string SOLID_SPLIT_LOCK="TF1_XAU_FIXED_STEPLOCK_V7", SOLID_SPLIT_FILE="pending-solid-m1.tsv", channel="test";
 constexpr int FILE_COMMON=1, FILE_WRITE=2, FILE_BIN=4, INVALID_HANDLE=-1;
+constexpr int POSITION_TYPE_SELL=1, ACCOUNT_CURRENCY=10001;
+bool EnableCashBasketStepLock=false; // legacy entry route is regression-tested separately
+string AccountInfoString(int){return "USD";}
+string BasketStateName(string,string,long){return "";}
+bool BasketWrite(string,string,string,long,double,bool,string){assert(false);return false;}
+bool ManageCashBasket(string,string,long,bool=true){assert(false);return true;}
 std::map<string,string> files, fields;
 bool FileIsExist(string path,int){return files.count(path)>0;}
 bool FileDelete(string path,int){return files.erase(path)>0;}
