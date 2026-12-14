@@ -1,11 +1,11 @@
 #property strict
 #ifndef ZENCORE_SPLIT_ROLE
  #define ZENCORE_SPLIT_ROLE 0
- #define ZENCORE_RELEASE "2.61"
- #property version "2.61"
+ #define ZENCORE_RELEASE "2.62"
+ #property version "2.62"
 #else
- #define ZENCORE_RELEASE "2.61"
- #property version "2.61"
+ #define ZENCORE_RELEASE "2.62"
+ #property version "2.62"
 #endif
 #property description "ZenCore local executor: no WebRequest, DLL or Python API. REAL and DEMO."
 #include <Trade/Trade.mqh>
@@ -399,7 +399,7 @@ bool CloseTicket(ulong ticket,double volume){
 }
 // BEGIN CASH_BASKET_STEPLOCK_V1 — new normal TF1/TF3 setup only.
 double CashBasketFloor(double pnl,double previous){
- double lock=-6.0;
+ double lock=-10.0;
  if(pnl>=25.0)lock=21.0;
  else if(pnl>=21.0)lock=18.0;
  else if(pnl>=18.0)lock=16.0;
@@ -422,7 +422,7 @@ bool BasketRead(string name,string symbol,string comment,long side,double &floor
  if(!ReadFields(name) || Get("version")!="CASH_BASKET_STEPLOCK_V1" || Get("symbol")!=symbol ||
      Get("comment")!=comment || Get("side")!=(string)side)return false;
  floor=Val("floor");closing=Get("closing")=="1";members=Get("members");
- return floor==-6 || floor==0 || floor==3 || floor==6 || floor==9 || floor==12 || floor==16 || floor==18 || floor==21;
+ return floor==-10 || floor==-6 || floor==0 || floor==3 || floor==6 || floor==9 || floor==12 || floor==16 || floor==18 || floor==21;
 }
 bool BasketWrite(string name,string symbol,string comment,long side,double floor,bool closing,string members){
  return WriteAtomic(name,Row("version","CASH_BASKET_STEPLOCK_V1")+Row("symbol",symbol)+Row("comment",comment)+
@@ -482,7 +482,7 @@ void BasketBrokerGuard(ulong &tickets[],string symbol,bool buy,double floor,doub
 // Returns true when the basket is closing/unavailable; callers must not add layers.
 bool ManageCashBasketUnlocked(string symbol,string comment,long side,bool updateBroker){
  string name=BasketStateName(symbol,comment,side),members="";
- double floor=-6;bool closing=false;
+ double floor=-10;bool closing=false;
  if(!BasketRead(name,symbol,comment,side,floor,closing,members)){
   Print("ZenCore BASKET_STATE_INVALID ",name);return true;
  }
@@ -753,7 +753,7 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
  if(cashBasket){
   string basketName=BasketStateName(symbol,orderComment,basketSide);
   if(!FileIsExist(channel+"\\"+basketName,FILE_COMMON)){
-   if(!BasketWrite(basketName,symbol,orderComment,basketSide,-6,false,""))return RejectEntry("CASH_BASKET_STATE_WRITE_FAILED");
+   if(!BasketWrite(basketName,symbol,orderComment,basketSide,-10,false,""))return RejectEntry("CASH_BASKET_STATE_WRITE_FAILED");
   }else if(!splitContinuation)return RejectEntry("CASH_BASKET_REPLAY");
  }
  for(int i=0;i<layers;i++){
