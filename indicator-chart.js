@@ -4,8 +4,9 @@
  if(!Core)return;
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
  const clock=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'}).format(t);
+ const observedClock=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(t);
  function mount(host,tf,symbol='XAUUSD',native=false){
-  let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0,lastLiveBar=null;
+  let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0,lastLiveBar=null,inFlight=null,lastHistoryRequest=0;
   const derived=!native&&[3,5].includes(Number(tf)),sourceTf=derived?'1':String(tf);
   const sourceLabel=derived?'Gabungan candle Pine M1':'Data Pine';
   const layers={hema:true,basis:false,plan:true,wave:false,labels:true};
@@ -44,10 +45,11 @@
    const data=candles.slice(-visible),last=data.at(-1);
    empty.hidden=!!last;
    const observed=last?.observedAt||0,age=Date.now()-observed;
-   const fresh=live&&age>=-5000&&age<=(Number(tf)!==15?60000:30000);
+   const fresh=live&&age>=-5000&&age<=25000;
    badge.textContent=last?(fresh?(last.confirmed?'CANDLE TUTUP':'CANDLE LIVE'):'DATA TERAKHIR'):'TUNGGU FEED';badge.className='zc-chart-status'+(fresh?' is-live':'');
    note.textContent=(loadFailed?'Sejarah belum tersedia; paparan daripada feed yang diterima. ':'Sejarah sejak server bermula · maksimum 5 jam. ')+(last?'Candle: '+data.length+' · '+clock(last.time)+' MYT. ':'')+'Pelan indikator, bukan pengesahan order MT5.';
    if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada gabungan candle M1. Warna dan indikator ikut candle Pine M1 terakhir dalam blok.';
+   if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT.';
    if(!last){readout.textContent='O —  H —  L —  C —';return;}
    const overlay=layers.plan?Core.planOverlay(market):null,plan=overlay?.plan??{},side=overlay?.side;
    const levels=Object.keys(plan);
@@ -199,21 +201,29 @@
    readout.textContent=clock(chosen.time)+' MYT  ·  O '+fmt(chosen.open)+'  H '+fmt(chosen.high)+'  L '+fmt(chosen.low)+'  C '+fmt(chosen.close)+'  ·  WT1 '+fmt(chosen.waveTrend1)+' / WT2 '+fmt(chosen.waveTrend2);
   }
   async function load(){
-   if(closed)return;
-   const id=++request,pair=symbol;
+   if(closed||inFlight===symbol)return;
+   const id=++request,pair=symbol;inFlight=pair;lastHistoryRequest=Date.now();
    try{
-    const r=await fetch('/api/analysis/chart?symbol='+encodeURIComponent(pair)+'&tf='+sourceTf,{credentials:'same-origin',cache:'no-store'});
+    const r=await fetch('/api/analysis/chart?symbol='+encodeURIComponent(pair)+'&tf='+sourceTf,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)});
     if(!r.ok)throw Error('CHART_UNAVAILABLE');
     const j=await r.json();
     if(id!==request||closed)return;
     if(!j.ok||j.symbol!==pair||String(j.timeframe)!==sourceTf||!Array.isArray(j.candles))throw Error('CHART_INVALID');
     points=Core.merge(points,j.candles,sourceTf);loadFailed=false;
    }catch(_){if(id===request)loadFailed=true;}
-   finally{if(id===request)draw();}
+   finally{if(id===request){inFlight=null;draw();}}
   }
   canvas.addEventListener('pointermove',e=>{hover=e.clientX-canvas.getBoundingClientRect().left;draw();});canvas.addEventListener('pointerleave',()=>{hover=null;draw();});
   const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(draw):null;observer?.observe(stage);
-  const refresh=setInterval(load,60000);load();
+  // Recover missed stream frames using real history, only for the visible chart.
+  // Healthy push stays primary; never synthesize prices or poll hidden charts.
+  function recoverHistory(){
+   if(closed||document.visibilityState==='hidden'||!box.getClientRects().length)return;
+   const now=Date.now(),age=now-(points.at(-1)?.observedAt||0);
+   const interval=live&&age>=-5000&&age<=25000?60000:15000;
+   if(now-lastHistoryRequest>=interval)load();
+  }
+  const refresh=setInterval(recoverHistory,5000);load();
   window.addEventListener('pagehide',()=>{closed=true;clearInterval(refresh);observer?.disconnect();},{once:true});
   return {
    dispose(){closed=true;clearInterval(refresh);observer?.disconnect();box.remove();},
@@ -227,12 +237,12 @@
      points=Core.merge(points,p,sourceTf);
     }draw();},
    clear(pair=symbol){
-    symbol=pair;points=[];lastLiveBar=null;market=null;live=false;loadFailed=false;hover=null;
+    symbol=pair;points=[];lastLiveBar=null;market=null;live=false;loadFailed=false;hover=null;request++;inFlight=null;lastHistoryRequest=0;
     subtitle.textContent=symbol+' · TF'+tf+' · '+sourceLabel;
     canvas.setAttribute('aria-label','Candle '+symbol+' TF'+tf+(derived?', candle dan elemen Pine M1':', ribbon HEMA dan paras pelan indikator'));
     draw();load();
    },
-   resize:draw
+   resize(){draw();recoverHistory();}
   };
  }
  window.ZenCoreIndicatorChart={mount};
