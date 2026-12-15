@@ -9,7 +9,7 @@ function fixture(tf,side,symbol='XAUUSD'){
  return {symbol,timeframe:tf,time:bar,sourceBarTime:bar,open:entry-sign*.5,close:entry,confirmed:true,entryEvent:true,feedChannel:'EXECUTION',feedUpdateVersion:'SPLIT_CHANNEL_BOOTSTRAP_V2',
   hema20:entry+sign,hema40:entry,waveTrend1:sign*2,waveTrend2:0,normal3Side:side,normal3Solid:true,normal3Entry:entry,initialSl:entry-sign*sl,tp1:entry+sign*t1,tp2:entry+sign*t2,tp3:entry+sign*t3,
   setupKey:tf+'|'+symbol+'|'+side,entryAuthorizedAt:at,signalObservedAt:at,receivedAt:at,
-  setupMeta:{scriptRevision:`TF${tf}-NATIVE-SOLID-V7.1-RESTORE-CLOSE`,entryRuleVersion:'TF1_SOLID_RIBBON_V1',entryPolicyVersion:'PINE_NATIVE_SOLID_ENTRY_V7',solidSide:side,
+  setupMeta:{scriptRevision:tf==='1'?'TF1-NATIVE-SOLID-V7.1-HEMA3-LIVE':'TF3-NATIVE-SOLID-V7.1-RESTORE-CLOSE',hemaTf3Entry:tf==='1'?{version:'HEMA3_LIVE_V1',fast:entry+sign,slow:entry,barOpenAt:Math.floor(bar/180000)*180000,barEndAt:Math.floor(bar/180000)*180000+180000,sampleAt:at}:undefined,entryRuleVersion:'TF1_SOLID_RIBBON_V1',entryPolicyVersion:'PINE_NATIVE_SOLID_ENTRY_V7',solidSide:side,
    solidEligible:true,solidHoldActive:true,solidClosedAt:null,sourceEntry:entry-sign*.4,cycleKind:'INITIAL',completedAt:at,decisionBarCloseAt:at,decisionTimingVersion:'TF1_BAR_CLOSE_V1',
    riskPlanVersion:risk,exitLockVersion:code,riskTick:.01,riskAtrReference:unit,atrPeriod:tf==='1'?14:20,
    nativeSolid:{version:'NATIVE_SOLID_LABEL_V1',pulse:true,barTime:bar,basis:entry-sign, rsi:50}}};
@@ -18,7 +18,7 @@ for(const tf of ['1','3'])for(const side of ['BUY','SELL'])for(const symbol of [
  const m=fixture(tf,side,symbol),sign=side==='BUY'?1:-1;
  assert.equal(G.check(m).ok,true,JSON.stringify(G.check(m)));
  const d=D.decision(m);
- assert.ok(d);assert.equal(d.snapshot.confirmedEntryPolicy,G.VERSION);assert.equal(d.snapshot.exitLockVersion,m.setupMeta.exitLockVersion);
+ assert.ok(d);assert.equal(d.snapshot.confirmedEntryPolicy,G.policyFor(m));assert.equal(d.snapshot.exitLockVersion,m.setupMeta.exitLockVersion);
  const settings={capitalUsd:500,lotPerLayer:.01,layers:5,symbols:[symbol],strategyMode:'TF2_SCALPING',scalpingTimeframe:tf,modeSettings:{TF2_SCALPING:{gold:{enabled:true,lotPerLayer:.01,layers:5},fx:{enabled:true,lotPerLayer:.01,layers:5}}}};
  const cmd=C.buildSetupCommand(m,settings,null,m.receivedAt);assert.ok(cmd);assert.equal(cmd.payload.layers,5);assert.equal(cmd.notAfterMs,m.entryAuthorizedAt+60000);
  for(const bad of [{...m,confirmed:false},{...m,open:m.close+sign},{...m,hema20:m.hema40-sign},{...m,waveTrend1:-sign},{...m,feedChannel:'DASHBOARD'},{...m,setupMeta:{...m.setupMeta,nativeSolid:{...m.setupMeta.nativeSolid,rsi:sign>0?75:25}}},{...m,setupMeta:{...m.setupMeta,nativeSolid:{...m.setupMeta.nativeSolid,pulse:false}}},{...m,setupMeta:{...m.setupMeta,solidEntryTick:{trigger:'NATIVE_SOLID_ORIGINAL_ENTRY_V1'}}}]){
@@ -41,7 +41,31 @@ test('both Pine scripts disable tick entry and use confirmed native event',()=>{
   const s=fs.readFileSync(require('path').join(__dirname,'..',path),'utf8');
   assert.match(s,/bool zc24_tick_event = false/);assert.match(s,/bool zc24_event = barstate.isconfirmed/);
   assert.match(s,/bool zc_gold_immediate = zc_gold_solid_now and zc_sop_qualified/);
-  assert.match(s,/barstate.isconfirmed and \(curr_isBuy \? is_hema_bull and close > open : is_hema_bear and close < open\)/);
+  assert.match(s,path.includes("TF1_SOP")?/barstate.isconfirmed and \(curr_isBuy \? is_hema_bull and zc3Buy and close > open : is_hema_bear and zc3Sell and close < open\)/:/barstate.isconfirmed and \(curr_isBuy \? is_hema_bull and close > open : is_hema_bear and close < open\)/);
   assert.match(s,/CLOSED_PAUSE_RESUME_V2/);assert.match(s,/NATIVE_SOLID_LABEL_V1/);
  }
+});
+
+test('TF1 samples developing M3 on each M1 close: first, second and third minute, BUY and SELL',()=>{
+ for(const side of ['BUY','SELL'])for(const min of [1,2,3]){
+  const m=fixture('1',side),h=m.setupMeta.hemaTf3Entry,start=h.barOpenAt,at=start+min*60000;
+  Object.assign(m,{time:at-60000,sourceBarTime:at-60000,entryAuthorizedAt:at,signalObservedAt:at,receivedAt:at});
+  Object.assign(m.setupMeta,{completedAt:at,decisionBarCloseAt:at});m.setupMeta.nativeSolid.barTime=m.time;h.sampleAt=at;
+  assert.equal(G.check(m).ok,true,JSON.stringify(G.check(m)));
+  assert.ok(D.decision(m));
+  for(const proof of [null,{...h,fast:h.slow},{...h,fast:h.slow+(side==='BUY'?-1:1)},{...h,sampleAt:at-60000},{...h,sampleAt:at+60000},{...h,barEndAt:at-1},{...h,version:'HEMA3_CLOSED_V1'}]){
+   const bad={...m,setupMeta:{...m.setupMeta,hemaTf3Entry:proof}};
+   assert.equal(G.check(bad).gates,undefined);assert.ok(G.check(bad).failed.includes('hemaTf3'));assert.equal(D.decision(bad),null);
+  }
+ }
+});
+test('old TF1 revision rejected while TF3 standalone requires no extra proof',()=>{
+ const m=fixture('1','BUY');m.setupMeta.scriptRevision='TF1-NATIVE-SOLID-V7.1-RESTORE-CLOSE';assert.ok(G.applies(m));assert.equal(D.decision(m),null);
+ const x=fixture('3','SELL');delete x.setupMeta.hemaTf3Entry;assert.ok(G.check(x).ok);assert.ok(D.decision(x));
+});
+test('live HEMA3 reconstruction updates from current price without looking ahead to final M3 close',()=>{
+ const s=fs.readFileSync(require('path').join(__dirname,'..','ZenCore_TF1_SOP_V7.pine'),'utf8');
+ assert.match(s,/\[_e1\[1\], _e2\[1\], _he\[1\]\]/);
+ assert.match(s,/f_zc3_current\(close, 20,/);assert.match(s,/f_zc3_current\(close, 40,/);
+ assert.match(s,/bool zc_followup = .*zc_entry_tf3_pass/);assert.match(s,/bool zc24_closed_retry = zc_entry_tf3_pass/);
 });
