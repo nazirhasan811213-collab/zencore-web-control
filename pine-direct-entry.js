@@ -1,6 +1,7 @@
 'use strict';
 // Pine owns signal qualification. Transport only verifies event identity and plan shape.
 const {BTC_ATR_LOCK,btcPlanPass,fixedLockForRisk,isFixedLock,fixedPlanPass,fixedLockAllowsTimeframe,FIVE_TARGETS_V5_LOCK,TF3_FIXED_LOCK,SOLID_RETEST_LOCK,SOLID_SPLIT_LOCK}=require('./tf2-ribbon-scalping');
+const V71=require('./entry-v71-guard');
 const SOLID_SPLIT='TF1_SOLID_SPLIT_V1';
 const SPLIT_CONFIRM_GRACE=15000;
 const SOLID_TICK_WINDOW_MS=10000;
@@ -63,6 +64,7 @@ function solidTickTriggerPass(m, tick, sign, entry) {
 }
 function decision(m={}) {
  if(!isEvent(m))return null;
+ if(V71.applies(m)&&!V71.check(m).ok)return null;
  if(m.setupMeta.solidSplit!=null)return m.setupMeta.solidEntryTick==null?splitDecision(m):null;
  const meta=m.setupMeta,tf=String(m.timeframe),side=meta.solidSide,sign=side==='BUY'?1:side==='SELL'?-1:0;
  const p={entry:m.normal3Entry,sl:m.initialSl,tp1:m.tp1,tp2:m.tp2,tp3:m.tp3};
@@ -101,6 +103,7 @@ function decision(m={}) {
   setupKey:m.setupKey,signalObservedAt:m.signalObservedAt,sourceReceivedAt:m.receivedAt,
   entryAuthorizedAt:m.entryAuthorizedAt,qualifiedAt:meta.completedAt,cycleKind:meta.cycleKind,
   confirmationEvidence:{owner:'PINE',executionPolicy:POLICY,...(btcPlan?{atrPeriod:meta.atrPeriod,riskAtrReference:meta.riskAtrReference,riskTick:meta.riskTick}:{})}};
+ if(V71.revision(m))snapshot.confirmedEntryPolicy=V71.VERSION;
  if(tick!=null){
   const acceptUntil=m.entryAuthorizedAt+SOLID_TICK_WINDOW_MS;
   snapshot.solidEntryTick=usesTickQuote(tick.trigger)
