@@ -1459,6 +1459,8 @@ function createAutoTradeService(options = {}) {
       strategyNormal:{sop:{entryPolicyVersion:command.payload?.analysisSnapshot?.entryPolicyVersion}}},deliveryPositions)){
       Object.assign(diagnostic,{ok:false,reason:'POSITION_STILL_OPEN'});return false;
     }
+    const v71=require('./entry-v71-guard'),v71Snapshot=command.payload?.analysisSnapshot;
+    if(v71.enabled()&&v71.targeted({symbol:command.payload?.symbol,timeframe:v71Snapshot?.executionTimeframe})&&v71Snapshot?.confirmedEntryPolicy!==v71.VERSION){Object.assign(diagnostic,{ok:false,reason:'WAIT_V71_CONFIRMED_ENTRY'});return false;}
     if(PineDirect.isCommand(command))return pairAllowed(profile,command.podId,command.payload.symbol)&&((command.payload.symbol==='XAUUSD'&&command.payload.layers<=10)||expandedEntryPods.has(command.podId))&&directEntryPods.has(command.podId)&&profile?.desiredState==='ON'&&Core.effectiveSettings({...profile,strategyMode:mode},command.payload.symbol).enabled;
     if(profile?.modeSettings?.[mode]?.gold?.enabled===false)return false;
     if(typeof options.getLatestMarket!=='function')return command.payload?.reentry?false:true;
@@ -1900,6 +1902,8 @@ function createAutoTradeService(options = {}) {
         if(pause.changedAt && !((market.entryAuthorizedAt??market.signalObservedAt??market.receivedAt)>pause.changedAt))continue;
         if(!entryTimeframeAllowed(profile,market.timeframe))continue;
         const direct=PineDirect.isEvent(market);
+        const v71=require('./entry-v71-guard');
+        if(v71.applies(market)&&!v71.check(market,now()).ok){await reportEntryBlock(profile,market,'WAIT_V71_CONFIRMED_ENTRY',{failed:v71.check(market,now()).failed});continue;}
         if(options.scalpingChoices && (String(market.timeframe)==='3' ? !direct || market.setupMeta?.entryRuleVersion!=='TF1_SOLID_RIBBON_V1' : market.strategyNormal?.entrySopVersion!=='NORMAL_20261001_TF1_RIBBON_V1'))continue;
         if(direct&&(hostedAccount||!isLocalEa(pod)||!directEntryPods.has(pod.id))){await reportEntryBlock(profile,market,'EA_DIRECT_POLICY_UPGRADE_REQUIRED');continue;}
         const symbol = Core.normaliseSymbol(market?.symbol);
