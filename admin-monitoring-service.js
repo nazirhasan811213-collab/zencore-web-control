@@ -17,7 +17,15 @@ function createAdminMonitoring(deps){
  async function collect(user){
   const observedAt=Date.now(),components=[],alerts=[];
   const add=(id,label,status,detail)=>{components.push({id,label,status,detail});if(['ERROR','WARNING','UNKNOWN'].includes(status))alerts.push({id,severity:status==='ERROR'?'error':'warning',component:label,message:detail});};
-  if(deps.webhook)add('webhook','TradingView → webhook',deps.webhook.enforced?'OK':'WARNING',deps.webhook.enforced?'Pengesahan secret dan umur payload aktif':'Secret belum diaktifkan; feed lama masih diterima.');
+  if(deps.webhook){
+   const w=deps.webhook.status?.();
+   const label=deps.webhook.enforced?'Pengesahan secret, umur payload dan replay aktif':deps.webhook.mode==='migration'?'MIGRASI: webhook lama masih diterima':'Secret belum diaktifkan; feed lama masih diterima.';
+   add('webhook','TradingView → webhook',deps.webhook.enforced?'OK':'WARNING',label+(w?' • '+w.verifiedFresh+'/'+w.expectedLanes+' saluran sah dan segar • '+w.legacy+' legacy • '+w.duplicates+' replay disekat • '+w.rejected+' ditolak':''));
+   if(w&&w.mode!=='legacy'&&w.verifiedFresh<w.expectedLanes){
+    const waiting=w.lanes.filter(x=>!x.verifiedFresh).map(x=>x.pair+' TF'+x.timeframe+' '+x.channel).join(', ');
+    add('webhook-coverage','Liputan webhook authenticated','WARNING',w.verifiedFresh+'/'+w.expectedLanes+' saluran sah dalam 240s; menunggu: '+waiting);
+   }
+  }
   add('app','Web ZenCore','OK',`Server aktif • uptime ${Math.floor(process.uptime())} saat`);
   add('auth','Login & akses admin',deps.auth.ready?'OK':'ERROR',deps.auth.ready?'Pengesahan akses aktif':'Pengesahan akses belum tersedia');
   const pool=deps.auth.store?.pool;

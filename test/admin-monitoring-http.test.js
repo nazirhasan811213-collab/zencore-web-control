@@ -13,8 +13,11 @@ test('monitoring HTTP routes enforce admin role and serve the working admin snap
   assert.equal((await postWebhook(JSON.stringify({emittedAt:Date.now(),markets:[]}))).status,401);
   assert.equal((await postWebhook(JSON.stringify({authToken:webhookSecret,emittedAt:Date.now()-31000,markets:[]}))).status,409);
   assert.equal((await postWebhook('x'.repeat(160001))).status,413);
-  const accepted=await postWebhook(JSON.stringify({authToken:webhookSecret,emittedAt:Date.now(),timeframe:'1',markets:[]}));
+  const acceptedBody=JSON.stringify({authToken:webhookSecret,emittedAt:Date.now(),timeframe:'1',markets:[]});
+  const accepted=await postWebhook(acceptedBody);
   assert.equal(accepted.status,200);assert.equal((await accepted.text()).includes(webhookSecret),false);
+  const replay=await postWebhook(acceptedBody);
+  assert.equal(replay.status,200);assert.deepEqual(await replay.json(),{ok:true,duplicate:true});
   // Relay uses separate HMAC credentials; never reuse TradingView's authToken.
   const relayBody=JSON.stringify({emittedAt:Date.now(),timeframe:'15',markets:[]});
   const relayAt=String(Date.now()),relayId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

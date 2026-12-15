@@ -58,7 +58,7 @@ const AUTOTRADE_MEMORY = /^(?:1|true|yes|on)$/i.test(String(process.env.ZENCORE_
 const POD_PROVISIONING_SECRET = String(process.env.ZENCORE_POD_PROVISIONING_SECRET || '');
 const COMMAND_SIGNING_KEY = String(process.env.ZENCORE_COMMAND_SIGNING_KEY || '');
 const {createWebhookIngress,readWebhook}=require('./webhook-ingress');
-const webhookIngress=createWebhookIngress({secret:process.env.ZENCORE_WEBHOOK_SECRET||''});
+const webhookIngress=createWebhookIngress({secret:process.env.ZENCORE_WEBHOOK_SECRET||'',mode:process.env.ZENCORE_WEBHOOK_MODE||undefined});
 const feedRelay=require('./feed-relay').createFeedRelay({target:process.env.ZENCORE_RELAY_TARGET_URL||'',secret:process.env.ZENCORE_RELAY_SECRET||'',receive:/^(1|true)$/i.test(process.env.ZENCORE_RELAY_RECEIVE_ENABLED||'')});
 const AUTOTRADE_DEMO_SYMBOLS = ['XAUUSD'];
 const AUTOTRADE_DEMO_CONNECTOR_VERSION = String(
@@ -1754,7 +1754,13 @@ const server = http.createServer(async (req, res) => {
   if(await ibDemoHandler(req,res,pathname))return;
 
   if(req.method==='POST'&&pathname==='/webhook'){
-    try{const body=webhookIngress.validate(await readWebhook(req,webhookIngress.maxBytes));feedRelay.send(body);return proxy(req,res,'/webhook',body);}
+    try{
+      const receipt=webhookIngress.begin(await readWebhook(req,webhookIngress.maxBytes));
+      if(receipt.duplicate)return sendJson(res,200,{ok:true,duplicate:true});
+      res.once('finish',()=>receipt.finish(res.statusCode>=200&&res.statusCode<300));
+      res.once('close',()=>receipt.finish(false));
+      feedRelay.send(receipt.body);return proxy(req,res,'/webhook',receipt.body);
+    }
     catch(error){return sendJson(res,error.status||400,{ok:false,code:error.code||'WEBHOOK_INVALID',error:'Webhook ditolak.'});}
   }
   if(req.method==='POST'&&pathname==='/relay/webhook'){
