@@ -1460,7 +1460,7 @@ function createAutoTradeService(options = {}) {
       Object.assign(diagnostic,{ok:false,reason:'POSITION_STILL_OPEN'});return false;
     }
     const v71=require('./entry-v71-guard'),v71Snapshot=command.payload?.analysisSnapshot;
-    if(v71.enabled()&&v71.targeted({symbol:command.payload?.symbol,timeframe:v71Snapshot?.executionTimeframe})&&v71Snapshot?.confirmedEntryPolicy!==v71.VERSION){Object.assign(diagnostic,{ok:false,reason:'WAIT_V71_CONFIRMED_ENTRY'});return false;}
+    if(v71.enabled()&&v71.targeted({symbol:command.payload?.symbol,timeframe:v71Snapshot?.executionTimeframe})&&v71Snapshot?.confirmedEntryPolicy!==v71.policyFor({timeframe:v71Snapshot?.executionTimeframe})){Object.assign(diagnostic,{ok:false,reason:'WAIT_V71_CONFIRMED_ENTRY'});return false;}
     if(PineDirect.isCommand(command))return pairAllowed(profile,command.podId,command.payload.symbol)&&((command.payload.symbol==='XAUUSD'&&command.payload.layers<=10)||expandedEntryPods.has(command.podId))&&directEntryPods.has(command.podId)&&profile?.desiredState==='ON'&&Core.effectiveSettings({...profile,strategyMode:mode},command.payload.symbol).enabled;
     if(profile?.modeSettings?.[mode]?.gold?.enabled===false)return false;
     if(typeof options.getLatestMarket!=='function')return command.payload?.reentry?false:true;
