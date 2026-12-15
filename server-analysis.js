@@ -1583,7 +1583,8 @@ async function handleExecutionApi(req, res, pathname) {
       return sendJson(res, 200, await autoTradeState.service.heartbeat(token, body));
     }
     if (req.method === 'GET' && pathname === '/api/execution/commands/next') {
-      return sendJson(res, 200, await autoTradeState.service.nextCommand(token, new URL(req.url, 'http://localhost').searchParams.get('wait') === '1' ? 500 : 0));
+      const waitMode = new URL(req.url, 'http://localhost').searchParams.get('wait');
+      return sendJson(res, 200, await autoTradeState.service.nextCommand(token, waitMode === '2' ? 1500 : waitMode === '1' ? 500 : 0));
     }
     const match = pathname.match(/^\/api\/execution\/commands\/([0-9a-f-]{36})\/ack$/i);
     if (req.method === 'POST' && match) {
@@ -1790,7 +1791,7 @@ const server = http.createServer(async (req, res) => {
   if(pathname==='/api/account/handover'){const session=await requireSession(req,res);if(!session)return;if(session.user.role!=='client')return sendJson(res,403,{ok:false,error:'Akaun client sahaja.'});if(!accountHandover)return sendJson(res,503,{ok:false,error:'Servis serahan belum tersedia.'});try{if(req.method==='GET')return sendJson(res,200,await accountHandover.status(session.user.id));if(req.method==='POST'&&requestOriginAllowed(req)){const body=await parseApiJson(req,res);if(body===null){if(!res.headersSent)sendJson(res,400,{ok:false,error:'Permintaan tidak sah.'});return;}if(typeof body!=='object'||Array.isArray(body))return sendJson(res,400,{ok:false,error:'Permintaan tidak sah.'});const done=await accountHandover.complete(session.user.id,body);return sendJson(res,200,done,{'Set-Cookie':authState.service.clearCookie()});}return sendJson(res,403,{ok:false,error:'Permintaan tidak dibenarkan.'});}catch(e){return sendJson(res,e.status||503,{ok:false,error:e.status?e.message:'Servis serahan tidak tersedia.'});}}
   const setupPage=pathname.match(/^\/admin\/client\/([0-9a-f-]{36})\/setup$/i);
   if(AUTH_ENABLED&&req.method==='GET'&&setupPage){const session=await requireRole(req,res,'admin','/login');if(!session)return;res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'auto-trade.html'),'utf8').replace('<head>','<head><script src="/admin-setup-context.js"></script>'));}
-  if (req.method === 'GET' && ['/zencore-language.js','/zencore-language.css','/admin-user-trade.js','/admin-user-trade.css','/admin-registrations.js','/admin-registrations.css','/pine-insights.js','/pine-insights.css','/admin-monitoring-snapshot.js','/admin-monitoring.js','/admin-monitoring.css','/gold-copilot-core.js','/gold-copilot.js','/dashboard-live-core.js','/terminal-v2.css','/zencore-desk-theme.css','/ui-refresh.css','/zencore-logo.css','/price-map-3d.js','/trading-cockpit.js','/trading-cockpit.css','/analysis-dual.js','/analysis-dual.css','/analysis-workspace.js','/analysis-workspace.css','/workspace-shell.js','/workspace-shell.css','/zencore-motion.js','/zencore-motion.css'].includes(pathname)) {
+  if (req.method === 'GET' && ['/admin-user-trade.js','/admin-user-trade.css','/admin-registrations.js','/admin-registrations.css','/pine-insights.js','/pine-insights.css','/admin-monitoring-snapshot.js','/admin-monitoring.js','/admin-monitoring.css','/gold-copilot-core.js','/gold-copilot.js','/dashboard-live-core.js','/terminal-v2.css','/zencore-desk-theme.css','/ui-refresh.css','/zencore-logo.css','/price-map-3d.js','/trading-cockpit.js','/trading-cockpit.css','/analysis-dual.js','/analysis-dual.css','/analysis-workspace.js','/analysis-workspace.css','/workspace-shell.js','/workspace-shell.css','/zencore-motion.js','/zencore-motion.css'].includes(pathname)) {
     return sendAuthAsset(res, pathname.slice(1), pathname.endsWith('.js') ? 'application/javascript; charset=utf-8' : 'text/css; charset=utf-8');
   }
   if (pathname === '/webhook/v33' && req.method === 'POST') {
@@ -2160,10 +2161,7 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
-    const view=url.searchParams.get('view');
-    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),
-      fetchMarkets:view==='signal'?fetchLocalMarkets:fetchLocalAnalysisMarkets,scalpingTf,timeframes:entryTimeframes,
-      chartOnly:view==='chart',signalOnly:view==='signal'});
+    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:fetchLocalAnalysisMarkets,scalpingTf,timeframes:entryTimeframes});
     return;
   }
 
@@ -2171,15 +2169,7 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
-    try{
-      const view=url.searchParams.get('view');
-      const markets=view==='signal'?await fetchLocalMarkets():await fetchLocalAnalysisMarkets();
-      const data=view==='signal'?require('./analysis-stream').signalSnapshot(symbol,markets,entryTimeframes)
-        :view==='chart'
-        ?require('./analysis-stream').chartSnapshot(symbol,markets,entryTimeframes)
-        :require('./analysis-dual-model').dualAnalysis(markets,symbol,Date.now(),scalpingTf,entryTimeframes);
-      return sendJson(res,200,data);
-    }
+    try{return sendJson(res,200,require('./analysis-dual-model').dualAnalysis(await fetchLocalAnalysisMarkets(),symbol,Date.now(),scalpingTf,entryTimeframes));}
     catch(_){return sendJson(res,503,{ok:false,error:'Feed tidak tersedia. Cuba lagi.'});}
   }
 
