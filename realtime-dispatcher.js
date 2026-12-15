@@ -19,8 +19,11 @@ function createRealtimeDispatcher({dispatch,fetchMarkets,onError=()=>{}}){
    // Events received during a fallback fetch take priority over that fetched copy.
    if(pending.size){markets=[...pending.values()];pending.clear();}
   }
-  if(closePending.size){markets=[...closePending.values(),...(markets||[])];closePending.clear();}
-  if(directPending.size){markets=[...(markets||[]),...directPending.values()];directPending.clear();}
+  // Protect open positions first, then durable authorized entry events before routine snapshots.
+  // Preserve a single serialized dispatcher so account-level dedupe and close ordering stay intact.
+  const urgentCloses=[...closePending.values()], urgentEntries=[...directPending.values()];
+  closePending.clear();directPending.clear();
+  markets=[...urgentCloses,...urgentEntries,...(markets||[])];
   if(markets)markets=markets.filter(executionInput);
   if(markets)for(const m of markets){const k=key(m),old=latest.get(k);if(!old||Number(m.signalObservedAt||m.receivedAt)>=Number(old.signalObservedAt||old.receivedAt))latest.set(k,m);}
   await dispatch(markets,m=>PineDirect.isEvent(m) || latest.get(key(m))===m || sameConfirmation(m,latest.get(key(m))));
