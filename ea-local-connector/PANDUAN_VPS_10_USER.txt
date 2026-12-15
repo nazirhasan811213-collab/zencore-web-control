@@ -1,5 +1,5 @@
-ZENCORE VPS MANAGER 1.1.43
-VPS Manager 1.1.43 / Connector 2.1.61 / EA 2.60
+ZENCORE VPS MANAGER 1.1.48
+VPS Manager 1.1.48 / Connector 2.1.62 / EA 2.64
 Status Auto Trade dikawal dari ZenCore web.
 BTCUSD: tiada had beza harga Pine dengan harga MT5 sebelum order atau selepas fill.
 
