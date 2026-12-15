@@ -23,6 +23,7 @@ except ImportError:
     tk = filedialog = messagebox = ttk = None
 import urllib.error
 import urllib.request
+import urllib.parse
 import webbrowser
 import uuid
 from status_view import status_cards
@@ -123,12 +124,46 @@ def network_cause(error):
     return 'TRANSPORT'
 
 class Api:
-    def __init__(self):
+    def __init__(self, fast=False):
+        self.fast = fast
+        self._https = None
+        self._origin = urllib.parse.urlsplit(BASE)
+        # Respect system proxies. Keep the existing urllib transport on proxied networks.
+        self._direct = (self._origin.scheme == 'https' and bool(self._origin.hostname)
+                        and (not urllib.request.getproxies().get('https') or urllib.request.proxy_bypass(self._origin.hostname)))
         handler = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
         # Never follow redirects with bearer credentials or ZenCore password.
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self,*args,**kwargs): return None
         self.opener = urllib.request.build_opener(handler,NoRedirect())
+    def close(self):
+        if self._https is not None:
+            self._https.close()
+            self._https = None
+    def _persistent_request(self, path, data, headers, timeout):
+        # Only same-origin execution requests; default TLS validation is retained.
+        # No redirect, no hidden replay, and failed writes are never automatically retried.
+        if self._https is None:
+            self._https = http.client.HTTPSConnection(self._origin.hostname, self._origin.port or 443, timeout=timeout, context=ssl.create_default_context())
+        try:
+            self._https.request('POST' if data is not None else 'GET', path, body=data, headers=headers)
+            response = self._https.getresponse()
+            raw = response.read(200001)
+            status = response.status
+            if response.will_close or len(raw)>200000 or not 200<=status<300:
+                self.close()
+            if len(raw)>200000:
+                raise ConnectionRequestError('NETWORK_UNAVAILABLE',request_stage(path),'INVALID_RESPONSE')
+            if not 200<=status<300:
+                if status in TRANSIENT_HTTP_STATUS:
+                    raise ConnectionRequestError(f'HTTP_{status}',request_stage(path))
+                try: code=json.loads(raw[:2000]).get('code','HTTP_'+str(status))
+                except (ValueError,AttributeError): code='HTTP_'+str(status)
+                raise RuntimeError(code)
+            return raw
+        except (OSError, http.client.HTTPException):
+            self.close()
+            raise
     def request(self, path, data=None, token=None):
         headers = {'Origin':BASE, 'Accept':'application/json', 'User-Agent':'ZenCore-EA-Connector/'+VERSION}
         if token: headers['Authorization'] = 'Bearer '+token
@@ -136,10 +171,13 @@ class Api:
         req = urllib.request.Request(BASE+path, None if data is None else json.dumps(data).encode(), headers)
         stage = request_stage(path)
         try:
-            # The command long poll waits up to 500 ms on the server.
+            # Fast V1 uses a wake-on-write long poll (1.5s maximum idle), not a 1.5s entry delay.
             timeout = 4 if stage != 'CLOUD_REQUEST' else 10
-            with self.opener.open(req, timeout=timeout) as result:
-                raw = result.read(200000)
+            if self.fast and self._direct and token and stage in ('CLOUD_HEARTBEAT','COMMAND_FETCH','COMMAND_ACK') and path.startswith('/api/execution/'):
+                raw = self._persistent_request(path,req.data,headers,timeout)
+            else:
+                with self.opener.open(req, timeout=timeout) as result:
+                    raw = result.read(200000)
         except urllib.error.HTTPError as error:
             if error.code in TRANSIENT_HTTP_STATUS:
                 error.close()
@@ -330,7 +368,7 @@ def connection_label(code, error):
 
 class Runner:
     def __init__(self,config,status,on_unpaired=None,background_lease=True):
-        self.config=config; self.status=status; self.on_unpaired=on_unpaired; self.api=Api(); self.stop=threading.Event()
+        self.config=config; self.status=status; self.on_unpaired=on_unpaired; self.api=Api(fast=True); self.stop=threading.Event()
         self.lease_lock=threading.RLock();self.background_lease=background_lease
         self.health_lock=threading.Lock()
         self.lease_retry_at=0;self.lease_failure_count=0;self.lease_error=None
@@ -353,7 +391,7 @@ class Runner:
             command_id=str(uuid.UUID(command_id))
             row={'commandId':command_id,'stage':stage,'recordedAtMs':int(time.time()*1000)}
             for key,value in metrics.items():
-                if key in ('commandFetchMs','serverQueueAgeMs','handoffToAckMs','eaProcessingMs') and isinstance(value,(int,float)) and 0<=value<86400000:row[key]=round(value,2)
+                if key in ('commandFetchMs','serverQueueAgeMs','handoffToAckMs','eaProcessingMs','leaseRefreshMs','connectorToMailboxMs') and isinstance(value,(int,float)) and 0<=value<86400000:row[key]=round(value,2)
             target=self.channel/'execution-timing.jsonl'
             if target.exists() and target.stat().st_size>200000:
                 target.replace(self.channel/'execution-timing.previous.jsonl')
@@ -393,11 +431,13 @@ class Runner:
         self.connection_stage='COMMAND_FETCH'
         fetch_started=time.monotonic()
         # An opt-in wait lets the server wake this Connector as soon as a command is queued.
-        path='/api/execution/commands/next'+('?wait=1' if getattr(self,'wait_for_commands',False) else '')
+        path='/api/execution/commands/next'+('?wait=2' if getattr(self,'wait_for_commands',False) else '')
         result=self.api.request(path,token=self.config['podToken'])
         self.command_fetch_seconds=time.monotonic()-fetch_started
         fetch_ms=(time.monotonic()-fetch_started)*1000
         if result.get('command'):
+            handoff_started=time.monotonic()
+            lease_refresh_ms=0
             command=result['command']
             try:
                 server_now=command_server_time(result,fetch_ms)
@@ -430,7 +470,9 @@ class Runner:
                 # Command fetch can outlive the previous lease, or ON/STOP can change between polls.
                 # Refresh server permission after verifying the command, before handing it to EA.
                 if signed['type'] in ('SYSTEM_ON','PLACE_SETUP','MANUAL_EXIT_CONFIG','MANUAL_MARKET_ORDER') or force_reset:
+                    lease_started=time.monotonic()
                     if not self.renew_lease(local): return
+                    lease_refresh_ms=(time.monotonic()-lease_started)*1000
                     if signed['type'] in ('SYSTEM_ON','PLACE_SETUP') and self.desired_state!='ON': raise ValueError('CONTROL_STOPPED')
                     if signed['type']=='MANUAL_MARKET_ORDER' and self.entry_blocked_reason:
                         raise ValueError('CONTROL_STOPPED')
@@ -454,7 +496,7 @@ class Runner:
             if self.stop.is_set() or current.get('eaSession') != local['eaSession']: return
             atomic_write(self.channel/'command.tsv',encode_fields(fields))
             self.delivered_at[command['id']]=time.monotonic()
-            metrics={'commandFetchMs':fetch_ms}
+            metrics={'commandFetchMs':fetch_ms,'leaseRefreshMs':lease_refresh_ms,'connectorToMailboxMs':(time.monotonic()-handoff_started)*1000}
             if isinstance(result.get('serverTime'),(int,float)):
                 metrics['serverQueueAgeMs']=result['serverTime']-command['createdAt']
             self.timing(command['id'],'DELIVERED',**metrics)
@@ -536,7 +578,8 @@ class Runner:
                   'server':self.config.get('server',''),'expiresAt':0,'desiredState':'STOPPED'}))
             except OSError: pass  # Existing lease still has a bounded 12-second expiry.
     def maintain_lease(self, api=None):
-        api=api or Api()
+        owned_api=api is None
+        api=api or Api(fast=True)
         while not self.stop.is_set():
             delay=.25
             try:
@@ -550,6 +593,7 @@ class Runner:
                 if self.stop.is_set():break
                 delay=max(delay,self.lease_retry_at-time.monotonic())
             self.stop.wait(delay)
+        if owned_api:api.close()
     def monitor_broker_metadata(self):
         # Optional, independent HTTP client/thread: never delay command polling or leases.
         if self.stop.wait(5): return
@@ -613,6 +657,7 @@ class Runner:
                 delay=reconnect_delay(self.failure_count,code) if code in TRANSIENT_NETWORK_ERRORS else 2
             self.stop.wait(delay)
         self.invalidate_lease()
+        if callable(getattr(self.api,"close",None)):self.api.close()
 
 class App:
     def __init__(self,root,test_mode=False):
