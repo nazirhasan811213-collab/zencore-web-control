@@ -103,7 +103,7 @@ function decision(m={}) {
   setupKey:m.setupKey,signalObservedAt:m.signalObservedAt,sourceReceivedAt:m.receivedAt,
   entryAuthorizedAt:m.entryAuthorizedAt,qualifiedAt:meta.completedAt,cycleKind:meta.cycleKind,
   confirmationEvidence:{owner:'PINE',executionPolicy:POLICY,...(btcPlan?{atrPeriod:meta.atrPeriod,riskAtrReference:meta.riskAtrReference,riskTick:meta.riskTick}:{})}};
- if(V71.revision(m))snapshot.confirmedEntryPolicy=V71.VERSION;
+ if(V71.revision(m))snapshot.confirmedEntryPolicy=V71.policyFor(m);
  if(tick!=null){
   const acceptUntil=m.entryAuthorizedAt+SOLID_TICK_WINDOW_MS;
   snapshot.solidEntryTick=usesTickQuote(tick.trigger)
