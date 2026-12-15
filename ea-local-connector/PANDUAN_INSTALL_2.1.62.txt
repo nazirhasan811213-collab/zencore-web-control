@@ -1,0 +1,12 @@
+ZENCORE FAST EXECUTION V1 — Connector 2.1.62 / EA 2.64
+
+1. Uji pada akaun DEMO dahulu. Kekalkan pautan akaun dan fail konfigurasi sedia ada.
+2. Tutup Connector lama (jangan reset akaun); jalankan installer versi baharu selepas ia lulus build.
+3. EA 2.64 tidak berubah; tidak perlu menggantikan EA yang sudah betul.
+4. Pastikan versi server Fast Execution V1 telah dipasang dahulu. Versi lama server masih menerima connector ini, tetapi tidak menyokong long-poll baharu.
+5. Semak Algo Trading, status READY, account binding dan lease; jalankan ujian DEMO.
+6. Semak execution-timing.jsonl untuk commandFetchMs, leaseRefreshMs, connectorToMailboxMs dan handoffToAckMs.
+
+Fast V1: sambungan HTTPS berulang guna apabila tiada proxy, long poll maksimum idle 1.5s dan wake-on-write; tidak tunggu masa idle jika arahan tersedia.
+SOP Pine TF1 HEMA3 Live dan TF3 standalone, EA 2.64 SL basket -25 USD dan StepLock tidak berubah.
+Jangan jalankan dua connector pada akaun yang sama. Tiada jaminan kelajuan broker atau fill.
