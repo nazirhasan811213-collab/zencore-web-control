@@ -1585,7 +1585,7 @@ function createAutoTradeService(options = {}) {
   async function nextCommand(rawToken, waitMs = 0) {
     const pod = await authenticatePod(rawToken);
     if (!pod) throw serviceError('INVALID_POD_TOKEN', 'Secure Pod tidak dibenarkan.', 401);
-    const waiter = prepareWait(commandWaiters, pod.id, Math.min(waitMs, 500));
+    const waiter = prepareWait(commandWaiters, pod.id, Math.min(waitMs, 1500));
     let command;
     try {
       command = await store.nextCommandForPod(pod.id, now());
