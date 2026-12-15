@@ -1,5 +1,5 @@
 //@version=6
-indicator('ZenCore TF3 Native Solid Entry V7.18 SOLID Asal - XAUUSD + BTCUSD StepLock TP1-TP5', dynamic_requests=true, max_bars_back=650, overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=200)
+indicator('ZenCore TF3 Entry V7.1 Confirmed Close - XAUUSD + BTCUSD StepLock TP1-TP5', dynamic_requests=true, max_bars_back=650, overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=200)
 
 // Native calculations below are the ONLY source of chart and webhook values.
 zc24_group = "ZenCore TF3 Web Feed"
@@ -1160,10 +1160,10 @@ if curr_active and curr_triggered
             else if is_in_profit and wt1 < wt2 and close < basis and (zc_pair_sop or is_hema_bear)
                 current_condition := 1
 
-        if zc_pair_sop and current_condition == 1 and max_alert_level == 0 and TRADE_MODEL_ON and tradeMode == "Scalping" and not na(zc_native_setup)
+        if zc_pair_sop and current_condition == 1 and max_alert_level == 0 and TRADE_MODEL_ON and tradeMode == "Scalping" and not na(zc_native_setup) and barstate.isconfirmed and (curr_isBuy ? is_hema_bull and close > open : is_hema_bear and close < open)
             zc_gold_solid_tick := true
 
-        if current_condition > max_alert_level and barstate.isconfirmed
+        if current_condition > max_alert_level and barstate.isconfirmed and (not zc_pair_sop or current_condition != 1 or zc_gold_solid_tick)
             if current_condition == 3
                 zc_close_all_pulse := true
                 float pips_diff = (curr_isBuy ? (close - curr_entry) : (curr_entry - close)) / syminfo.mintick
@@ -1741,7 +1741,7 @@ bool zc_sop_qualified = zs_pass and barstate.isconfirmed and draft_plan_ok and z
 // Use native SOLID qualification on supported pairs; historical reference stays bar-based.
 bool zc_gold_initial = zc_pair_sop and zc_cycle_kind == "INITIAL"
 bool zc_gold_solid_now = zc_gold_initial and zc_hold_new_source
-bool zc_gold_immediate = zc_gold_solid_now and draft_plan_ok and zc_hold_active and na(zc_seq_completed) and zc24_tf1
+bool zc_gold_immediate = zc_gold_solid_now and zc_sop_qualified and (zc24_buy ? close > open : close < open)
 bool zc_hold_qualify = zc_gold_initial ? zc_gold_immediate : (zc_entry_sop_allowed and zc_sop_qualified)
 if zc_hold_qualify
     zn_event_rest_at := zc_cycle_kind == "FOLLOWUP" ? zn_rest_at : na
@@ -2007,8 +2007,8 @@ if not na(zc24_setup_at) and (na(zc24_retry_setup) or zc24_retry_setup != zc24_s
 bool zc24_entry_window = not na(zc_seq_completed) and zc_seq_now-zc_seq_completed >= 0 and zc_seq_now-zc_seq_completed <= 60000 and zc24_ready
 bool zc24_retry_due = zc24_entry_attempts == 0 or (zc24_entry_attempts == 1 ? timenow-zc24_entry_last_sent >= 8000 : timenow-zc24_entry_last_sent >= 12000)
 bool zc24_event_allowed = zc24_ready and zc24_entry_window and (not zc24_bootstrap or (zc_gold_initial and zc_hold_qualify)) and not na(zc24_setup_at) and (na(zc24_suppressed_setup) or zc24_suppressed_setup != zc24_setup_at)
-bool zc24_tick_event = barstate.isrealtime and zc_gold_initial and zc_gold_solid_tick and zc_hold_qualify and zc24_event_allowed
-bool zc24_event = not zc_gold_initial and barstate.isconfirmed and zc24_event_allowed and zc24_entry_attempts < 3 and zc24_retry_due
+bool zc24_tick_event = false // V7.1 restore: never authorize an intrabar order.
+bool zc24_event = barstate.isconfirmed and zc24_event_allowed and zc24_entry_attempts < 3 and zc24_retry_due
 string zc_tick_meta = zc24_tick_event ? "{\"setupAt\":" + f_int(zc_pulse_setup) + ",\"trigger\":\"NATIVE_SOLID_ORIGINAL_ENTRY_V1\"}" : "null"
 string zc24_protection = str.tostring(zc24_setup_at) + "|" + zc24_exit_stage + "|" + zc24_exit_action + "|" + str.tostring(zc24_lock_stage) + "|" + str.tostring(xc_half_bar) + "|" + f_bool(zc_hold_active)
 string zc24_hema_json = "{\"version\":\"HEMA1_LIVE_V1\",\"tf1\":{\"fast\":" + f_num(he1) + ",\"slow\":" + f_num(he2) + ",\"fastPreviousBar\":" + f_num(he1[1]) + ",\"slowPreviousBar\":" + f_num(he2[1]) + "}}"
@@ -2026,7 +2026,7 @@ string zn_reentry_proof = "{\"version\":\"CLOSED_PAUSE_RESUME_V2\",\"parentQuali
 string zn_solid_evidence = "{\"version\":\"NATIVE_SOLID_LABEL_V1\",\"barTime\":"+f_int(time)+",\"basis\":"+f_num(basis)+",\"rsi\":"+f_num(rsi_val)+",\"pulse\":"+f_bool(zc_seq_pulse)+"}"
 string zn_yellow_evidence = "{\"version\":\"BJ_OPPOSITE_YELLOW_V1\",\"barTime\":"+f_int(time)+",\"fast\":"+f_num(v2_anT3Average)+",\"slow\":"+f_num(v2_nT3Average)+",\"close\":"+f_num(close)+",\"confirmed\":"+f_bool(barstate.isconfirmed)+"}"
 string zc24_chart_color = na(final_chart_color) ? "null" : "[" + f_num(color.r(final_chart_color)) + "," + f_num(color.g(final_chart_color)) + "," + f_num(color.b(final_chart_color)) + "," + f_num(color.t(final_chart_color)) + "]"
-string zc24_meta_json = "{\"chartVisual\":{\"barColor\":"+zc24_chart_color+"},\"solidEntryTick\":"+zc_tick_meta+",\"yellowExit\":"+zn_yellow_evidence+",\"nativeSolid\":"+zn_solid_evidence+",\"entryCandleVersion\":\"TF1_NATIVE_CANDLE_DIRECTION_V1\",\"decisionTimingVersion\":\"TF1_BAR_CLOSE_V1\",\"decisionBarCloseAt\":" + str.tostring(time_close) + ",\"entryRuleVersion\":\"TF1_SOLID_RIBBON_V1\",\"scriptRevision\":\"TF3-NATIVE-SOLID-V7.18-ORIGINAL\",\"entryPolicyVersion\":\"PINE_NATIVE_SOLID_ENTRY_V7\",\"riskPlanVersion\":"+f_quote(zc_fixed_gold ? "TF3_XAU_FIXED_450_200_400_600_800_1000_V1" : zc_btc ? "BTC_ATR_STEPLOCK_V2" : "TF1_PINE_ATR8_SL4_TP150_250_350_CAPS_V3")+",\"exitLockVersion\":"+f_quote(zc_fixed_gold ? "TF3_XAU_FIXED_STEPLOCK_V1" : zc_btc ? "BTC_ATR_STEPLOCK_V2" : "PINE_STEPLOCK_150_TP3_PLUS3_V1")+",\"entryDeliveryVersion\":\"FIXED_EVENT_RETRY_V1\",\"solidStateReason\":" + f_quote(zc_hold_reason) + ",\"entryAttempt\":" + str.tostring(zc24_entry_attempts+1) + ",\"reentryPolicyVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"lifecycleVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"cycleKind\":"+f_quote(zc_cycle_kind)+",\"sourceSetupAt\":"+f_int(zc_source_setup_at)+",\"reentryContext\":"+zn_reentry_proof+",\"planMode\":" + f_quote(zc_seq_plan_mode) + ",\"nativeExitAll\":" + f_bool(zc_close_all_pulse or zc_partial_pulse) + ",\"solidSide\":" + f_quote(zc_seq_side) + ",\"solidAtTrigger\":{\"passed\":" + f_int(zc80_trigger_passed) + ",\"hema40\":" + f_bool(zc80_trigger_hema40) + "},\"solidHoldActive\":" + f_bool(zc_hold_active) + ",\"solidClosedAt\":" + f_int(zc_hold_closed_at) + ",\"atrPeriod\":" + str.tostring(zc_btc ? btcRiskAtrPeriod : 8) + ",\"riskTick\":" + f_num(syminfo.mintick) + ",\"riskAtrReference\":" + f_num(zc_seq_risk) + ",\"solidEligible\":" + f_bool(zc80_eligible) + ",\"solidTriggeredAt\":" + f_int(zc_seq_trigger) + ",\"sourceEntry\":" + f_num(zc_seq_source) + ",\"completedAt\":" + f_int(zc_seq_completed) + ",\"completionPrice\":" + f_num(zc_seq_entry) + ",\"entryEvent\":" + f_bool(zc24_event) + ",\"entryAuthorizedAt\":" + (zc24_event or zc24_tick_event ? str.tostring(zc_seq_completed) : "null") + ",\"setupAt\":" + f_int(zc_seq_bar) + ",\"dashboardAi\":" + zc_seq_ai + "}"
+string zc24_meta_json = "{\"chartVisual\":{\"barColor\":"+zc24_chart_color+"},\"solidEntryTick\":"+zc_tick_meta+",\"yellowExit\":"+zn_yellow_evidence+",\"nativeSolid\":"+zn_solid_evidence+",\"entryCandleVersion\":\"TF1_NATIVE_CANDLE_DIRECTION_V1\",\"decisionTimingVersion\":\"TF1_BAR_CLOSE_V1\",\"decisionBarCloseAt\":" + str.tostring(time_close) + ",\"entryRuleVersion\":\"TF1_SOLID_RIBBON_V1\",\"scriptRevision\":\"TF3-NATIVE-SOLID-V7.1-RESTORE-CLOSE\",\"entryPolicyVersion\":\"PINE_NATIVE_SOLID_ENTRY_V7\",\"riskPlanVersion\":"+f_quote(zc_fixed_gold ? "TF3_XAU_FIXED_450_200_400_600_800_1000_V1" : zc_btc ? "BTC_ATR_STEPLOCK_V2" : "TF1_PINE_ATR8_SL4_TP150_250_350_CAPS_V3")+",\"exitLockVersion\":"+f_quote(zc_fixed_gold ? "TF3_XAU_FIXED_STEPLOCK_V1" : zc_btc ? "BTC_ATR_STEPLOCK_V2" : "PINE_STEPLOCK_150_TP3_PLUS3_V1")+",\"entryDeliveryVersion\":\"FIXED_EVENT_RETRY_V1\",\"solidStateReason\":" + f_quote(zc_hold_reason) + ",\"entryAttempt\":" + str.tostring(zc24_entry_attempts+1) + ",\"reentryPolicyVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"lifecycleVersion\":\"CLOSED_PAUSE_RESUME_V2\",\"cycleKind\":"+f_quote(zc_cycle_kind)+",\"sourceSetupAt\":"+f_int(zc_source_setup_at)+",\"reentryContext\":"+zn_reentry_proof+",\"planMode\":" + f_quote(zc_seq_plan_mode) + ",\"nativeExitAll\":" + f_bool(zc_close_all_pulse or zc_partial_pulse) + ",\"solidSide\":" + f_quote(zc_seq_side) + ",\"solidAtTrigger\":{\"passed\":" + f_int(zc80_trigger_passed) + ",\"hema40\":" + f_bool(zc80_trigger_hema40) + "},\"solidHoldActive\":" + f_bool(zc_hold_active) + ",\"solidClosedAt\":" + f_int(zc_hold_closed_at) + ",\"atrPeriod\":" + str.tostring(zc_btc ? btcRiskAtrPeriod : 8) + ",\"riskTick\":" + f_num(syminfo.mintick) + ",\"riskAtrReference\":" + f_num(zc_seq_risk) + ",\"solidEligible\":" + f_bool(zc80_eligible) + ",\"solidTriggeredAt\":" + f_int(zc_seq_trigger) + ",\"sourceEntry\":" + f_num(zc_seq_source) + ",\"completedAt\":" + f_int(zc_seq_completed) + ",\"completionPrice\":" + f_num(zc_seq_entry) + ",\"entryEvent\":" + f_bool(zc24_event) + ",\"entryAuthorizedAt\":" + (zc24_event or zc24_tick_event ? str.tostring(zc_seq_completed) : "null") + ",\"setupAt\":" + f_int(zc_seq_bar) + ",\"dashboardAi\":" + zc_seq_ai + "}"
 
 string[] zc24_parts = array.new_string()
 array.push(zc24_parts, f_quote(zc24_signal_symbol))
