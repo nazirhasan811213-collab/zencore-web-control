@@ -1,11 +1,11 @@
 #property strict
 #ifndef ZENCORE_SPLIT_ROLE
  #define ZENCORE_SPLIT_ROLE 0
- #define ZENCORE_RELEASE "2.63"
- #property version "2.63"
+ #define ZENCORE_RELEASE "2.64"
+ #property version "2.64"
 #else
- #define ZENCORE_RELEASE "2.63"
- #property version "2.63"
+ #define ZENCORE_RELEASE "2.64"
+ #property version "2.64"
 #endif
 #property description "ZenCore local executor: no WebRequest, DLL or Python API. REAL and DEMO."
 #include <Trade/Trade.mqh>
@@ -436,7 +436,7 @@ bool BasketMarked(ulong ticket){
  // A corrupted record must never fall back to the old price StepLock.
  return FileIsExist(channel+"\\"+BasketStateName(symbol,comment,side),FILE_COMMON);
 }
-bool BasketProfitAt(ulong &tickets[],string symbol,bool buy,double quote,double booked,double &pnl){
+bool BasketProfitAt(ulong &tickets[],string symbol,bool buy,double quote,double booked,double &pnl,double projectedLot=0,double projectedFill=0){
  pnl=booked;
  for(int i=0;i<ArraySize(tickets);i++){
   if(!PositionSelectByTicket(tickets[i]))return false;
@@ -445,42 +445,88 @@ bool BasketProfitAt(ulong &tickets[],string symbol,bool buy,double quote,double 
       PositionGetDouble(POSITION_PRICE_OPEN),quote,value))return false;
   pnl+=value+PositionGetDouble(POSITION_SWAP);
  }
+ if(projectedLot>0){
+  double value=0;
+  if(projectedFill<=0 || !OrderCalcProfit(buy?ORDER_TYPE_BUY:ORDER_TYPE_SELL,symbol,projectedLot,projectedFill,quote,value))return false;
+  pnl+=value;
+ }
  return MathIsValidNumber(pnl);
 }
-// Shared broker SL is a backup estimate; the synthetic cash floor is authoritative.
-void BasketBrokerGuard(ulong &tickets[],string symbol,bool buy,double floor,double booked){
- MqlTick q;if(!SymbolInfoTick(symbol,q))return;
+// Solve the live cash floor including an optional NEXT layer; never use the Pine price SL.
+bool BasketGuardPrice(ulong &tickets[],string symbol,bool buy,double floor,double booked,double &target,double projectedLot=0,double projectedFill=0){
+ target=0;
+ MqlTick q;if(!SymbolInfoTick(symbol,q))return false;
  double now=buy?q.bid:q.ask,unit=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
- if(now<=0 || unit<=0)return;
- double nowP;if(!BasketProfitAt(tickets,symbol,buy,now,booked,nowP) || nowP<=floor)return;
+ if(now<=0 || unit<=0)return false;
+ double nowP;if(!BasketProfitAt(tickets,symbol,buy,now,booked,nowP,projectedLot,projectedFill) || nowP<=floor)return false;
  double step=unit,edge=now,edgeP=nowP;
  for(int k=0;k<48 && edgeP>floor;k++){
   edge=buy?MathMax(unit,now-step):now+step;
-  if(!BasketProfitAt(tickets,symbol,buy,edge,booked,edgeP))return;
-  if(buy && edge<=unit && edgeP>floor)return;
+  if(!BasketProfitAt(tickets,symbol,buy,edge,booked,edgeP,projectedLot,projectedFill))return false;
+  if(buy && edge<=unit && edgeP>floor)return false;
   step*=2;
  }
- if(edgeP>floor)return;
+ if(edgeP>floor)return false;
  double safe=now,unsafe=edge;
  for(int i=0;i<48;i++){
   double mid=(safe+unsafe)*0.5,p=0;
-  if(!BasketProfitAt(tickets,symbol,buy,mid,booked,p))return;
+  if(!BasketProfitAt(tickets,symbol,buy,mid,booked,p,projectedLot,projectedFill))return false;
   if(p>=floor)safe=mid;else unsafe=mid;
  }
- double target=Price(symbol,(buy?MathCeil(safe/unit-1e-8):MathFloor(safe/unit+1e-8))*unit);
+ target=Price(symbol,(buy?MathCeil(safe/unit-1e-8):MathFloor(safe/unit+1e-8))*unit);
  double distance=MathMax(SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL),SymbolInfoInteger(symbol,SYMBOL_TRADE_FREEZE_LEVEL))*SymbolInfoDouble(symbol,SYMBOL_POINT);
- if(target<=0 || (buy?target>=q.bid-distance:target<=q.ask+distance))return;
+ if(target<=0 || (buy?target>=q.bid-distance:target<=q.ask+distance))return false;
+ return true;
+}
+// Shared broker SL is a backup estimate; the synthetic cash floor is authoritative.
+bool BasketBrokerGuard(ulong &tickets[],string symbol,bool buy,double floor,double booked,bool strict=false){
+ double target=0; if(!BasketGuardPrice(tickets,symbol,buy,floor,booked,target))return false;
+ double unit=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);bool ok=true;
  for(int i=0;i<ArraySize(tickets);i++){
-  if(!PositionSelectByTicket(tickets[i]))continue;
+  if(!PositionSelectByTicket(tickets[i])){ok=false;continue;}
   if(MathAbs(PositionGetDouble(POSITION_SL)-target)<unit*0.5 && PositionGetDouble(POSITION_TP)==0)continue;
-  if(!ProtectionAttemptAllowed(tickets[i]))continue;
+  if(!strict && !ProtectionAttemptAllowed(tickets[i])){ok=false;continue;}
   trade.SetExpertMagicNumber(MAGIC);
-  if(!trade.PositionModify(tickets[i],target,0) || !BrokerDone())
-   Print("ZenCore BASKET_BROKER_GUARD_PENDING ticket=",tickets[i]);
+  if(!trade.PositionModify(tickets[i],target,0) || !BrokerDone()){
+   ok=false;Print("ZenCore BASKET_BROKER_GUARD_PENDING ticket=",tickets[i]," target=",Num(target)," floor=",Num(floor));
+  }
  }
+ return ok;
+}
+// Include booked commission/swap/fees and any already-closed member, exactly once.
+bool BasketBooked(string members,double &booked,bool &brokerStopTriggered){
+ booked=0;brokerStopTriggered=false;
+ if(members=="")return true;
+ string ids[];int count=StringSplit(members,124,ids);
+ for(int i=0;i<count;i++){
+  long id=StringToInteger(ids[i]);if(id<=0 || !HistorySelectByPosition((ulong)id))return false;
+  for(int j=0;j<HistoryDealsTotal();j++){
+   ulong deal=HistoryDealGetTicket(j);if(deal==0)return false;
+   if(HistoryDealGetInteger(deal,DEAL_REASON)==DEAL_REASON_SL && HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN)brokerStopTriggered=true;
+   booked+=HistoryDealGetDouble(deal,DEAL_PROFIT)+HistoryDealGetDouble(deal,DEAL_SWAP)+
+           HistoryDealGetDouble(deal,DEAL_COMMISSION)+HistoryDealGetDouble(deal,DEAL_FEE);
+  }
+ }
+ return MathIsValidNumber(booked);
+}
+// Initial broker stop is derived from current members plus the next quoted fill,
+// not a per-layer allocation or a legacy fixed price stop.
+bool BasketInitialGuard(string symbol,string comment,long side,double lot,double quote,double &target){
+ string name=BasketStateName(symbol,comment,side),members="";
+ double floor=-25,booked=0;bool closing=false,brokerStopped=false;
+ if(lot<=0 || !BasketRead(name,symbol,comment,side,floor,closing,members) || closing)return false;
+ ulong tickets[];
+ for(int i=PositionsTotal()-1;i>=0;i--){
+  ulong t=PositionGetTicket(i);if(!BasketOwn(t,symbol,comment,side))continue;
+  int n=ArraySize(tickets);ArrayResize(tickets,n+1);tickets[n]=t;
+  string id=(string)PositionGetInteger(POSITION_IDENTIFIER);
+  if(StringFind("|"+members+"|","|"+id+"|")<0)members+=(members==""?"":"|")+id;
+ }
+ if(!BasketBooked(members,booked,brokerStopped) || brokerStopped)return false;
+ return BasketGuardPrice(tickets,symbol,side==POSITION_TYPE_BUY,floor,booked,target,lot,quote);
 }
 // Returns true when the basket is closing/unavailable; callers must not add layers.
-bool ManageCashBasketUnlocked(string symbol,string comment,long side,bool updateBroker){
+bool ManageCashBasketUnlocked(string symbol,string comment,long side,bool updateBroker,bool strictGuard,bool advance){
  string name=BasketStateName(symbol,comment,side),members="";
  double floor=-25;bool closing=false;
  if(!BasketRead(name,symbol,comment,side,floor,closing,members)){
@@ -500,20 +546,13 @@ bool ManageCashBasketUnlocked(string symbol,string comment,long side,bool update
  if(members!=previousMembers && !BasketWrite(name,symbol,comment,side,floor,closing,members)){
   Print("ZenCore BASKET_MEMBERS_SAVE_FAILED ",name);return true;
  }
- string ids[];int count=StringSplit(members,124,ids);double booked=0;bool brokerStopTriggered=false;
- for(int i=0;i<count;i++){
-  long id=StringToInteger(ids[i]);if(id<=0 || !HistorySelectByPosition((ulong)id))return true;
-  for(int j=0;j<HistoryDealsTotal();j++){
-   ulong deal=HistoryDealGetTicket(j);if(deal==0)return true;
-   if(HistoryDealGetInteger(deal,DEAL_REASON)==DEAL_REASON_SL && HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN)brokerStopTriggered=true;
-   booked+=HistoryDealGetDouble(deal,DEAL_PROFIT)+HistoryDealGetDouble(deal,DEAL_SWAP)+
-           HistoryDealGetDouble(deal,DEAL_COMMISSION)+HistoryDealGetDouble(deal,DEAL_FEE);
-  }
- }
+ double booked=0;bool brokerStopTriggered=false;
+ if(!BasketBooked(members,booked,brokerStopTriggered))return true;
  double pnl=floating+booked;
  if(!MathIsValidNumber(pnl))return true;
- double next=CashBasketFloor(pnl,floor);
+ double next=advance?CashBasketFloor(pnl,floor):floor;
  bool mustClose=closing || brokerStopTriggered || pnl<=floor;
+ bool newlyClosing=mustClose && !closing;
  if(next!=floor || mustClose!=closing){
   if(!BasketWrite(name,symbol,comment,side,next,mustClose,members)){
    Print("ZenCore BASKET_LOCK_SAVE_FAILED ",name);
@@ -524,6 +563,7 @@ bool ManageCashBasketUnlocked(string symbol,string comment,long side,bool update
   floor=next;closing=mustClose;
  }
  if(closing){
+  if(newlyClosing)Print("ZenCore CASH_BASKET_EXIT reason=",brokerStopTriggered?"BROKER_SL":pnl<=floor?"CASH_FLOOR":"CLOSE_LATCH"," floor=",Num(floor)," pnl=",Num(pnl)," setup=",comment);
   for(int i=0;i<ArraySize(tickets);i++){
    ulong t=tickets[i];if(!BasketOwn(t,symbol,comment,side))continue;
    if(ProtectionAttemptAllowed(t) && !CloseTicket(t,PositionGetDouble(POSITION_VOLUME)))
@@ -531,15 +571,18 @@ bool ManageCashBasketUnlocked(string symbol,string comment,long side,bool update
   }
   return true;
  }
- if(updateBroker)BasketBrokerGuard(tickets,symbol,side==POSITION_TYPE_BUY,floor,booked);
+ if(updateBroker && !BasketBrokerGuard(tickets,symbol,side==POSITION_TYPE_BUY,floor,booked,strictGuard) && strictGuard){
+  Print("ZenCore CASH_BASKET_GUARD_NOT_CONFIRMED floor=",Num(floor)," setup=",comment);
+  return true; // Stop adding exposure until the actual common guard is confirmed.
+ }
  return false;
 }
 // Serialize updates between the main owner and a secondary entry chart.
-bool ManageCashBasket(string symbol,string comment,long side,bool updateBroker=true){
+bool ManageCashBasket(string symbol,string comment,long side,bool updateBroker=true,bool strictGuard=false,bool advance=true){
  string mutex=channel+"\\"+BasketStateName(symbol,comment,side)+".lck";
  int handle=FileOpen(mutex,FILE_READ|FILE_WRITE|FILE_BIN|FILE_COMMON);
  if(handle==INVALID_HANDLE)return true;
- bool stopped=ManageCashBasketUnlocked(symbol,comment,side,updateBroker);
+ bool stopped=ManageCashBasketUnlocked(symbol,comment,side,updateBroker,strictGuard,advance);
  FileClose(handle);
  return stopped;
 }
@@ -757,7 +800,7 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
   }else if(!splitContinuation)return RejectEntry("CASH_BASKET_REPLAY");
  }
  for(int i=0;i<layers;i++){
-  if(cashBasket && (i>0 || splitContinuation) && ManageCashBasket(symbol,orderComment,basketSide,false))
+  if(cashBasket && (i>0 || splitContinuation) && ManageCashBasket(symbol,orderComment,basketSide,false,false,false))
    return RejectEntry("CASH_BASKET_STOPPED");
   int quoteRetries=0,brokerRetries=0;
   while(true){
@@ -778,7 +821,7 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
     }
     if(directEntry && !PineEntryGapAllowed(c,quote,entry))return RejectEntry(i>0?"PARTIAL_PINE_ENTRY_GAP_4USD":"PINE_ENTRY_GAP_4USD");
     if(!directEntry && guardedTf2 && !Tf2EntryPriceAllowed(buy,quote,tp1))return RejectEntry(i>0?"TF2_PARTIAL_ENTRY_PAST_TP1":"TF2_ENTRY_PAST_TP1");
-    if(!cashLayer){
+    if(!cashLayer && !cashBasket){
      sl=Price(symbol,ExecutionStop(buy,quote,stopDistance,entryTickSize));
      double quoteRisk=buy?quote-sl:sl-quote;
      if(sl<=0 || quoteRisk<=0 || quoteRisk>stopDistance+1e-8)return RejectEntry("EXECUTION_SL_INVALID");
@@ -791,6 +834,8 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
      return RejectEntry(i>0?"SETUP_PARTIAL":"BTC_PIP_TARGET_INVALID");
    }
    double initialSl=fillAnchor?Price(symbol,(buy?tick.ask:tick.bid)+(buy?-1:1)*.75*riskAtr):sl;
+   if(cashBasket && !BasketInitialGuard(symbol,orderComment,basketSide,lot,buy?tick.ask:tick.bid,initialSl))
+    return RejectEntry("CASH_BASKET_INITIAL_GUARD_UNAVAILABLE");
    double initialTp=0;
    if(cashLayer && !CashLayerLevels(symbol,buy,lot,buy?tick.ask:tick.bid,initialSl,initialTp))
     return RejectEntry(i>0?"SETUP_PARTIAL":"CASH_LAYER_LEVELS_UNAVAILABLE");
@@ -805,7 +850,7 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
         (ulong)PositionGetInteger(POSITION_MAGIC)!=entryScope ||
         (PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY)!=buy)) ||
        (!hasPosition && netPositionId!=0))return RejectEntry("NETTING_POSITION_CONFLICT");
-    if(hasPosition){
+    if(hasPosition && !cashBasket){
      // Preserve the existing stop while the broker adds this layer.
      double existingSl=PositionGetDouble(POSITION_SL);
      if(existingSl>0)initialSl=existingSl;
@@ -867,7 +912,7 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
     if(partial)return RejectEntry("SETUP_PARTIAL");
     continue;
    }
-   double safeSl=Price(symbol,ExecutionStop(buy,fill,stopDistance,entryTickSize));
+   double safeSl=cashBasket?currentSl:Price(symbol,ExecutionStop(buy,fill,stopDistance,entryTickSize));
    double t1=0,t2=0,t3=0,lockTrigger=0;
    bool targetsReady=true;
    if(btcPip)targetsReady=BtcPipTargets(symbol,buy,fill,t1,t2,t3,lockTrigger);
@@ -883,11 +928,11 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
    }
    double fillRisk=buy?fill-safeSl:safeSl-fill;
    bool protectedFill=targetsReady && (!guardedTf2 || directEntry || Tf2EntryPriceAllowed(buy,fill,tp1)) &&
-     safeSl>0 && fillRisk>0 && fillRisk<=stopDistance+1e-8;
+     safeSl>0 && (cashBasket || (fillRisk>0 && fillRisk<=stopDistance+1e-8));
    // Keep the previous plan on disk until the new broker stop is confirmed.
    bool stopChanged=false;
    double brokerSl=splitContinuation && addingNetLayer && currentSl>0?(buy?MathMax(safeSl,currentSl):MathMin(safeSl,currentSl)):safeSl;
-   if(protectedFill && MathAbs(brokerSl-currentSl)>1e-8){
+   if(protectedFill && !cashBasket && MathAbs(brokerSl-currentSl)>1e-8){
     stopChanged=trade.PositionModify(filledTicket,brokerSl,0) && BrokerDone();
     protectedFill=stopChanged;
    }
@@ -904,7 +949,7 @@ bool Entry(string c,string symbol,string side,double lot,int layers,double entry
     netVolume+=filledVolume;
    }
   }
-  if(cashBasket && ManageCashBasket(symbol,orderComment,basketSide,i==layers-1 || partial))
+  if(cashBasket && ManageCashBasket(symbol,orderComment,basketSide,true,true,i==layers-1 || partial))
    return RejectEntry("CASH_BASKET_STOPPED_OR_PENDING");
   PulseEntryHeartbeat(lastPulse);
   if(partial)return RejectEntry("SETUP_PARTIAL");

@@ -50,8 +50,9 @@ constexpr int POSITION_TYPE_SELL=1, ACCOUNT_CURRENCY=10001;
 bool EnableCashBasketStepLock=false; // legacy entry route is regression-tested separately
 string AccountInfoString(int){return "USD";}
 string BasketStateName(string,string,long){return "";}
+bool BasketInitialGuard(string,string,long,double,double,double &){assert(false);return false;}
 bool BasketWrite(string,string,string,long,double,bool,string){assert(false);return false;}
-bool ManageCashBasket(string,string,long,bool=true){assert(false);return true;}
+bool ManageCashBasket(string,string,long,bool=true,bool=false,bool=true){assert(false);return true;}
 std::map<string,string> files, fields;
 bool FileIsExist(string path,int){return files.count(path)>0;}
 bool FileDelete(string path,int){return files.erase(path)>0;}

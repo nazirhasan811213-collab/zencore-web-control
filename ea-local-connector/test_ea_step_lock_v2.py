@@ -41,7 +41,7 @@ bool CashLayerPosition(){return cashLayer;}
 // Legacy-position regression: basket-marked positions are covered separately.
 bool BasketMarked(ulong){return false;}
 string BasketStateName(string,string,long){return "";}
-bool ManageCashBasket(string,string,long,bool=true){assert(false);return true;}
+bool ManageCashBasket(string,string,long,bool=true,bool=false,bool=true){assert(false);return true;}
 int side=0;double quote=101.2,oldSl=99,positionVolume=.01;ulong clockMs=1000;
 std::map<string,string> files,fields;
 template<class T> int ArraySize(const std::vector<T>& a){return (int)a.size();}
