@@ -33,6 +33,8 @@ class RecoveryTests(unittest.TestCase):
  def test_network_errors_are_safe_and_actionable(self):
   with tempfile.TemporaryDirectory() as folder:
    runner=Runner({'channel':folder},lambda _:None)
+   # This test injects errors into the legacy/proxy urllib path.
+   runner.api._direct=False
    for path,reason,cause,stage in (
     ('/api/execution/heartbeat',socket.gaierror('private'),'DNS','CLOUD_HEARTBEAT'),
     ('/api/execution/commands/next?wait=1',ssl.SSLError('private'),'TLS','COMMAND_FETCH'),
