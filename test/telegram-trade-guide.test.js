@@ -48,6 +48,7 @@ test('delivery uses short wording, deduplicates chats and skips expired or retir
  ],sent=[],statuses=[],claims=new Set();
  let batch=events.map((_,i)=>({id:i+1,event_id:i+1,user_id:'user-'+i}));
  const pool={query:async(sql,args=[])=>{
+  if(sql.startsWith("UPDATE zencore_telegram_deliveries d"))return{rows:[],rowCount:0};
   if(sql.startsWith("UPDATE zencore_telegram_deliveries SET status='sending'")){const rows=batch;batch=[];return{rows};}
   if(sql.startsWith('SELECT status,role'))return{rows:[{status:'active',role:'admin'}]};
   if(sql.startsWith('SELECT data FROM zencore_analysis_alerts'))return{rows:[{data:events[args[0]-1]}]};

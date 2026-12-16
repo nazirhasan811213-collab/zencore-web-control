@@ -61,6 +61,7 @@ test('Telegram delivery suppresses open cycles and sends once per confirmed clos
  for(const e of events){e.telegramSop.planMode='Fixed R:R';e.telegramSop.riskAtrReference=2;e.telegramPlan={entry:103,sl:101,tp1:105,tp2:107,tp3:109};}
  const claims=new Set(),sent=[],statuses=[];let batch=[];
  const pool={query:async(sql,args)=>{
+  if(sql.startsWith("UPDATE zencore_telegram_deliveries d"))return{rows:[],rowCount:0};
   if(sql.startsWith("UPDATE zencore_telegram_deliveries SET status='sending'")){const rows=batch;batch=[];return {rows};}
   if(sql.startsWith('SELECT status,role'))return {rows:[{status:'active',role:'admin'}]};
   if(sql.startsWith('SELECT data FROM zencore_analysis_alerts'))return {rows:[{data:events[args[0]-1]}]};

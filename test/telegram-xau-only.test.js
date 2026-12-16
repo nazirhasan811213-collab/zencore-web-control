@@ -11,6 +11,7 @@ test('Telegram skips queued currency alerts and delivers XAUUSD closes separatel
  ].map((e,i)=>({...e,id:i+1,time:Date.now(),message:e.symbol+' close'}));
  const statuses=[],sent=[];
  const pool={query:async(sql,args)=>{
+  if(sql.startsWith("UPDATE zencore_telegram_deliveries d"))return{rows:[],rowCount:0};
   if(sql.startsWith("UPDATE zencore_telegram_deliveries SET status='sending'"))return {rows:events.map(e=>({id:e.id,event_id:e.id,user_id:'owner'}))};
   if(sql.startsWith('SELECT status,role'))return {rows:[{status:'active',role:'client'}]};
   if(sql.startsWith('SELECT data FROM zencore_analysis_alerts'))return {rows:[{data:events.find(e=>e.id===args[0])}]};

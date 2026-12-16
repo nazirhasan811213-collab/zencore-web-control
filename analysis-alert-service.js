@@ -17,6 +17,7 @@ class AnalysisAlerts {
       CREATE TABLE IF NOT EXISTS zencore_alert_states(symbol TEXT PRIMARY KEY, data JSONB NOT NULL);
       CREATE TABLE IF NOT EXISTS zencore_analysis_alerts(id BIGSERIAL PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS zencore_telegram_deliveries(id BIGSERIAL PRIMARY KEY, event_id BIGINT REFERENCES zencore_analysis_alerts(id) ON DELETE CASCADE, user_id UUID REFERENCES zencore_users(id) ON DELETE CASCADE, status TEXT NOT NULL DEFAULT 'pending', UNIQUE(event_id,user_id));
+      ALTER TABLE zencore_telegram_deliveries ADD COLUMN IF NOT EXISTS delivery_updated_at TIMESTAMPTZ;
       CREATE TABLE IF NOT EXISTS zencore_notification_keys(notification_key TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS zencore_telegram_signal_claims(notification_key TEXT NOT NULL, chat_id TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(notification_key,chat_id));
       CREATE TABLE IF NOT EXISTS zencore_telegram_chat_claims(event_id BIGINT REFERENCES zencore_analysis_alerts(id) ON DELETE CASCADE, chat_id TEXT NOT NULL, PRIMARY KEY(event_id,chat_id));
@@ -101,7 +102,7 @@ class AnalysisAlerts {
     if(!this.token) throw fail('Telegram belum dikonfigurasi oleh pentadbir.');
     let r,j;
     try { r=await this.fetch(`https://api.telegram.org/bot${this.token}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chat,text}),signal:AbortSignal.timeout(8000)}); j=await r.json(); }
-    catch {throw fail('Telegram tidak dapat dihubungi. Cuba lagi.');}
+    catch {throw Object.assign(fail('Telegram tidak dapat dihubungi. Cuba lagi.'),{deliveryUnknown:true});}
     if(!r.ok || !j.ok) throw fail('Telegram gagal dihantar. Semak ID dan tekan Start pada bot ZenCore.');
   }
   async requestCode(user) {
@@ -232,16 +233,32 @@ class AnalysisAlerts {
   async deliver() {
     if(/^(1|true|yes|on)$/i.test(process.env.ZENCORE_ANALYSIS_SIGNALS_PAUSED||'')){
       // Discard pending trading notices, never replay them after maintenance.
-      if(this.pool)await this.pool.query("UPDATE zencore_telegram_deliveries SET status='skipped' WHERE status='pending'");
+      if(this.pool)await this.pool.query("UPDATE zencore_telegram_deliveries SET status='skipped',delivery_updated_at=NOW() WHERE status='pending'");
       return;
     }
     if(this.delivering){this.deliveryRequested=true;return;}this.delivering=true;
     try{
+      // Interrupted sends are ambiguous: preserve the record, never resend it.
+      // Expire only genuinely old claims; the three-minute lease exceeds the
+      // ten-message batch's maximum Telegram HTTP wait (10 x 8 seconds).
+      if(!this.lastDeliveryRecovery||Date.now()-this.lastDeliveryRecovery>=30000){
+        const recovered=await this.pool.query(`UPDATE zencore_telegram_deliveries d
+          SET status='unknown',delivery_updated_at=NOW()
+          FROM zencore_analysis_alerts a
+          WHERE d.event_id=a.id AND d.status='sending'
+            AND COALESCE(d.delivery_updated_at,a.created_at)<NOW()-INTERVAL '3 minutes'`);
+        const expired=await this.pool.query(`UPDATE zencore_telegram_deliveries d
+          SET status='skipped',delivery_updated_at=NOW()
+          FROM zencore_analysis_alerts a
+          WHERE d.event_id=a.id AND d.status='pending' AND a.created_at<NOW()-INTERVAL '3 minutes'`);
+        this.lastDeliveryRecovery=Date.now();
+        if(recovered.rowCount||expired.rowCount)console.log('Analysis Telegram queue recovery:',JSON.stringify({unknown:recovered.rowCount||0,expired:expired.rowCount||0}));
+      }
       // Claim once before sending: never duplicate an ambiguous Telegram timeout.
       let rows;
       do {
       this.deliveryRequested=false;
-      rows=(await this.pool.query(`UPDATE zencore_telegram_deliveries SET status='sending' WHERE id IN
+      rows=(await this.pool.query(`UPDATE zencore_telegram_deliveries SET status='sending',delivery_updated_at=NOW() WHERE id IN
         (SELECT id FROM zencore_telegram_deliveries WHERE status='pending' ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED) RETURNING *`)).rows;
       for(const row of rows){
         let status='skipped';
@@ -260,18 +277,18 @@ class AnalysisAlerts {
             // later executed setup has itself been confirmed fully closed.
             if(e.kind==='ENTRY'&&['1','3','15'].includes(e.timeframe)&&e.telegramSop?.cycleKind==='FOLLOWUP'&&(['TF1_BROKER_CLOSE_CYCLES_V1'].includes(e.telegramSop?.reentryPolicyVersion)||e.telegramSop?.lifecycleVersion==='CLOSED_PAUSE_RESUME_V2')){
               const cycle=this.reentryAllowed&&await this.reentryAllowed(row.user_id,e);
-              if(!cycle?.allowed||!cycle.cycleKey){await this.pool.query('UPDATE zencore_telegram_deliveries SET status=$2 WHERE id=$1',[row.id,'skipped']);continue;}
+              if(!cycle?.allowed||!cycle.cycleKey){await this.pool.query('UPDATE zencore_telegram_deliveries SET status=$2,delivery_updated_at=NOW() WHERE id=$1 AND status=\'sending\'',[row.id,'skipped']);continue;}
               stableKey=notificationKey({...e,brokerCycle:cycle.cycleKey});
             }
             const claim=await this.pool.query('INSERT INTO zencore_telegram_chat_claims(event_id,chat_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING event_id',[row.event_id,p.telegramId]);
             if(claim.rows.length){
               const stableClaim=await this.pool.query('INSERT INTO zencore_telegram_signal_claims(notification_key,chat_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING notification_key',[stableKey,p.telegramId]);
-              if(!stableClaim.rows.length){await this.pool.query('UPDATE zencore_telegram_deliveries SET status=$2 WHERE id=$1',[row.id,'skipped']);continue;}
+              if(!stableClaim.rows.length){await this.pool.query('UPDATE zencore_telegram_deliveries SET status=$2,delivery_updated_at=NOW() WHERE id=$1 AND status=\'sending\'',[row.id,'skipped']);continue;}
               await this.telegram(p.telegramId,telegramMessage({...e,id:String(row.event_id)}));status='sent';
             }
           }
-        }catch{status='failed';}
-        await this.pool.query('UPDATE zencore_telegram_deliveries SET status=$2 WHERE id=$1',[row.id,status]);
+        }catch(error){status=error?.deliveryUnknown?'unknown':'failed';}
+        await this.pool.query('UPDATE zencore_telegram_deliveries SET status=$2,delivery_updated_at=NOW() WHERE id=$1 AND status=\'sending\'',[row.id,status]);
       }
       } while(rows.length===10 || this.deliveryRequested);
     }finally{this.delivering=false;}

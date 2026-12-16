@@ -75,6 +75,7 @@ test('queued duplicate event IDs and users sharing a chat send one notification,
  const events=[e,{...e},{...e,timeframe:'15'}],claims=new Set(),sent=[],statuses=[];
  let batch=[{id:1,event_id:1,user_id:'one'},{id:2,event_id:2,user_id:'two'},{id:3,event_id:3,user_id:'one'}];
  const pool={query:async(sql,args)=>{
+  if(sql.startsWith("UPDATE zencore_telegram_deliveries d"))return{rows:[],rowCount:0};
   if(sql.startsWith("UPDATE zencore_telegram_deliveries SET status='sending'")){const rows=batch;batch=[];return {rows};}
   if(sql.startsWith('SELECT status,role'))return {rows:[{status:'active',role:'client'}]};
   if(sql.startsWith('SELECT data FROM zencore_analysis_alerts'))return {rows:[{data:events[args[0]-1]}]};
