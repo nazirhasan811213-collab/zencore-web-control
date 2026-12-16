@@ -72,3 +72,21 @@ test('TF3 and TF5 carry the Pine overlays and all signals into complete M1 group
   assert.deepEqual(Core.aggregateM1(bars,tf,'BTCUSD'),[]);
  }
 });
+
+// A closed plan stays on the lifecycle payload, but not on the TF1 chart.
+test('TF1 V7.1 ZoneFix hides closed/stale levels and restores the next qualified active BUY or SELL',()=>{
+ for(const symbol of ['XAUUSD','BTCUSD'])for(const side of ['BUY','SELL']){
+  const sign=side==='BUY'?1:-1,entry=symbol==='BTCUSD'?64000:3645,unit=symbol==='BTCUSD'?20:1.5;
+  const m={...frame(),symbol,timeframe:'1',tradeActive:true,positionExitStage:'HOLD',normal3Entry:entry,initialSl:entry-sign*unit*2,tp1:entry+sign*unit,tp2:entry+sign*unit*2,tp3:entry+sign*unit*3,
+   setupMeta:{scriptRevision:'TF1-NATIVE-SOLID-V7.1-HEMA3-LIVE',completedAt:now,solidSide:side,sourceEntry:entry-sign,exitLockVersion:symbol==='BTCUSD'?'BTC_ATR_STEPLOCK_V2':'TF1_XAU_FIXED_STEPLOCK_V5'}};
+  const original=structuredClone(m),plan=Core.planOverlay(m);
+  assert.equal(plan.side,side);assert.equal(plan.plan.entry,entry);
+  assert.equal(plan.plan.tp5,entry+sign*(symbol==='BTCUSD'?unit*5:8));
+  assert.deepEqual(m,original);
+  for(const stale of [{tradeActive:false},{tradeActive:undefined},{positionExitStage:'CLOSED'},{positionExitStage:'IDLE'},{setupMeta:{...m.setupMeta,completedAt:null}}])
+   assert.equal(Core.planOverlay({...m,...stale}),null);
+  const next={...m,normal3Entry:entry+sign*10,initialSl:m.initialSl+sign*10,tp1:m.tp1+sign*10,tp2:m.tp2+sign*10,tp3:m.tp3+sign*10,setupMeta:{...m.setupMeta,completedAt:now+60000}};
+  assert.equal(Core.planOverlay(next).plan.entry,entry+sign*10);
+  assert.equal(Core.planOverlay({...m,timeframe:'3',tradeActive:false}).plan.entry,entry,'TF3 unchanged');
+ }
+});
