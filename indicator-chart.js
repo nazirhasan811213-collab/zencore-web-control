@@ -54,7 +54,8 @@
    if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada gabungan candle M1. Warna dan indikator ikut candle Pine M1 terakhir dalam blok.';
    if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT · '+Math.max(0,Math.floor(age/1000))+'s lalu.';
    if(!last){readout.textContent='O —  H —  L —  C —';return;}
-   const overlay=layers.plan?Core.planOverlay(market):null,plan=overlay?.plan??{},side=overlay?.side;
+   const overlay=layers.plan?Core.chartOverlay(market,points):null,plan=overlay?.plan??{},side=overlay?.side;
+   if(overlay?.mode==='CANDIDATE')note.textContent+=' · CALON SETUP: belum layak entry.';
    const levels=Object.keys(plan);
    const values=data.flatMap(p=>[p.low,p.high,...(layers.hema?[p.hema20,p.hema40]:[]),...(layers.basis?[p.basis]:[])]).filter(Number.isFinite);
    const price=last.close;
@@ -64,7 +65,7 @@
    let min=Math.min(...values),max=Math.max(...values),range=Math.max(max-min,.1);min-=range*.13;max+=range*.16;range=max-min;
    const left=12,right=w-83,topY=24,waveHeight=layers.wave&&h>=260?68:0,bottom=h-32-waveHeight;
    const plotW=right-left,plotH=bottom-topY;
-   const reserve=levels.length?Math.min(175,plotW*.3):Math.max(8,plotW*.06);
+   const reserve=(levels.length||Number.isFinite(overlay?.solid))?Math.min(175,plotW*.3):Math.max(8,plotW*.06);
    const step=(plotW-reserve)/Math.max(data.length,12);
    const x=i=>left+(i+.5)*step,y=v=>topY+(max-v)/range*plotH;
    const labelX=left+plotW-reserve+5;
@@ -157,14 +158,18 @@
    const tags=[];
    const levelColors={sl:'#ff4057',entry:'#ffa51d',tp1:'#16dc91',tp2:'#16dc91',tp3:'#16dc91',tp4:'#13a99e',tp5:'#14c9e2'};
    if(Number.isFinite(overlay?.solid)){
-    const yy=y(overlay.solid),color=side==='BUY'?'#199d68':'#e74054';
+    const refSide=overlay.solidSide||side,yy=y(overlay.solid),color=refSide==='BUY'?'#199d68':'#e74054';
     ctx.setLineDash([6,5]);line(startX(overlay.solidStartedAt??overlay.startedAt),yy,labelX,yy,color,1.5);ctx.setLineDash([]);
-    tags.push({label:'SOLID '+side+' '+fmt(overlay.solid),yy,color,ink:'#fff'});
+    tags.push({label:(overlay.solidLabel||'SOLID ')+refSide+' '+fmt(overlay.solid),yy,color,ink:'#fff'});
    }
    for(const key of levels){
     const yy=y(plan[key]),color=levelColors[key];
-    line(startX(overlay.startedAt),yy,labelX,yy,color,1.5);
-    tags.push({label:(key==='entry'?'ENTRY '+side:key.toUpperCase())+' '+fmt(plan[key]),yy,color,ink:'#131719'});
+    const preview=overlay.mode==='CANDIDATE';
+    if(preview)ctx.setLineDash([5,4]);
+    line(startX(overlay.startedAt),yy,labelX,yy,color,preview?1:1.5);
+    ctx.setLineDash([]);
+    const label=key==='entry'?(preview?'CALON '+side+' (BUKAN ENTRY)':(overlay.entryLabel||'ENTRY ')+side):(preview?'CALON ':'')+key.toUpperCase()+(overlay.mode==='SOP'?' SOP':'');
+    tags.push({label:label+' '+fmt(plan[key]),yy,color,ink:'#131719'});
    }
    tags.sort((a,b)=>a.yy-b.yy);
    let previous=topY-18;
