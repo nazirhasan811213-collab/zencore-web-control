@@ -41,15 +41,18 @@
    canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';
    const ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);ctx.fillStyle='#111315';ctx.fillRect(0,0,w,h);
    points=Core.merge(points,null,sourceTf);
-   const candles=derived?Core.aggregateM1(points,tf,symbol,live?Date.now():null):points;
+   // TF5 retains a genuine partial current bucket even if SSE is interrupted.
+   const candles=derived?Core.aggregateM1(points,tf,symbol,Date.now()):points;
    const data=candles.slice(-visible),last=data.at(-1);
    empty.hidden=!!last;
    const observed=last?.observedAt||0,age=Date.now()-observed;
-   const fresh=live&&age>=-5000&&age<=25000;
+   // Freshness is derived from the actual latest accepted Pine candle, whether
+   // recovered by HTTP or received through SSE. Never promote a stale quote.
+   const fresh=observed>0&&age>=-5000&&age<=25000;
    badge.textContent=last?(fresh?(last.confirmed?'CANDLE TUTUP':'CANDLE LIVE'):'DATA TERAKHIR'):'TUNGGU FEED';badge.className='zc-chart-status'+(fresh?' is-live':'');
    note.textContent=(loadFailed?'Sejarah belum tersedia; paparan daripada feed yang diterima. ':'Sejarah sejak server bermula · maksimum 5 jam. ')+(last?'Candle: '+data.length+' · '+clock(last.time)+' MYT. ':'')+'Pelan indikator, bukan pengesahan order MT5.';
    if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada gabungan candle M1. Warna dan indikator ikut candle Pine M1 terakhir dalam blok.';
-   if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT.';
+   if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT · '+Math.max(0,Math.floor(age/1000))+'s lalu.';
    if(!last){readout.textContent='O —  H —  L —  C —';return;}
    const overlay=layers.plan?Core.planOverlay(market):null,plan=overlay?.plan??{},side=overlay?.side;
    const levels=Object.keys(plan);
@@ -200,11 +203,11 @@
    if(hover!==null){const i=Math.max(0,Math.min(data.length-1,Math.round((hover-left)/step-.5)));chosen=data[i];const xx=x(i);ctx.setLineDash([3,4]);ctx.strokeStyle='#a0b8c166';ctx.beginPath();ctx.moveTo(xx,topY);ctx.lineTo(xx,bottom);ctx.stroke();ctx.setLineDash([]);}
    readout.textContent=clock(chosen.time)+' MYT  ·  O '+fmt(chosen.open)+'  H '+fmt(chosen.high)+'  L '+fmt(chosen.low)+'  C '+fmt(chosen.close)+'  ·  WT1 '+fmt(chosen.waveTrend1)+' / WT2 '+fmt(chosen.waveTrend2);
   }
-  async function load(){
+  async function load(full=false){
    if(closed||inFlight===symbol)return;
-   const id=++request,pair=symbol;inFlight=pair;lastHistoryRequest=Date.now();
+   const id=++request,pair=symbol,tail=!full&&points.length>0?'&tail=12':'';inFlight=pair;lastHistoryRequest=Date.now();
    try{
-    const r=await fetch('/api/analysis/chart?symbol='+encodeURIComponent(pair)+'&tf='+sourceTf,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)});
+    const r=await fetch('/api/analysis/chart?symbol='+encodeURIComponent(pair)+'&tf='+sourceTf+tail,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)});
     if(!r.ok)throw Error('CHART_UNAVAILABLE');
     const j=await r.json();
     if(id!==request||closed)return;
@@ -215,24 +218,36 @@
   }
   canvas.addEventListener('pointermove',e=>{hover=e.clientX-canvas.getBoundingClientRect().left;draw();});canvas.addEventListener('pointerleave',()=>{hover=null;draw();});
   const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(draw):null;observer?.observe(stage);
-  // Recover missed stream frames using real history, only for the visible chart.
-  // Healthy push stays primary; never synthesize prices or poll hidden charts.
-  function recoverHistory(){
-   if(closed||document.visibilityState==='hidden'||!box.getClientRects().length)return;
-   const now=Date.now(),age=now-(points.at(-1)?.observedAt||0);
-   const interval=live&&age>=-5000&&age<=25000?60000:15000;
-   if(now-lastHistoryRequest>=interval)load();
+  // SSE pushes immediately; bounded HTTP reconciliation also keeps the visible
+  // chart current if SSE is idle, out of order, or resumes after tab suspension.
+  // Authenticated history is the actual Pine feed, not synthetic market data.
+  function recoverHistory(force=false){
+   if(closed||document.visibilityState==='hidden'||host.hidden||!box.getClientRects().length)return;
+   if(force||Date.now()-lastHistoryRequest>=5000)load(force);
   }
-  const refresh=setInterval(recoverHistory,5000);load();
-  window.addEventListener('pagehide',()=>{closed=true;clearInterval(refresh);observer?.disconnect();},{once:true});
+  const refresh=setInterval(recoverHistory,5000);
+  const onVisible=()=>{if(document.visibilityState!=='hidden')recoverHistory(true);};
+  const onPageShow=e=>{if(e.persisted)recoverHistory(true);};
+  function dispose(){
+   if(closed)return;closed=true;clearInterval(refresh);observer?.disconnect();
+   document.removeEventListener('visibilitychange',onVisible);
+   window.removeEventListener('pageshow',onPageShow);
+   window.removeEventListener('pagehide',onPageHide);
+  }
+  // A BFCache pagehide is a temporary suspension, not the end of this chart.
+  const onPageHide=e=>{if(!e.persisted)dispose();};
+  document.addEventListener('visibilitychange',onVisible);
+  window.addEventListener('pageshow',onPageShow);
+  window.addEventListener('pagehide',onPageHide);
+  load();
   return {
-   dispose(){closed=true;clearInterval(refresh);observer?.disconnect();box.remove();},
+   dispose(){dispose();box.remove();},
    update(m,isLive){market=m?.symbol===symbol&&String(m.timeframe)===sourceTf?m:null;live=!!market&&isLive;const p=Core.point(market);if(p){
      const previous=lastLiveBar;
      if(previous===null||p.time>previous){
       lastLiveBar=p.time;
       if(previous!==null&&live&&(p.time-previous>Number(sourceTf)*60000||
-       !points.some(candle=>candle.time===previous&&candle.confirmed===true)))load();
+       !points.some(candle=>candle.time===previous&&candle.confirmed===true)))load(true);
      }
      points=Core.merge(points,p,sourceTf);
     }draw();},
