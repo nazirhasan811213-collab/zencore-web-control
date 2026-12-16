@@ -7,7 +7,44 @@ function candleColor(values){
  const [red,green,blue,transparency]=values;
  return 'rgba('+[red,green,blue,1-transparency/100].join(',')+')';
 }
+// An explicit Pine drawing is authoritative for chart presentation only.
+const ZONE_VERSION='ZC_CHART_ZONE_V1';
+function explicitZone(m){
+ const z=m?.setupMeta?.chartVisual?.zonePlan;
+ if(!z||z.version!==ZONE_VERSION)return undefined;
+ if(!['SOP','CANDIDATE','NONE'].includes(z.mode))return null;
+ const positive=v=>finite(v)&&v>0;
+ const dir=v=>v==='BUY'||v==='SELL';
+ const anchor=t=>finite(t)&&t>0?t:null;
+ const ref=positive(z.reference)&&dir(z.referenceSide)?z.reference:null;
+ const refSide=ref!==null?z.referenceSide:null;
+ const base={mode:z.mode,side:dir(z.side)?z.side:refSide,plan:{},startedAt:anchor(z.startedAt),solidStartedAt:anchor(z.referenceAt),solid:ref,solidSide:refSide,
+  solidLabel:z.referenceLabel==='RUJUKAN NATIVE '?'RUJUKAN NATIVE ':'SOLID ',zone:null};
+ if(z.mode==='NONE')return ref===null?null:base;
+ const keys=['entry','sl','tp1','tp2','tp3','tp4','tp5'];
+ if(!dir(z.side)||!keys.every(k=>positive(z[k])))return null;
+ const sign=z.side==='BUY'?1:-1;
+ if(sign*(z.entry-z.sl)<=0||!['tp1','tp2','tp3','tp4','tp5'].every((k,i,a)=>sign*(z[k]-(i?z[a[i-1]]:z.entry))>0))return null;
+ base.plan=Object.fromEntries(keys.map(k=>[k,z[k]]));
+ base.entryLabel=z.mode==='CANDIDATE'?'CALON ':z.entryLabel==='PELAN PINE LAMA '?'PELAN PINE LAMA ':'ENTRY SOP ';
+ if(z.mode==='SOP'&&positive(z.zoneA)&&positive(z.zoneB)&&[z.zoneA,z.zoneB].every(v=>v>=Math.min(z.entry,z.sl)&&v<=Math.max(z.entry,z.sl)))base.zone=[z.zoneA,z.zoneB];
+ return base;
+}
+function chartOverlay(m,points,now=Date.now()){
+ const current=explicitZone(m),at=Number(m?.signalObservedAt)||0;
+ // Only the latest real ChartSync snapshot, including explicit NONE, wins.
+ // During the dashboard-only migration execution packets may still be legacy.
+ const point=(Array.isArray(points)?points:[points]).filter(p=>p&&Object.hasOwn(p,'chartOverlay')&&
+   finite(p.overlayObservedAt)&&now-p.overlayObservedAt>=-5000&&now-p.overlayObservedAt<=60000)
+   .sort((a,b)=>b.overlayObservedAt-a.overlayObservedAt)[0];
+ // History carries exact chart data even when the SSE request is interrupted.
+ if(point&&Object.hasOwn(point,'chartOverlay')&&
+    (current===undefined||point.overlayObservedAt>=at))return point.chartOverlay;
+ if(current!==undefined)return current;
+ return planOverlay(m);
+}
 function planOverlay(m){
+ const actual=explicitZone(m);if(actual!==undefined)return actual;
  const n=m?.strategyNormal??{},meta=m?.setupMeta??{},visual=meta.chartVisual??{};
  const native=finite(meta.completedAt)&&meta.completedAt>0&&['BUY','SELL'].includes(meta.solidSide);
  // V7.1/ZoneFix carries historical levels for exit/Telegram/audit even when
@@ -57,6 +94,7 @@ function point(m){
  const solidAt=native?pulse.time:signal?.present?signal.triggeredAt:s.triggerAt;
  const side=native?pulse.side:signal?.present?signal.side:m.strategyNormal?.solid?m.strategyNormal.side:null;
  const marker=['BUY','SELL'].includes(side)&&finite(solidAt)&&solidAt>=time&&solidAt<time+Number(tf)*60000;
+ const overlay=explicitZone(m);
  return {time,symbol:m.symbol,timeframe:tf,open:m.open,high:m.high,low:m.low,close:m.close,
    hema20:finite(m.hema20)?m.hema20:finite(h.fast)?h.fast:null,
    hema40:finite(m.hema40)?m.hema40:finite(h.slow)?h.slow:null,
@@ -64,7 +102,8 @@ function point(m){
    annotations:chartAnnotations(m.setupMeta?.chartVisual),
    basis:finite(m.basis)?m.basis:null,barColor:candleColor(m.setupMeta?.chartVisual?.barColor),confirmed:m.confirmed===true,
    atr:finite(m.atr)?m.atr:null,waveTrend1:finite(m.waveTrend1)?m.waveTrend1:null,waveTrend2:finite(m.waveTrend2)?m.waveTrend2:null,chopIndex:finite(m.chopIndex)?m.chopIndex:null,observedAt:finite(m.signalObservedAt)?m.signalObservedAt:0,
-   solid:marker?side:null,solidAt:marker?solidAt:null,solidPrice:native?pulse.price:null};
+   solid:marker?side:null,solidAt:marker?solidAt:null,solidPrice:native?pulse.price:null,
+   ...(overlay!==undefined?{chartOverlay:overlay,overlayObservedAt:finite(m.signalObservedAt)?m.signalObservedAt:0}:{})};
 }
 function merge(points,next,tf,now=Date.now()){
  const map=new Map();
@@ -78,7 +117,12 @@ function merge(points,next,tf,now=Date.now()){
   // A delayed source pulse can add a marker without replacing newer candle prices.
   const signal=latest.solidPrice!=null?latest:
     earlier?.solidPrice!=null?earlier:latest.solid?latest:earlier;
-  map.set(p.time,{...latest,solid:signal?.solid??null,solidAt:signal?.solidAt??null,solidPrice:signal?.solidPrice??null});
+  // Drawing state has its own observation identity; a late candle replay
+  // must not resurrect an explicitly cleared plan.
+  const drawings=[latest,earlier].filter(x=>x&&Object.hasOwn(x,'chartOverlay')).sort((a,b)=>b.overlayObservedAt-a.overlayObservedAt);
+  const drawing=drawings[0];
+  map.set(p.time,{...latest,solid:signal?.solid??null,solidAt:signal?.solidAt??null,solidPrice:signal?.solidPrice??null,
+   ...(drawing?{chartOverlay:drawing.chartOverlay,overlayObservedAt:drawing.overlayObservedAt}:{})});
  }
  return [...map.values()].sort((a,b)=>a.time-b.time).slice(-MAX_BARS);
 }
@@ -115,10 +159,11 @@ function aggregateM1(points,tf,symbol,liveAt=null){
    hema20:last.hema20,hema40:last.hema40,basis:last.basis,barColor:last.barColor,
    atr:last.atr,waveTrend1:last.waveTrend1,waveTrend2:last.waveTrend2,chopIndex:last.chopIndex,
    solidTrail:last.solidTrail,annotations,
+   ...(Object.hasOwn(last,'chartOverlay')?{chartOverlay:last.chartOverlay,overlayObservedAt:last.overlayObservedAt}:{}),
    solid:signal?.solid??null,solidAt:signal?.solidAt??null,solidPrice:signal?.solidPrice??null
   });
  }
  return result;
 }
-return {MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,candleColor,chartAnnotations};
+return {MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,chartOverlay,candleColor,chartAnnotations};
 });
