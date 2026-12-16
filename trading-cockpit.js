@@ -163,7 +163,11 @@
  }
  function renderChart(){
   const chartSymbol=$('chartPair').value;
-  const chartQuotes=pushedViews.get(chartSymbol)||[];
+  const pushed=pushedViews.get(chartSymbol)||[];
+  // Seed/restore the selected chart from already fetched Pine snapshots if
+  // the chart stream has not delivered that timeframe yet.
+  const chartQuotes=[1,3].map(tf=>Live.latestView(
+   snapshots.get(chartSymbol+'|'+tf),pushed.find(v=>Number(v.timeframe)===tf))).filter(Boolean);
   const key=chartSymbol+'|'+chartTf;
   const sourceTf=chartTf===5?1:chartTf,latest=chartQuotes.find(v=>Number(v.timeframe)===sourceTf);
   const market=latest?.market??null,live=Live.displayFresh(latest);
@@ -704,5 +708,19 @@
   if(key!==stateKey){stateKey=key;render();}
   else renderQuotes();
   renderChart();renderLiveSignal();
- },1000);window.addEventListener('pagehide',()=>{stopped=true;signalConnections.forEach(close=>close());chartStream?.close();clearTimeout(chartFallbackTimer);clearInterval(clockTimer);});
+ },1000);
+ function resumeChart(){
+  if(stopped||document.visibilityState==='hidden')return;
+  chartStream?.close();clearTimeout(chartFallbackTimer);
+  chartStream=null;chartStreamSymbol=null;chartFrame={};
+  selectChart();
+ }
+ document.addEventListener?.('visibilitychange',resumeChart);
+ window.addEventListener('pageshow',e=>{if(e.persisted)resumeChart();});
+ window.addEventListener('pagehide',e=>{
+  // Returning via browser back/forward must not permanently stop the dashboard.
+  if(e.persisted)return;
+  stopped=true;signalConnections.forEach(close=>close());chartStream?.close();clearTimeout(chartFallbackTimer);clearInterval(clockTimer);
+  document.removeEventListener?.('visibilitychange',resumeChart);
+ });
 })();
