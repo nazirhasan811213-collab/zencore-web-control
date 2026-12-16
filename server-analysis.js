@@ -2184,7 +2184,12 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=url.searchParams.get('symbol')||'XAUUSD',tf=url.searchParams.get('tf');
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol)||!entryTimeframes.map(String).includes(tf))return sendJson(res,400,{ok:false,error:'Pair atau timeframe carta tidak disokong.'});
-    return sendJson(res,200,require('./indicator-chart-history').history.snapshot(tf,Date.now(),symbol));
+    const snapshot=require('./indicator-chart-history').history.snapshot(tf,Date.now(),symbol);
+    // Visible-chart reconciliation requests a bounded tail. Existing clients
+    // still receive the full retained history when no tail is provided.
+    const tail=Number(url.searchParams.get('tail'));
+    if(Number.isSafeInteger(tail)&&tail>0&&tail<=300)snapshot.candles=snapshot.candles.slice(-tail);
+    return sendJson(res,200,snapshot);
   }
 
   if(req.method==='GET' && pathname==='/api/analysis/timeframes/events'){
