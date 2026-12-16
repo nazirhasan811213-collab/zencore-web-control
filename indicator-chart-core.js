@@ -10,6 +10,11 @@ function candleColor(values){
 function planOverlay(m){
  const n=m?.strategyNormal??{},meta=m?.setupMeta??{},visual=meta.chartVisual??{};
  const native=finite(meta.completedAt)&&meta.completedAt>0&&['BUY','SELL'].includes(meta.solidSide);
+ // V7.1/ZoneFix carries historical levels for exit/Telegram/audit even when
+ // the Pine plan is closed. A chart overlay must follow Pine's active state,
+ // not merely the presence of completedAt or a cached strategyNormal.plan.
+ const zoneFixTF1=String(m?.timeframe)==='1'&&meta.scriptRevision==='TF1-NATIVE-SOLID-V7.1-HEMA3-LIVE';
+ if(zoneFixTF1&&(!native||m.tradeActive!==true||m.positionExitStage==='CLOSED'||m.positionExitStage==='IDLE'))return null;
  const saved=n.plan;
  const raw=native?{entry:m.normal3Entry??m.entry,sl:m.initialSl??m.sl,tp1:m.tp1,tp2:m.tp2,tp3:m.tp3}:null;
  const candidate=raw??saved;
