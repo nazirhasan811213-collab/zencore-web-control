@@ -21,6 +21,7 @@ test('public intro media supports seeking, metadata HEAD and bounded asset acces
   assert.equal(response.status,416);assert.equal(response.headers.get('content-range'),`bytes */${size}`);
  }
  const poster=await fetch(base+'/media/zencore-introduction-v1.jpg');assert.equal(poster.status,200);assert.equal(poster.headers.get('content-type'),'image/jpeg');await poster.arrayBuffer();
+ for(const name of ['dashboard-scanner-20261216.jpg','dashboard-chart-20261216.jpg','dashboard-insights-20261216.jpg']){const r=await fetch(base+'/media/'+name);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/jpeg');assert.deepEqual(Buffer.from(await r.arrayBuffer()),fs.readFileSync(path.join(__dirname,'../assets/landing',name)));}
  assert.equal((await fetch(base+'/media/../server-analysis.js')).status,404);
  assert.equal((await fetch(base+'/media/zencore-introduction-v1.mp4',{method:'POST'})).status,404);
 });

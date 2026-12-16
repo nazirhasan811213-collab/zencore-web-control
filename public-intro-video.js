@@ -1,6 +1,9 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const ASSETS={
+ '/media/dashboard-scanner-20261216.jpg':['dashboard-scanner-20261216.jpg','image/jpeg'],
+ '/media/dashboard-chart-20261216.jpg':['dashboard-chart-20261216.jpg','image/jpeg'],
+ '/media/dashboard-insights-20261216.jpg':['dashboard-insights-20261216.jpg','image/jpeg'],
  '/media/zencore-promotion-150s.mp4':['promotion-150s.mp4','video/mp4'],
  '/media/zencore-promotion-150s.jpg':['promotion-150s.jpg','image/jpeg'],
  '/media/zencore-introduction-v1.mp4':['introduction-v1.mp4','video/mp4'],
