@@ -90,3 +90,31 @@ test('TF1 V7.1 ZoneFix hides closed/stale levels and restores the next qualified
   assert.equal(Core.planOverlay({...m,timeframe:'3',tradeActive:false}).plan.entry,entry,'TF3 unchanged');
  }
 });
+
+test('ChartSync reproduces Pine candidate lines exactly and does not authorize entry',()=>{
+ for(const symbol of ['XAUUSD','BTCUSD'])for(const side of ['BUY','SELL']){
+  const entry=symbol==='BTCUSD'?64000:3645,sign=side==='BUY'?1:-1,step=symbol==='BTCUSD'?20:1.5;
+  const zone={version:'ZC_CHART_ZONE_V1',mode:'CANDIDATE',side,startedAt:bar,entry,sl:entry-sign*step*2,tp1:entry+sign*step,tp2:entry+sign*step*2,tp3:entry+sign*step*3,tp4:entry+sign*step*4,tp5:entry+sign*(symbol==='BTCUSD'?100:8),reference:entry-sign,referenceSide:side,referenceAt:bar-60000,referenceLabel:'RUJUKAN NATIVE '};
+  const m={...frame(),symbol,tradeActive:false,positionExitStage:'CLOSED',entryEvent:false,setupMeta:{scriptRevision:'TF1-NATIVE-SOLID-V7.1-HEMA3-LIVE',chartVisual:{zonePlan:zone}}};
+  const original=structuredClone(m),overlay=Core.planOverlay(m);
+  assert.equal(overlay.mode,'CANDIDATE');assert.equal(overlay.zone,null);assert.equal(overlay.plan.entry,entry);assert.equal(overlay.plan.sl,zone.sl);assert.equal(overlay.plan.tp5,zone.tp5);assert.equal(overlay.solid,zone.reference);
+  assert.deepEqual(m,original);
+  const p=Core.point({...m,open:entry,close:entry,high:entry+1,low:entry-1});
+  assert.deepEqual(Core.chartOverlay(null,p),overlay);
+  const closed={...m,setupMeta:{...m.setupMeta,chartVisual:{zonePlan:{...zone,mode:'NONE',reference:null}}}};
+  assert.equal(Core.planOverlay(closed),null);
+  assert.equal(Core.planOverlay({...m,setupMeta:{...m.setupMeta,chartVisual:{zonePlan:{...zone,tp5:entry}}}}),null);
+ }
+});
+test('ChartSync exact SOP box and new NONE snapshot clear stale chart overlay even after confirmed candle replay',()=>{
+ const zone={version:'ZC_CHART_ZONE_V1',mode:'SOP',side:'BUY',entryLabel:'ENTRY SOP ',startedAt:bar,entry:4102,sl:4099,tp1:4103.5,tp2:4105,tp3:4106.5,tp4:4108,tp5:4110,zoneA:4101.358,zoneB:4099.708,reference:4100,referenceSide:'BUY',referenceAt:bar};
+ const m={...frame(),confirmed:true,setupMeta:{chartVisual:{zonePlan:zone}}};
+ const p=Core.point(m);assert.deepEqual(Core.chartOverlay(m,p).zone,[zone.zoneA,zone.zoneB]);
+ const gone=Core.point({...m,confirmed:false,signalObservedAt:now+1,setupMeta:{chartVisual:{zonePlan:{...zone,mode:'NONE',reference:null}}}});
+ const merged=Core.merge([p],[gone],1,now)[0];
+ assert.equal(merged.confirmed,true);assert.equal(merged.chartOverlay,null);
+ assert.equal(Core.chartOverlay(m,merged),null);
+ assert.equal(Core.merge([merged],[p],1,now)[0].chartOverlay,null);
+ const refOnly=Core.planOverlay({...m,setupMeta:{chartVisual:{zonePlan:{...zone,mode:'NONE'}}}});
+ assert.equal(refOnly.solid,4100);assert.deepEqual(refOnly.plan,{});
+});
