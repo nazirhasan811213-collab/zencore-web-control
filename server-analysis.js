@@ -28,6 +28,7 @@ let adminTelegram = null;
 let accountHandover = null;
 let signalOutcomes = null;
 let currentSignalRecords = null;
+let guideTelemetry={enabled:false,lastAt:null,error:false};
 require('./analysis-alert-bus').on('market', market => require('./analysis-alert-input').ingestMarket(analysisAlerts,market,'both'));
 
 const scalpingTf=1;
@@ -106,6 +107,16 @@ const adminMonitoring = require('./admin-monitoring-service').createAdminMonitor
   fetchMarkets: fetchLocalAnalysisMarkets, hostedEnabled: HOSTED_MT5_ENABLED, webhook: webhookIngress
 });
 
+const systemStatus=require('./system-status-service').createSystemStatus({
+  monitor:adminMonitoring,webhook:webhookIngress,relay:feedRelay,auth:authState,trading:autoTradeState,
+  history:require('./indicator-chart-history').history,
+  services:()=>({guideEnabled:guideTelemetry.enabled,guideLastAt:guideTelemetry.lastAt,guideError:guideTelemetry.error,
+    positionEnabled:!!positionTelegram?.timer&&!!analysisAlerts?.token,positionLastAt:positionTelegram?.lastHealthyAt,
+    adminTelegramEnabled:!!adminTelegram?.timer&&!!analysisAlerts?.token,adminTelegramLastAt:adminTelegram?.lastHealthyAt,
+    recordsEnabled:!!currentSignalRecords,recordsLastAt:currentSignalRecords?.lastSync,recordsError:!!currentSignalRecords?.error,
+    outcomesEnabled:!!signalOutcomes,outcomesLastAt:signalOutcomes?.lastSync,outcomesError:!!signalOutcomes?.lastError,handoverEnabled:!!accountHandover})
+});
+
 const readiness=require('./service-readiness').createReadiness({auth:authState,trading:autoTradeState,autotradeEnabled:AUTOTRADE_ENABLED,allowMemoryDatabase:process.env.NODE_ENV==='test'&&AUTH_MEMORY,webhook:webhookIngress});
 
 const adminHealthWatchdog=require('./admin-health-watchdog').createHealthWatchdog({monitor:adminMonitoring,alerts:()=>analysisAlerts,ready:()=>authState.ready});
@@ -182,7 +193,8 @@ if (AUTH_ENABLED) {
       const guideScheduler=require('./telegram-trade-guide').createScheduler({getMarkets:fetchLocalAnalysisMarkets,
         history:(tf,at,symbol)=>require('./indicator-chart-history').history.snapshot(tf,at,symbol).candles,
         record:event=>analysisAlerts.recordGuide(event),timeframes:entryTimeframes.map(String)});
-      const guideTimer=setInterval(()=>guideScheduler.tick().catch(()=>console.error('Scheduled trade guide unavailable')),15000);
+      guideTelemetry.enabled=true;
+      const guideTimer=setInterval(()=>guideScheduler.tick().then(()=>{guideTelemetry.lastAt=Date.now();guideTelemetry.error=false;}).catch(()=>{guideTelemetry.error=true;console.error('Scheduled trade guide unavailable');}),15000);
       guideTimer.unref?.();
     }
 
@@ -756,6 +768,12 @@ async function handleManagementApi(req, res, pathname, session) {
           const body=await readJson(req);return sendJson(res,200,await globalUserTradeMonitor.save(session.user,body));
         }
         return sendJson(res,405,{ok:false,error:'Method tidak dibenarkan.'});
+      }
+      if (pathname === '/api/admin/system-status') {
+        res.setHeader('Cache-Control','no-store');
+        if(!systemRole(session.user))return sendJson(res,403,{ok:false,code:'FORBIDDEN'});
+        if(req.method!=='GET')return sendJson(res,405,{ok:false,error:'Method tidak dibenarkan.'});
+        return sendJson(res,200,await systemStatus.snapshot(session.user));
       }
       if (req.method === 'GET' && pathname === '/api/admin/monitoring') {
         res.setHeader('Cache-Control', 'no-store');
@@ -1797,7 +1815,7 @@ const server = http.createServer(async (req, res) => {
   if(pathname==='/api/account/handover'){const session=await requireSession(req,res);if(!session)return;if(session.user.role!=='client')return sendJson(res,403,{ok:false,error:'Akaun client sahaja.'});if(!accountHandover)return sendJson(res,503,{ok:false,error:'Servis serahan belum tersedia.'});try{if(req.method==='GET')return sendJson(res,200,await accountHandover.status(session.user.id));if(req.method==='POST'&&requestOriginAllowed(req)){const body=await parseApiJson(req,res);if(body===null){if(!res.headersSent)sendJson(res,400,{ok:false,error:'Permintaan tidak sah.'});return;}if(typeof body!=='object'||Array.isArray(body))return sendJson(res,400,{ok:false,error:'Permintaan tidak sah.'});const done=await accountHandover.complete(session.user.id,body);return sendJson(res,200,done,{'Set-Cookie':authState.service.clearCookie()});}return sendJson(res,403,{ok:false,error:'Permintaan tidak dibenarkan.'});}catch(e){return sendJson(res,e.status||503,{ok:false,error:e.status?e.message:'Servis serahan tidak tersedia.'});}}
   const setupPage=pathname.match(/^\/admin\/client\/([0-9a-f-]{36})\/setup$/i);
   if(AUTH_ENABLED&&req.method==='GET'&&setupPage){const session=await requireRole(req,res,'admin','/login');if(!session)return;res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'auto-trade.html'),'utf8').replace('<head>','<head><script src="/admin-setup-context.js"></script>'));}
-  if (req.method === 'GET' && ['/admin-user-trade.js','/admin-user-trade.css','/admin-registrations.js','/admin-registrations.css','/pine-insights.js','/pine-insights.css','/admin-monitoring-snapshot.js','/admin-monitoring.js','/admin-monitoring.css','/gold-copilot-core.js','/gold-copilot.js','/dashboard-live-core.js','/terminal-v2.css','/zencore-desk-theme.css','/ui-refresh.css','/zencore-logo.css','/price-map-3d.js','/trading-cockpit.js','/trading-cockpit.css','/analysis-dual.js','/analysis-dual.css','/analysis-workspace.js','/analysis-workspace.css','/workspace-shell.js','/workspace-shell.css','/zencore-motion.js','/zencore-motion.css'].includes(pathname)) {
+  if (req.method === 'GET' && ['/system-status.js','/system-status.css','/admin-user-trade.js','/admin-user-trade.css','/admin-registrations.js','/admin-registrations.css','/pine-insights.js','/pine-insights.css','/admin-monitoring-snapshot.js','/admin-monitoring.js','/admin-monitoring.css','/gold-copilot-core.js','/gold-copilot.js','/dashboard-live-core.js','/terminal-v2.css','/zencore-desk-theme.css','/ui-refresh.css','/zencore-logo.css','/price-map-3d.js','/trading-cockpit.js','/trading-cockpit.css','/analysis-dual.js','/analysis-dual.css','/analysis-workspace.js','/analysis-workspace.css','/workspace-shell.js','/workspace-shell.css','/zencore-motion.js','/zencore-motion.css'].includes(pathname)) {
     return sendAuthAsset(res, pathname.slice(1), pathname.endsWith('.js') ? 'application/javascript; charset=utf-8' : 'text/css; charset=utf-8');
   }
   if (pathname === '/webhook/v33' && req.method === 'POST') {
@@ -2006,6 +2024,12 @@ const server = http.createServer(async (req, res) => {
   if(AUTH_ENABLED&&req.method==='GET'&&pathname==='/admin/user-trade-monitor') {
     const session=await requireRole(req,res,'admin','/login');if(!session)return;
     return sendAuthAsset(res,'admin-user-trade.html','text/html; charset=utf-8');
+  }
+
+  if (AUTH_ENABLED && req.method === 'GET' && pathname === '/admin/system-status') {
+    const session=await requireRole(req,res,'admin','/login');if(!session)return;
+    if(!systemRole(session.user))return redirect(res,'/app');
+    return sendAuthAsset(res,'system-status.html','text/html; charset=utf-8');
   }
 
   if (AUTH_ENABLED && req.method === 'GET' && pathname === '/admin/monitoring') {

@@ -96,6 +96,7 @@ CREATE INDEX IF NOT EXISTS zencore_admin_telegram_pending_idx ON zencore_admin_t
     await this.pool.query('UPDATE zencore_admin_telegram_targets SET status=$2,result=$3,updated_at=NOW() WHERE id=$1',[t.id,status,reason]);
     await new Promise(r=>setTimeout(r,250));
    }
+   this.lastHealthyAt=this.now();
   }finally{this.busy=false;}
  }
 }

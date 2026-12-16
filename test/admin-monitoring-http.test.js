@@ -36,6 +36,8 @@ test('monitoring HTTP routes enforce admin role and serve the working admin snap
   assert.equal((await fetch(base+'/admin/user-trade-monitor',{redirect:'manual'})).status,302);
   assert.equal((await fetch(base+'/api/admin/telegram/recipients')).status,401);
   assert.equal((await fetch(base+'/admin/telegram',{redirect:'manual'})).status,302);
+  assert.equal((await fetch(base+'/api/admin/system-status')).status,401);
+  assert.equal((await fetch(base+'/admin/system-status',{redirect:'manual'})).status,302);
   const anon=await fetch(base+'/api/admin/monitoring');assert.equal(anon.status,401);
   const page=await fetch(base+'/admin/monitoring',{redirect:'manual'});assert.equal(page.status,302);
   for(const role of ['client','admin']){
@@ -43,6 +45,9 @@ test('monitoring HTTP routes enforce admin role and serve the working admin snap
    assert.equal((await fetch(base+'/api/admin/telegram/recipients',{headers:{Cookie:cookie}})).status,role==='admin'?503:403);
    const telegramPage=await fetch(base+'/admin/telegram',{headers:{Cookie:cookie},redirect:'manual'});assert.equal(telegramPage.status,role==='admin'?200:302);
    if(role==='admin')assert.match(await telegramPage.text(),/admin-telegram.js/);
+   const ss=await fetch(base+'/api/admin/system-status',{headers:{Cookie:cookie}});assert.equal(ss.status,role==='admin'?200:403);
+   const ssPage=await fetch(base+'/admin/system-status',{headers:{Cookie:cookie},redirect:'manual'});assert.equal(ssPage.status,role==='admin'?200:302);
+   if(role==='admin'){const body=await ss.json();assert.equal(body.pollIntervalMs,5000);assert.equal(body.lanes.length,8);assert.equal(body.charts.length,4);assert.equal(body.webhook.mode,'strict');assert.equal(JSON.stringify(body).includes(webhookSecret),false);assert.match(await ssPage.text(),/Sistem Status/);assert.match(await (await fetch(base+'/admin',{headers:{Cookie:cookie}})).text(),/href="\/admin\/system-status"/);assert.equal((await fetch(base+'/api/admin/system-status',{method:'POST',headers:{Cookie:cookie,Origin:base}})).status,405);}
    const api=await fetch(base+'/api/admin/monitoring',{headers:{Cookie:cookie}});assert.equal(api.status,role==='admin'?200:403);
    const tradeMonitor=await fetch(base+'/api/admin/user-trade-monitor',{headers:{Cookie:cookie}});assert.equal(tradeMonitor.status,role==='admin'?200:403);
    if(role==='admin'){

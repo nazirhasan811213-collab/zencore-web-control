@@ -15,6 +15,7 @@
     const nav=existing.querySelector('nav');
     if(nav&&path.startsWith('/admin')&&!nav.querySelector('a[href="/admin/registrations"]'))nav.append(makeLink('/admin/registrations','Kelulusan pendaftaran','＋'));
     if(nav&&path.startsWith('/admin')&&!nav.querySelector('a[href="/admin/user-trade-monitor"]'))nav.append(makeLink('/admin/user-trade-monitor','Monitoring User Trade','◎'));
+    if(nav&&path.startsWith('/admin')&&!nav.querySelector('a[href="/admin/system-status"]'))nav.append(makeLink('/admin/system-status','Sistem Status','◉'));
     if(nav&&path.startsWith('/admin')&&!nav.querySelector('a[href="/admin/monitoring"]'))nav.append(makeLink('/admin/monitoring','Monitoring','◉'));
     if(nav&&!nav.querySelector('a[href="/app"]'))nav.prepend(makeLink('/app','Dashboard','◈'));
     if(nav&&!nav.querySelector('a[href="/analysis#alerts"]'))nav.append(makeLink('/analysis#alerts','Signal','◉'));
@@ -31,7 +32,7 @@
     document.body.prepend(menu);nav.addEventListener('click',close);document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();menu.focus();}});
     fetch('/auth/me',{credentials:'same-origin',headers:{Accept:'application/json'}}).then(r=>r.ok?r.json():null).then(data=>{
       const role=data?.user?.role;
-      if(role==='admin'||role==='ib'){const account=nav.querySelector('a[href="/account"]');account?.replaceWith(makeLink(role==='admin'?'/admin':'/ib',role==='admin'?'Panel Admin':'IB Dashboard','◇'));}
+      if(role==='admin'||role==='ib'){const account=nav.querySelector('a[href="/account"]');account?.replaceWith(makeLink(role==='admin'?'/admin':'/ib',role==='admin'?'Panel Admin':'IB Dashboard','◇'));if(role==='admin')nav.append(makeLink('/admin/system-status','Sistem Status','◉'));}
     }).catch(()=>{});
   }
   function openAlerts(){document.querySelectorAll('.zc-workspace-nav a').forEach(a=>{const u=new URL(a.href);if(u.pathname===path&&((u.hash==='#alerts')===(location.hash==='#alerts')))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});if(location.hash!=='#alerts')return;const panel=document.getElementById('alerts');if(panel){panel.open=true;panel.scrollIntoView({block:'start'});panel.querySelector('summary')?.focus();}}

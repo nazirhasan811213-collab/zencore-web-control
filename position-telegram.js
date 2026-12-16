@@ -139,6 +139,7 @@ class PositionTelegram{
     catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
    }
    if(!this.lastCleanup||at-this.lastCleanup>3600000){await this.pool.query("DELETE FROM zencore_position_notifications WHERE status NOT IN ('pending','sending') AND first_seen<$1",[at-95*86400000]);await this.pool.query('DELETE FROM zencore_position_watches WHERE finished=true AND last_seen<$1',[at-95*86400000]);this.lastCleanup=at;}
+   this.lastHealthyAt=this.now();
   }finally{this.busy=false;}
  }
  start(){if(this.timer)return;this.timer=setInterval(()=>this.drain().catch(()=>this.log.error?.('Position Telegram worker unavailable')),2000);this.timer.unref?.();}
