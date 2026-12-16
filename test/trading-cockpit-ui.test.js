@@ -23,9 +23,10 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  }}};
  const m=require(dir+'test/fixtures/current-market').readyMarket();
  const response=require(dir+'trading-cockpit-model').cockpit([m]);
- const document={getElementById:id=>ids[id]??null,querySelector:()=>null,querySelectorAll:()=>[],createElement:make,dispatchEvent:noop};
+ const documentEvents={},windowEvents={};
+ const document={getElementById:id=>ids[id]??null,querySelector:()=>null,querySelectorAll:()=>[],createElement:make,dispatchEvent:noop,visibilityState:"visible",addEventListener(k,v){documentEvents[k]=v;},removeEventListener:noop};
  const streams=[];
- class EventSource {constructor(){this.handlers={};streams.push(this);} addEventListener(name,fn){this.handlers[name]=fn;}}
+ class EventSource {constructor(){this.handlers={};streams.push(this);} addEventListener(name,fn){this.handlers[name]=fn;}close(){this.closed=true;}}
  const timers=[],charts=[],fallbacks=[];let polls=0,chartPolls=0;
  const fetch=async path=>({ok:true,json:async()=>{
   if(path.includes('/api/trading-cockpit')){
@@ -46,7 +47,7 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
   if(path.includes('/api/analysis/chart'))return {ok:true,timeframe:'1',symbol:'XAUUSD',candles:[]};
   return {};
  }});
- const state={document,fetch,EventSource,matchMedia:()=>({matches:true}),ResizeObserver:class{observe(){}},cancelAnimationFrame:noop,addEventListener:noop,CustomEvent:class{},AbortSignal,console,location:{replace:noop},setInterval:noop,clearInterval:noop,clearTimeout:noop,setTimeout(f,ms){if(ms>119000)timers.push(f);else if(ms===4000)fallbacks.push(f);},ZenCoreIndicatorChart:{mount(){return {update(m){charts.push(m);},resize:noop};}}};state.window=state;
+ const state={document,fetch,EventSource,matchMedia:()=>({matches:true}),ResizeObserver:class{observe(){}},cancelAnimationFrame:noop,addEventListener(k,v){windowEvents[k]=v;},CustomEvent:class{},AbortSignal,console,location:{replace:noop},setInterval:noop,clearInterval:noop,clearTimeout:noop,setTimeout(f,ms){if(ms>119000)timers.push(f);else if(ms===4000)fallbacks.push(f);},ZenCoreIndicatorChart:{mount(){return {update(m){charts.push(m);},resize:noop};}}};state.window=state;
  vm.createContext(state);
  for(const file of ['dashboard-live-core.js','price-map-3d.js','trading-cockpit.js'])
   vm.runInContext(read(file),state,{filename:file});
@@ -96,4 +97,18 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
  assert.equal(cards[0].price.textContent,'100.25','empty response keeps the last snapshot');
  assert.notEqual(cards[0].entry.textContent,'—');
  assert.match(cards[0].source.textContent,/\ds lalu/);
+ const priorStream=streams[0],priorCount=streams.length;
+ windowEvents.pagehide({persisted:true});
+ assert.notEqual(priorStream.closed,true,'BFCache suspension does not permanently stop the chart');
+ windowEvents.pageshow({persisted:true});
+ assert.equal(priorStream.closed,true,'restored page retires its old chart transport');
+ assert.equal(streams.length,priorCount+1,'restored page reconnects chart stream');
+ const resumed=streams.at(-1),resumedAt=Date.now()+100;
+ resumed.handlers.timeframes({data:JSON.stringify({ok:true,symbol:'XAUUSD',views:[{...updated,market:{...updated.market,price:103,signalObservedAt:resumedAt,receivedAt:resumedAt}}]})});
+ assert.equal(charts.at(-1).price,103,'the same dashboard updates after BFCache restore');
+ document.visibilityState='hidden';documentEvents.visibilitychange();
+ assert.equal(resumed.closed,undefined,'hidden tab does not repeatedly reconnect');
+ document.visibilityState='visible';documentEvents.visibilitychange();
+ assert.equal(resumed.closed,true,'visible tab reconnects the chart');
+
 });
