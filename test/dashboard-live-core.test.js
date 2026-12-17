@@ -124,3 +124,22 @@ test('strength panel retains Pine direction but warns on opposing indicators and
  assert.match(strengthAlert({...v,market:{...v.market,price:101}},scan,null,{live:true}).alert,/TP1/);
  assert.match(strengthAlert({},scan,null).title,/Belum ada/);
 });
+
+test('stable market summary stays on the previous confirmed candle during opposing live ticks',()=>{
+ const Live=require('../dashboard-live-core'), now=1800000000000;
+ const v=(at,bar,confirmed,bias)=>({symbol:'XAUUSD',timeframe:1,status:'LIVE',market:{symbol:'XAUUSD',signalObservedAt:at,receivedAt:at,sourceBarTime:bar,confirmed},directionalStrength:{conditions:{bias}}});
+ const a=Live.stableDirection(null,v(now,now-60000,true,'BUY'),now);
+ const b=Live.stableDirection(a,v(now+15000,now,false,'SELL'),now+15000);
+ assert.equal(b,a);
+ const c=Live.stableDirection(b,v(now+60000,now,true,'SELL'),now+60000);
+ assert.equal(c.view.directionalStrength.conditions.bias,'SELL');
+ assert.equal(Live.stableDirection(c,v(now+61000,now,true,'BUY'),now+61000),c);
+});
+test('dashboard rejects an older snapshot and follows exact visual zone mode',()=>{
+ const Live=require('../dashboard-live-core'), older={status:'LIVE',market:{signalObservedAt:10}}, newer={status:'LIVE',market:{signalObservedAt:20}};
+ assert.equal(Live.mergeDashboardView(newer,older),newer);
+ const scan={levels:{entry:100,sl:99,tp1:101}};
+ assert.deepEqual(Live.chartPresentation({chartPlan:{mode:'NONE'}},scan).levels,{});
+ const p=Live.chartPresentation({chartPlan:{mode:'CANDIDATE',side:'BUY',levels:{entry:102,sl:101,tp1:103}}},scan);
+ assert.equal(p.levels.entry,102);assert.equal(p.mode,'CANDIDATE');
+});
