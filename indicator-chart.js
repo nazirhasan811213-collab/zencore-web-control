@@ -6,7 +6,7 @@
  const clock=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit'}).format(t);
  const observedClock=t=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(t);
  function mount(host,tf,symbol='XAUUSD',native=false){
-  let points=[],market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0,lastLiveBar=null,inFlight=null,lastHistoryRequest=0;
+  let points=[],planState=null,market=null,live=false,visible=80,hover=null,closed=false,loadFailed=false,request=0,lastLiveBar=null,inFlight=null,lastHistoryRequest=0;
   const derived=!native&&[3,5].includes(Number(tf)),sourceTf=derived?'1':String(tf);
   const sourceLabel=derived?'Gabungan candle Pine M1':'Data Pine';
   const layers={hema:true,basis:false,plan:true,wave:false,labels:true};
@@ -44,7 +44,8 @@
    // TF5 retains a genuine partial current bucket even if SSE is interrupted.
    const candles=derived?Core.aggregateM1(points,tf,symbol,Date.now()):points;
    const data=candles.slice(-visible),last=data.at(-1);
-   empty.hidden=!!last;
+   const retained=Core.displayPlan(planState),overlay=layers.plan?(retained??(!planState?Core.chartOverlay(market,points):null)):null,plan=overlay?.plan??{},side=overlay?.side;
+   empty.hidden=!!last||Object.keys(plan).length>0;
    const observed=last?.observedAt||0,age=Date.now()-observed;
    // Freshness is derived from the actual latest accepted Pine candle, whether
    // recovered by HTTP or received through SSE. Never promote a stale quote.
@@ -53,13 +54,13 @@
    note.textContent=(loadFailed?'Sejarah belum tersedia; paparan daripada feed yang diterima. ':'Sejarah sejak server bermula · maksimum 5 jam. ')+(last?'Candle: '+data.length+' · '+clock(last.time)+' MYT. ':'')+'Pelan indikator, bukan pengesahan order MT5.';
    if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada gabungan candle M1. Warna dan indikator ikut candle Pine M1 terakhir dalam blok.';
    if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT · '+Math.max(0,Math.floor(age/1000))+'s lalu.';
-   if(!last){readout.textContent='O —  H —  L —  C —';return;}
-   const overlay=layers.plan?Core.chartOverlay(market,points):null,plan=overlay?.plan??{},side=overlay?.side;
-   if(overlay?.mode==='CANDIDATE')note.textContent+=' · CALON SETUP: belum layak entry.';
+   if(overlay?.retained)note.textContent+=' · PELAN TERAKHIR '+side+' · rujukan sahaja, bukan entry aktif.';
+   else if(overlay?.mode==='CANDIDATE')note.textContent+=' · CALON SETUP: belum layak entry.';
    const levels=Object.keys(plan);
+   if(!last&&!levels.length){readout.textContent='O —  H —  L —  C —';return;}
    const values=data.flatMap(p=>[p.low,p.high,...(layers.hema?[p.hema20,p.hema40]:[]),...(layers.basis?[p.basis]:[])]).filter(Number.isFinite);
-   const price=last.close;
-   values.push(price,...levels.map(k=>plan[k]));
+   const price=last?.close;
+   values.push(...[price,...levels.map(k=>plan[k])].filter(Number.isFinite));
    if(layers.plan)values.push(...data.map(p=>p.solidTrail).filter(Number.isFinite));
    if(overlay?.solid!==null&&Number.isFinite(overlay?.solid))values.push(overlay.solid);
    let min=Math.min(...values),max=Math.max(...values),range=Math.max(max-min,.1);min-=range*.13;max+=range*.16;range=max-min;
@@ -70,7 +71,7 @@
    const x=i=>left+(i+.5)*step,y=v=>topY+(max-v)/range*plotH;
    const labelX=left+plotW-reserve+5;
    const startX=time=>{
-    if(!time||time<data[0].time)return left;
+    if(!data.length||!time||time<data[0].time)return left;
     const interval=Number(tf)*60000;
     const anchor=derived?Math.floor(time/interval)*interval:time;
     const index=data.findIndex(p=>p.time>=anchor);
@@ -164,11 +165,11 @@
    }
    for(const key of levels){
     const yy=y(plan[key]),color=levelColors[key];
-    const preview=overlay.mode==='CANDIDATE';
+    const preview=overlay.mode==='CANDIDATE'||overlay.retained===true;
     if(preview)ctx.setLineDash([5,4]);
     line(startX(overlay.startedAt),yy,labelX,yy,color,preview?1:1.5);
     ctx.setLineDash([]);
-    const label=key==='entry'?(preview?'CALON '+side+' (BUKAN ENTRY)':(overlay.entryLabel||'ENTRY ')+side):(preview?'CALON ':'')+key.toUpperCase()+(overlay.mode==='SOP'?' SOP':'');
+    const label=overlay.retained?(key==='entry'?'TERAKHIR '+side:'LAMA '+key.toUpperCase()):key==='entry'?(preview?'CALON '+side+' (BUKAN ENTRY)':(overlay.entryLabel||'ENTRY ')+side):(preview?'CALON ':'')+key.toUpperCase()+(overlay.mode==='SOP'?' SOP':'');
     tags.push({label:label+' '+fmt(plan[key]),yy,color,ink:'#131719'});
    }
    tags.sort((a,b)=>a.yy-b.yy);
@@ -184,10 +185,10 @@
     ctx.lineTo(labelX+width,yy+8);ctx.lineTo(labelX+6,yy+8);ctx.closePath();ctx.fill();
     ctx.fillStyle=tag.ink;ctx.fillText(tag.label,labelX+8,yy+3,width-10);
    }
-   const priceY=y(price),priceColor=last.barColor??(last.close>=last.open?'#15957f':'#e44951');
+   if(last){const priceY=y(price),priceColor=last.barColor??(last.close>=last.open?'#15957f':'#e44951');
    ctx.setLineDash([2,4]);line(left,priceY,right,priceY,priceColor);ctx.setLineDash([]);
    ctx.fillStyle=priceColor;ctx.fillRect(right+2,priceY-8,w-right-4,16);
-   ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.fillText(fmt(price),right+7,priceY+3);
+   ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.fillText(fmt(price),right+7,priceY+3);}
    if(waveHeight){
     const waves=data.flatMap(p=>[p.waveTrend1,p.waveTrend2]).filter(Number.isFinite);
     const a=Math.min(0,...waves),b=Math.max(0,...waves);
@@ -204,6 +205,7 @@
     }
    }
    ctx.fillStyle='#7893a7';ctx.font='10px system-ui';const tick=Math.max(1,Math.ceil(data.length/4));data.forEach((p,i)=>{if(i%tick===0)ctx.fillText(clock(p.time),x(i)-15,h-10);});
+   if(!last){readout.textContent="Tiada candle terkini · pelan terakhir sahaja";return;}
    let chosen=last;
    if(hover!==null){const i=Math.max(0,Math.min(data.length-1,Math.round((hover-left)/step-.5)));chosen=data[i];const xx=x(i);ctx.setLineDash([3,4]);ctx.strokeStyle='#a0b8c166';ctx.beginPath();ctx.moveTo(xx,topY);ctx.lineTo(xx,bottom);ctx.stroke();ctx.setLineDash([]);}
    readout.textContent=clock(chosen.time)+' MYT  ·  O '+fmt(chosen.open)+'  H '+fmt(chosen.high)+'  L '+fmt(chosen.low)+'  C '+fmt(chosen.close)+'  ·  WT1 '+fmt(chosen.waveTrend1)+' / WT2 '+fmt(chosen.waveTrend2);
@@ -217,6 +219,8 @@
     const j=await r.json();
     if(id!==request||closed)return;
     if(!j.ok||j.symbol!==pair||String(j.timeframe)!==sourceTf||!Array.isArray(j.candles))throw Error('CHART_INVALID');
+    for(const p of [...j.candles].sort((a,b)=>(a.overlayObservedAt??0)-(b.overlayObservedAt??0)))planState=Core.rememberPlan(planState,p);
+    planState=Core.mergePlanState(planState,j.planState);
     points=Core.merge(points,j.candles,sourceTf);loadFailed=false;
    }catch(_){if(id===request)loadFailed=true;}
    finally{if(id===request){inFlight=null;draw();}}
@@ -254,10 +258,11 @@
       if(previous!==null&&live&&(p.time-previous>Number(sourceTf)*60000||
        !points.some(candle=>candle.time===previous&&candle.confirmed===true)))load(true);
      }
+     planState=Core.rememberPlan(planState,p);
      points=Core.merge(points,p,sourceTf);
     }draw();},
    clear(pair=symbol){
-    symbol=pair;points=[];lastLiveBar=null;market=null;live=false;loadFailed=false;hover=null;request++;inFlight=null;lastHistoryRequest=0;
+    symbol=pair;points=[];planState=null;lastLiveBar=null;market=null;live=false;loadFailed=false;hover=null;request++;inFlight=null;lastHistoryRequest=0;
     subtitle.textContent=symbol+' · TF'+tf+' · '+sourceLabel;
     canvas.setAttribute('aria-label','Candle '+symbol+' TF'+tf+(derived?', candle dan elemen Pine M1':', ribbon HEMA dan paras pelan indikator'));
     draw();load();
