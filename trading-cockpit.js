@@ -365,14 +365,14 @@
    const visual=Live.chartPresentation(v,scan),savedPlan=visual.levels;
    // A chart candidate or NONE is presentation only, never a trade authorization.
    // Preserve an actual current risk warning even while we wait for a new zone.
-   const visualWait=visual.mode==='CANDIDATE'||visual.mode==='NONE';
+   const visualWait=visual.mode==='CANDIDATE'||visual.mode==='NONE'||visual.mode==='RETAINED';
    const heading=current&&!entryReady&&visualWait&&verdict?.tone!=='high'?
-    visual.mode==='CANDIDATE'?'Calon '+savedPlan.side+' · tunggu SOP':'Tunggu zone Pine baharu':
+    visual.mode==='RETAINED'?'Pelan '+savedPlan.side+' terakhir · tunggu setup baharu':visual.mode==='CANDIDATE'?'Calon '+savedPlan.side+' · tunggu SOP':'Tunggu zone Pine baharu':
     Live.setupHeading(v,action);
    fields.marketNext.textContent=heading;
    const stableStamp=stable?' · '+(stable.confirmed?'Candle disahkan':'Bacaan awal · tunggu candle tutup')+' '+new Date(stable.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'';
    fields.liveScoreNote.textContent=(current?(marketReasons[regime?.reason]??'Menunggu bacaan Pine.'):'Data Pine belum segar.')+stableStamp;
-   const range=current&&v.chartPlan?.mode!=='NONE'&&v.chartPlan?.mode!=='CANDIDATE'?evidence?.range:null;
+   const range=current&&v.chartPlan?.mode!=='NONE'&&v.chartPlan?.mode!=='CANDIDATE'&&v.chartPlan?.mode!=='RETAINED'?evidence?.range:null;
    const price=Number(v?.market?.price);
    const progressed=range&&Number.isFinite(price)&&price>0&&(evidence.side==='BUY'?price>range.high:price<range.low);
    const stoppedAt=Number(scan.levels.sl);
@@ -398,17 +398,17 @@
    fields.nextAction.textContent=heading;
    const pine=evidence?.pine;
    fields.nextDetail.textContent=current&&!entryReady&&visualWait&&verdict?.tone!=='high'?
-    (visual.mode==='CANDIDATE'?'Paras calon mengikut Pine, belum pengesahan entry.':'Pine belum melukis pelan aktif baharu.')+' · '+action.detail:
+    (visual.mode==='RETAINED'?'Pelan terakhir dikekalkan sebagai rujukan sahaja.':visual.mode==='CANDIDATE'?'Paras calon mengikut Pine, belum pengesahan entry.':'Pine belum melukis pelan aktif baharu.')+' · '+action.detail:
     (heading===action.title?'':action.title+' · ')+action.detail;
    const hasSavedLevel=Number.isFinite(savedPlan.entry)&&savedPlan.entry>0;
-   const activeEntry=visual.mode!=='NONE'&&visual.mode!=='CANDIDATE'&&scan.entryPrice!==null&&verdict?.tone==='positive'&&(visual.mode==='LEGACY'||savedPlan.entry===scan.entryPrice);
+   const activeEntry=visual.mode!=='NONE'&&visual.mode!=='CANDIDATE'&&visual.mode!=='RETAINED'&&scan.entryPrice!==null&&verdict?.tone==='positive'&&(visual.mode==='LEGACY'||savedPlan.entry===scan.entryPrice);
    fields.nextEntryBox.hidden=!activeEntry&&!hasSavedLevel;
-   fields.nextEntryLabel.textContent=visual.mode==='CANDIDATE'?'Calon entry Pine · belum sah':activeEntry?'Harga entry Pine':current?'Paras entry pelan':'Paras entry terakhir';
+   fields.nextEntryLabel.textContent=visual.mode==='RETAINED'?'Entry pelan terakhir · rujukan':visual.mode==='CANDIDATE'?'Calon entry Pine · belum sah':activeEntry?'Harga entry Pine':current?'Paras entry pelan':'Paras entry terakhir';
    fields.nextEntrySymbol.textContent=symbol;
    fields.nextEntryPrice.textContent=format(activeEntry?scan.entryPrice:savedPlan.entry,symbol);
    fields.nextSuggestion.textContent=current&&!entryReady&&visualWait&&verdict?.tone!=='high'?'Tunggu SOLID dan SOP sah pada timeframe ini.':action.next;
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
-   scene?.update({market,tf,current,scan:{...scan,levels:savedPlan,visualMode:visual.mode},entryReady:entryReady&&visual.mode!=='CANDIDATE'&&visual.mode!=='NONE'},value=>format(value,symbol));
+   scene?.update({market,symbol,tf,current,scan:{...scan,levels:savedPlan,visualMode:visual.mode},entryReady:entryReady&&visual.mode!=='CANDIDATE'&&visual.mode!=='NONE'&&visual.mode!=='RETAINED'},value=>format(value,symbol));
    const stop=format(savedPlan.sl,symbol),target=format(savedPlan.tp1,symbol);
    fields.nextMetrics.hidden=stop==='—'&&target==='—';
    fields.nextStop.textContent=stop;
@@ -466,7 +466,7 @@
      const tf=Number(view.timeframe),key=pair.symbol+'|'+tf,previous=snapshots.get(key);
      updated.add(key);
      if((!view.market||view.status==='INVALID_TIME')&&previous?.market){
-      snapshots.set(key,{...previous,status:'STALE'});
+      snapshots.set(key,{...previous,chartPlan:view.chartPlan??previous.chartPlan,status:'STALE'});
       continue;
      }
      snapshots.set(key,Live.mergeDashboardView(previous,{...view,symbol:pair.symbol,timeframe:tf}));
