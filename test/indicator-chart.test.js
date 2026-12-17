@@ -118,3 +118,49 @@ test('ChartSync exact SOP box and new NONE snapshot clear stale chart overlay ev
  const refOnly=Core.planOverlay({...m,setupMeta:{chartVisual:{zonePlan:{...zone,mode:'NONE'}}}});
  assert.equal(refOnly.solid,4100);assert.deepEqual(refOnly.plan,{});
 });
+
+test('last visual plan survives NONE, prolonged outages and restart; new plan replaces it only for same pair/TF',async()=>{
+ const records=new Map(),candles=new Map();
+ const pool={query:async(sql,args=[])=>{
+  if(sql.startsWith('SELECT tf,data'))return{rows:[...records].map(([tf,data])=>({tf,data}))};
+  if(sql.startsWith('SELECT data'))return{rows:[...candles.values()].filter(d=>d.time>=args[0]).map(data=>({data}))};
+  if(sql.startsWith('INSERT INTO zencore_chart_last_plan'))for(const x of JSON.parse(args[0]))records.set(x.tf,x.data);
+  if(sql.startsWith('INSERT INTO zencore_guide_candles'))for(const x of JSON.parse(args[0]))candles.set(x.tf+'|'+x.bar_time,x.data);
+  return {rows:[]};
+ }};
+ const zone=(side='BUY',entry=4102)=>{const sign=side==='BUY'?1:-1;return {version:'ZC_CHART_ZONE_V1',mode:'SOP',side,entry,sl:entry-sign*3,tp1:entry+sign*1.5,tp2:entry+sign*3,tp3:entry+sign*4.5,tp4:entry+sign*6,tp5:entry+sign*8,startedAt:bar};};
+ const m=(z,at,symbol='XAUUSD')=>({...frame(),symbol,signalObservedAt:at,setupMeta:{chartVisual:{zonePlan:z}}});
+ const h=new ChartHistory();await h.init(pool,now);
+ try{
+  h.observe(m(zone(),now),now);
+  h.observe(m({version:'ZC_CHART_ZONE_V1',mode:'NONE'},now+1),now+1);
+  const last=h.snapshot('1',now+1).planState;
+  assert.equal(Core.displayPlan(last,now+1).retained,true);
+  assert.equal(Core.displayPlan(last,now+1).plan.entry,4102);
+  assert.equal(h.snapshot('1',now+1,'BTCUSD').planState,null);
+  h.observe(m(zone('SELL',4190),now-1),now+1);
+  assert.equal(h.snapshot('1',now+1).planState.overlay.side,'BUY');
+  await h.flush(now+1);
+  const restored=new ChartHistory(),later=now+Core.MAX_AGE+60000;
+  await restored.init(pool,later);
+  try{
+   assert.equal(restored.snapshot('1',later).candles.length,0);
+   assert.equal(Core.displayPlan(restored.snapshot('1',later).planState,later).plan.entry,4102);
+   restored.observe({...m(zone('SELL',4120),later),sourceBarTime:Math.floor(later/60000)*60000},later);
+   const newPlan=Core.displayPlan(restored.snapshot('1',later).planState,later);
+   assert.equal(newPlan.side,'SELL');assert.equal(newPlan.plan.entry,4120);assert.equal(newPlan.retained,false);
+  }finally{clearInterval(restored.timer);}
+ }finally{clearInterval(h.timer);}
+});
+test('3D retains levels on stale/missing market and never mixes pair or timeframe',()=>{
+ const {snapshot}=require('../price-map-3d');
+ const scan={visualMode:'RETAINED',levels:{side:'SELL',entry:4102,sl:4105,tp1:4100,tp2:4098,tp3:4096,tp4:4094,tp5:4092}};
+ const map=snapshot({symbol:'XAUUSD',tf:1,current:false,market:null,scan,entryReady:false});
+ assert.equal(map.plan.side,'SELL');assert.equal(map.plan.rows.length,7);assert.equal(map.plan.marker,null);assert.equal(map.retained,true);
+ const tick=snapshot({symbol:'XAUUSD',tf:1,current:true,market:{symbol:'XAUUSD',price:4097,signalObservedAt:now},scan,entryReady:false},map);
+ assert.equal(tick.quote,4097);assert.equal(tick.plan.rows.length,7);assert.ok(tick.message.includes('rujukan sahaja'));
+ const none=snapshot({symbol:'XAUUSD',tf:1,current:true,market:{symbol:'XAUUSD',price:4095,signalObservedAt:now+1},scan:{levels:{}},entryReady:false},tick);
+ assert.equal(none.plan.side,'SELL');assert.equal(none.quote,4095);
+ assert.equal(snapshot({symbol:'BTCUSD',tf:1,current:false,scan:{levels:{}}},none).plan,null);
+ assert.equal(snapshot({symbol:'XAUUSD',tf:3,current:false,scan:{levels:{}}},none).plan,null);
+});
