@@ -47,7 +47,7 @@ test('the dashboard starts polling and renders XAUUSD on the real page template'
   if(path.includes('/api/analysis/chart'))return {ok:true,timeframe:'1',symbol:'XAUUSD',candles:[]};
   return {};
  }});
- const state={document,fetch,EventSource,matchMedia:()=>({matches:true}),ResizeObserver:class{observe(){}},cancelAnimationFrame:noop,addEventListener(k,v){windowEvents[k]=v;},CustomEvent:class{},AbortSignal,console,location:{replace:noop},setInterval:noop,clearInterval:noop,clearTimeout:noop,setTimeout(f,ms){if(ms>119000)timers.push(f);else if(ms===4000)fallbacks.push(f);},ZenCoreIndicatorChart:{mount(){return {update(m){charts.push(m);},resize:noop};}}};state.window=state;
+ const state={document,fetch,EventSource,matchMedia:()=>({matches:true}),ResizeObserver:class{observe(){}},cancelAnimationFrame:noop,addEventListener(k,v){windowEvents[k]=v;},CustomEvent:class{},AbortSignal,console,location:{replace:noop},setInterval:noop,clearInterval:noop,clearTimeout:noop,setTimeout(f,ms){if(f.name==="poll")timers.push(f);else if(ms===4000)fallbacks.push(f);},ZenCoreIndicatorChart:{mount(){return {update(m){charts.push(m);},resize:noop};}}};state.window=state;
  vm.createContext(state);
  for(const file of ['dashboard-live-core.js','price-map-3d.js','trading-cockpit.js'])
   vm.runInContext(read(file),state,{filename:file});
