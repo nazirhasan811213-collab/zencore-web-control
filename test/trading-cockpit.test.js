@@ -13,3 +13,10 @@ test('both new ATR40 SOP versions are displayed ready only with a passing pullba
   m.strategyNormal.sop.pullback.pass=false;assert.equal(cockpit([m],100000).readySetups,0);
  }
 });
+test('shared dashboard reader deduplicates concurrent requests and refreshes without stale timestamps',async()=>{
+ const {createCockpitReader}=require('../trading-cockpit-model');
+ let now=1800000000000,calls=0;
+ const read=createCockpitReader(async()=>{calls++;return []},1,[1,3],()=>now,2000);
+ const [a,b]=await Promise.all([read(),read()]);assert.equal(a,b);assert.equal(calls,1);
+ now+=1000;assert.equal(await read(),a);now+=1001;assert.equal((await read()).serverTime,now);assert.equal(calls,2);
+});
