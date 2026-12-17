@@ -6,13 +6,14 @@ const Chart=require('./indicator-chart-core');
 const {history}=require('./indicator-chart-history');
 // Read-only presentation metadata, independent from the entry decision.
 function visibleChartPlan(view,symbol,now){
- const points=history.snapshot(String(view.timeframe),now,symbol).candles;
- const latest=points.filter(p=>Object.hasOwn(p,'chartOverlay')&&Number.isFinite(p.overlayObservedAt)&&now-p.overlayObservedAt>=-5000&&now-p.overlayObservedAt<=60000).sort((a,b)=>b.overlayObservedAt-a.overlayObservedAt)[0];
- const m=view.market,at=Number(m?.signalObservedAt)||0;
- const explicit=m?.setupMeta?.chartVisual?.zonePlan?.version==='ZC_CHART_ZONE_V1'&&now-at>=-5000&&now-at<=60000;
- if(!latest&&!explicit)return undefined;
- const overlay=Chart.chartOverlay(m,points,now);
- return {mode:overlay?.mode??'NONE',side:overlay?.side??null,levels:overlay?.plan??{},observedAt:Math.max(latest?.overlayObservedAt??0,explicit?at:0)};
+ const snapshot=history.snapshot(String(view.timeframe),now,symbol);
+ let state=snapshot.planState;
+ const p=Chart.point(view.market);
+ state=Chart.rememberPlan(state,p,now);
+ const overlay=Chart.displayPlan(state,now);
+ if(overlay)return {mode:overlay.retained?'RETAINED':overlay.mode,side:overlay.side,levels:overlay.plan,observedAt:overlay.observedAt};
+ if(state)return {mode:'NONE',side:null,levels:{},observedAt:state.stateAt};
+ return undefined;
 }
 function entryDecision(view,now){
  const observed=Number(view.market?.signalObservedAt),normal=view.market?.strategyNormal;
