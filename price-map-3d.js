@@ -15,38 +15,39 @@
   const n=Number(value);
   return Number.isFinite(n)&&n>0?n:null;
  }
- function snapshot({market,tf,current,scan,entryReady},previous){
-  const symbol=market?.symbol??previous?.symbol;
-  const same=previous?.tf===tf&&previous.symbol===symbol;
-  if(!current){
-   const cached=same?previous:null;
-   return {symbol,tf,stale:!!(cached?.quote??price(market?.price)),quote:cached?.quote??price(market?.price),at:cached?.at??market?.signalObservedAt??market?.receivedAt,plan:cached?.plan??null,
-    message:cached?.quote?'Data Pine lewat. Penanda pada harga terakhir.':'Menunggu data TradingView.'};
-  }
-  const quote=price(market?.price),levels=scan?.levels??{};
+ function snapshot({market,symbol:pair,tf,current,scan,entryReady},previous){
+  const symbol=pair??market?.symbol??previous?.symbol;
+  const cached=previous?.tf===tf&&previous.symbol===symbol?previous:null;
+  const at=market?.signalObservedAt??market?.receivedAt;
+  const latest=price(market?.price);
+  const useLatest=latest!==null&&(!cached?.at||!at||at>=cached.at);
+  const quote=useLatest?latest:cached?.quote??null,observedAt=useLatest?at:cached?.at;
+  const levels=scan?.levels??{};
   const side=[levels.side,market?.strategyNormal?.side].find(value=>value==='BUY'||value==='SELL');
   const direction=side==='BUY'?1:side==='SELL'?-1:0;
   const sl=price(levels.sl),entry=price(levels.entry),tp1=price(levels.tp1);
-  const at=market?.signalObservedAt??market?.receivedAt;
-  if(!quote||!direction||!sl||!entry||!tp1||direction*(entry-sl)<=0||direction*(tp1-entry)<=0){
-   return {symbol,tf,stale:false,quote,at,plan:null,message:quote?'Menunggu pelan harga Pine untuk timeframe ini.':'Harga Pine belum tersedia.'};
-  }
-  const rows=[{key:'sl',label:'SL pelan',value:sl},{key:'entry',label:'Entry',value:entry}];
-  let last=entry;
-  for(const [key,label] of levelNames.slice(2)){
-   const value=price(levels[key]);
-   if(!value||direction*(value-last)<=0)break;
-   rows.push({key,label,value});last=value;
-  }
-  const span=direction*(last-sl);
-  const toProgress=value=>.08+.84*direction*(value-sl)/span;
-  const above=rows.filter(r=>r.key.startsWith('tp')&&direction*(quote-r.value)>=0).at(-1);
-  const status=scan?.visualMode==='CANDIDATE'?'Calon '+side+' dari Pine · belum sah untuk entry.':direction*(quote-sl)<=0?'Harga di paras SL pelan atau lebih jauh.':
+  const valid=direction&&sl&&entry&&tp1&&direction*(entry-sl)>0&&direction*(tp1-entry)>0;
+  let rows=[],planSide=side;
+  if(valid){
+   rows=[{key:'sl',label:'SL pelan',value:sl},{key:'entry',label:'Entry',value:entry}];
+   let last=entry;
+   for(const [key,label] of levelNames.slice(2)){
+    const value=price(levels[key]);if(!value||direction*(value-last)<=0)break;
+    rows.push({key,label,value});last=value;
+   }
+  }else if(cached?.plan){rows=cached.plan.rows;planSide=cached.plan.side;}
+  const stale=!current,retained=scan?.visualMode==='RETAINED'||!current||!valid;
+  const label=retained?'Pelan terakhir '+(planSide??'')+' · rujukan sahaja, tunggu setup baharu.':'';
+  if(!rows.length)return {symbol,tf,stale,quote,at:observedAt,retained:false,plan:null,message:quote?'Menunggu pelan harga Pine untuk timeframe ini.':'Harga Pine belum tersedia.'};
+  const sign=planSide==='BUY'?1:-1,first=rows[0].value,last=rows.at(-1).value;
+  const span=sign*(last-first),toProgress=value=>.08+.84*sign*(value-first)/span;
+  const above=quote===null?null:rows.filter(r=>r.key.startsWith('tp')&&sign*(quote-r.value)>=0).at(-1);
+  const status=retained?label+(stale?' · Data Pine lewat.':''):scan?.visualMode==='CANDIDATE'?'Calon '+planSide+' dari Pine · belum sah untuk entry.':
+   quote!==null&&sign*(quote-first)<=0?'Harga di paras SL pelan atau lebih jauh.':
    above?'Harga Pine berada di '+above.label+' atau lebih jauh.':
-   !entryReady?'Pelan '+side+' tersedia. Tunggu pengesahan entry.':
-   'Semak pelan '+side+' dan status posisi MT5.';
-  return {symbol,tf,quote,at,stale:false,message:status,plan:{side,rows:rows.map(r=>({...r,progress:toProgress(r.value)})),
-   marker:Math.min(.96,Math.max(.04,toProgress(quote)))}};
+   !entryReady?'Pelan '+planSide+' tersedia. Tunggu pengesahan entry.':'Semak pelan '+planSide+' dan status posisi MT5.';
+  return {symbol,tf,quote,at:observedAt,stale,retained,message:status,plan:{side:planSide,rows:rows.map(r=>({...r,progress:toProgress(r.value)})),
+    marker:quote===null?null:Math.min(.96,Math.max(.04,toProgress(quote)))}};
  }
  function mount(card){
   const scene=card.querySelector('[data-price-map]');
@@ -62,7 +63,7 @@
   const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
   function updateDetail(){
    const row=model.plan?.rows.find(row=>row.key===selected);
-   if(!row||model.stale||model.quote===null){text(readout,model.message);return;}
+   if(!row||model.stale||model.retained||model.quote===null){text(readout,model.message);return;}
    const labels=levels.querySelectorAll('button');
    labels.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.level===selected)));
    text(readout,row.label+' '+format(row.value)+' · Jarak '+format(Math.abs(model.quote-row.value))+' dari harga Pine.');
@@ -203,7 +204,7 @@
    scene.dataset.direction=next.plan?.side.toLowerCase()??'wait';
    scene.dataset.stale=String(next.stale);
    text(heading,'TF'+next.tf+(Number.isFinite(next.at)?' · '+time.format(next.at)+' MYT':''));
-   text(state,next.stale?'Data lewat':next.plan?.side??(next.quote?'Tunggu setup':'Tunggu data'));
+   text(state,next.retained?'Pelan terakhir':next.stale?'Data lewat':next.plan?.side??(next.quote?'Tunggu setup':'Tunggu data'));
    text(quoteLabel,next.stale?'Harga terakhir':'Harga Pine');
    text(quote,format(next.quote));
    updateDetail();
