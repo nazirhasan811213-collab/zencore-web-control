@@ -43,6 +43,28 @@ function chartOverlay(m,points,now=Date.now()){
  if(current!==undefined)return current;
  return planOverlay(m);
 }
+// Visual-only retention. NONE and stale feed never qualify historical levels for trading.
+function rememberPlan(previous,p,now=Date.now()){
+ if(!p||!Object.hasOwn(p,'chartOverlay')||!finite(p.overlayObservedAt)||p.overlayObservedAt<=0||p.overlayObservedAt>now+5000)return previous??null;
+ const at=p.overlayObservedAt;
+ if(previous&&at<previous.stateAt)return previous;
+ const overlay=p.chartOverlay;
+ const valid=overlay&&['SOP','CANDIDATE'].includes(overlay.mode)&&['BUY','SELL'].includes(overlay.side)&&
+  ['entry','sl','tp1','tp2','tp3','tp4','tp5'].every(k=>finite(overlay.plan?.[k])&&overlay.plan[k]>0);
+ if(valid)return {overlay,observedAt:at,stateAt:at,stateMode:overlay.mode};
+ return {overlay:previous?.overlay??null,observedAt:previous?.observedAt??null,stateAt:at,stateMode:'NONE'};
+}
+function mergePlanState(previous,incoming){
+ if(!incoming||!finite(incoming.stateAt))return previous??null;
+ if(!previous||incoming.stateAt>=previous.stateAt){
+  return !incoming.overlay&&previous?.overlay?{...incoming,overlay:previous.overlay,observedAt:previous.observedAt}:incoming;
+ }
+ return !previous.overlay&&incoming.overlay?{...previous,overlay:incoming.overlay,observedAt:incoming.observedAt}:previous;
+}
+function displayPlan(state,now=Date.now()){
+ if(!state?.overlay)return null;
+ return {...state.overlay,observedAt:state.observedAt,retained:state.stateMode==='NONE'||now-state.stateAt>25000||now-state.stateAt< -5000};
+}
 function planOverlay(m){
  const actual=explicitZone(m);if(actual!==undefined)return actual;
  const n=m?.strategyNormal??{},meta=m?.setupMeta??{},visual=meta.chartVisual??{};
@@ -165,5 +187,5 @@ function aggregateM1(points,tf,symbol,liveAt=null){
  }
  return result;
 }
-return {MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,chartOverlay,candleColor,chartAnnotations};
+return {MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,chartOverlay,rememberPlan,mergePlanState,displayPlan,candleColor,chartAnnotations};
 });
