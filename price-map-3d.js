@@ -20,7 +20,7 @@
   const same=previous?.tf===tf&&previous.symbol===symbol;
   if(!current){
    const cached=same?previous:null;
-   return {symbol,tf,stale:!!cached?.quote,quote:cached?.quote??null,at:cached?.at,plan:cached?.plan??null,
+   return {symbol,tf,stale:!!(cached?.quote??price(market?.price)),quote:cached?.quote??price(market?.price),at:cached?.at??market?.signalObservedAt??market?.receivedAt,plan:cached?.plan??null,
     message:cached?.quote?'Data Pine lewat. Penanda pada harga terakhir.':'Menunggu data TradingView.'};
   }
   const quote=price(market?.price),levels=scan?.levels??{};
@@ -41,7 +41,7 @@
   const span=direction*(last-sl);
   const toProgress=value=>.08+.84*direction*(value-sl)/span;
   const above=rows.filter(r=>r.key.startsWith('tp')&&direction*(quote-r.value)>=0).at(-1);
-  const status=direction*(quote-sl)<=0?'Harga di paras SL pelan atau lebih jauh.':
+  const status=scan?.visualMode==='CANDIDATE'?'Calon '+side+' dari Pine · belum sah untuk entry.':direction*(quote-sl)<=0?'Harga di paras SL pelan atau lebih jauh.':
    above?'Harga Pine berada di '+above.label+' atau lebih jauh.':
    !entryReady?'Pelan '+side+' tersedia. Tunggu pengesahan entry.':
    'Semak pelan '+side+' dan status posisi MT5.';
