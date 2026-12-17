@@ -35,7 +35,7 @@
  }
  function mergeDashboardView(previous,incoming){
   if(!previous?.market)return incoming;
-  if(!incoming?.market||incoming.status==='INVALID_TIME')return {...previous,status:'STALE'};
+  if(!incoming?.market||incoming.status==='INVALID_TIME')return {...previous,chartPlan:incoming?.chartPlan??previous.chartPlan,status:'STALE'};
   const t=v=>number(v?.market?.signalObservedAt)??number(v?.market?.receivedAt)??0;
   if(t(incoming)<t(previous))return previous;
   return incoming;
@@ -44,7 +44,7 @@
   const visual=view?.chartPlan;
   if(!visual)return {levels:scan.levels,mode:'LEGACY'};
   if(visual.mode==='NONE')return {levels:{},mode:'NONE'};
-  if(!['SOP','CANDIDATE'].includes(visual.mode)||!['BUY','SELL'].includes(visual.side))return {levels:{},mode:'NONE'};
+  if(!['SOP','CANDIDATE','RETAINED'].includes(visual.mode)||!['BUY','SELL'].includes(visual.side))return {levels:{},mode:'NONE'};
   return {levels:{...visual.levels,side:visual.side},mode:visual.mode};
  }
  function context(view,now=Date.now()){
