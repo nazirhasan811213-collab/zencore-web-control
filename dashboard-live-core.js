@@ -21,6 +21,32 @@
   const at=view=>number(view.market.signalObservedAt)??number(view.market.receivedAt)??0;
   return at(pushed)>at(polled)?{...polled,...pushed,entryReady:pushed.entryReady===true,entryReadyUntil:pushed.entryReadyUntil,scannerPlan:pushed.scannerPlan}:polled;
  }
+ // Stable summary uses a confirmed candle; live risk, SOP and prices are separate.
+ function stableDirection(previous,view,now=Date.now()){
+  if(!displayFresh(view,now))return previous??null;
+  const m=view.market,at=number(m.signalObservedAt)??number(m.receivedAt);
+  const bar=number(m.sourceBarTime??m.time)??at;
+  const confirmed=m.confirmed===true||m.feedMode==='BAR-CLOSE';
+  if(previous&&at<=previous.at)return previous;
+  // Do not let every tick replace the displayed directional forecast.
+  if(previous&&!confirmed&&now-previous.at<=Math.max(180000,Number(view.timeframe)*180000))return previous;
+  if(previous&&confirmed&&previous.confirmed&&bar<=previous.bar)return previous;
+  return {view,at,bar,confirmed};
+ }
+ function mergeDashboardView(previous,incoming){
+  if(!previous?.market)return incoming;
+  if(!incoming?.market||incoming.status==='INVALID_TIME')return {...previous,status:'STALE'};
+  const t=v=>number(v?.market?.signalObservedAt)??number(v?.market?.receivedAt)??0;
+  if(t(incoming)<t(previous))return previous;
+  return incoming;
+ }
+ function chartPresentation(view,scan){
+  const visual=view?.chartPlan;
+  if(!visual)return {levels:scan.levels,mode:'LEGACY'};
+  if(visual.mode==='NONE')return {levels:{},mode:'NONE'};
+  if(!['SOP','CANDIDATE'].includes(visual.mode)||!['BUY','SELL'].includes(visual.side))return {levels:{},mode:'NONE'};
+  return {levels:{...visual.levels,side:visual.side},mode:visual.mode};
+ }
  function context(view,now=Date.now()){
   if(!available(view,now))return null;
   const m=view.market,n=m.strategyNormal||{},s=n.sop||{},advisor={...m.dashboard,...s.advisor};
@@ -446,5 +472,5 @@
   if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
- return {fresh,displayFresh,available,latestView,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
+ return {fresh,displayFresh,available,latestView,stableDirection,mergeDashboardView,chartPresentation,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
 });
