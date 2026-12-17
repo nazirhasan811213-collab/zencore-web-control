@@ -1646,6 +1646,7 @@ async function handlePodProvisioning(req, res) {
 }
 
 // Read-only analysis projection. Never pass this snapshot to order dispatch.
+let dashboardCockpitReader;
 async function fetchLocalAnalysisMarkets(){
   const markets=await fetchLocalMarkets();
   const analysis=[
@@ -2176,7 +2177,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(req.method==='GET' && pathname==='/api/trading-cockpit') {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
-    try{return sendJson(res,200,require('./trading-cockpit-model').cockpit(await fetchLocalAnalysisMarkets(),Date.now(),scalpingTf,entryTimeframes));}
+    try{dashboardCockpitReader??=require('./trading-cockpit-model').createCockpitReader(fetchLocalAnalysisMarkets,scalpingTf,entryTimeframes);return sendJson(res,200,await dashboardCockpitReader());}
     catch(_){return sendJson(res,503,{ok:false,error:'Feed tidak tersedia.'});}
   }
 
