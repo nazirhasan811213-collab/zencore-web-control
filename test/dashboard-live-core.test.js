@@ -143,3 +143,38 @@ test('dashboard rejects an older snapshot and follows exact visual zone mode',()
  const p=Live.chartPresentation({chartPlan:{mode:'CANDIDATE',side:'BUY',levels:{entry:102,sl:101,tp1:103}}},scan);
  assert.equal(p.levels.entry,102);assert.equal(p.mode,'CANDIDATE');
 });
+
+test('retained Pine SELL never displays expired BUY heading, score or wrong SL warning',()=>{
+ const Live=require('../dashboard-live-core');
+ const sell={entry:3666.66,sl:3669.66,tp1:3665.16,tp2:3663.66,tp3:3662.16,tp4:3660.66,tp5:3658.66};
+ const buy={entry:3666,sl:3663,tp1:3667.5};
+ const v={market:{price:3669.30,strategyNormal:{side:'BUY',plan:buy,lifecycleState:'EVENT_EXPIRED'}},chartPlan:{mode:'RETAINED',side:'SELL',levels:sell}};
+ const scan={levels:buy,readings:{hema:'SELL',wave:'BUY'}};
+ const strength={buy:39,sell:68};
+ for(const live of [false,true]){
+  const d=Live.visualSetup(v,scan,{live,entryReady:true,strength});
+  assert.match(d.heading,/Pelan SELL terakhir/);
+  assert.equal(d.score,68);assert.equal(d.entryReady,false);assert.equal(d.aligned,false);
+  assert.deepEqual(d.plan,{...sell,side:'SELL'});
+  const a=Live.strengthAlert(v,scan,{tone:'high',detail:'Risiko BUY lama'},{live,display:d,score:d.score});
+  assert.equal(a.title,'Sokongan SELL');assert.match(a.alert,/WaveTrend melawan SELL/);
+  assert.doesNotMatch(a.alert,/Harga sudah lepas SL|Risiko BUY lama/);
+ }
+ const crossed={...v,market:{...v.market,price:3670}};
+ const d=Live.visualSetup(crossed,scan,{strength});
+ assert.match(Live.strengthAlert(crossed,scan,null,{display:d}).alert,/Harga sudah lepas SL/);
+});
+test('new visual direction is never active before exact SOP alignment; NONE clears the score',()=>{
+ const Live=require('../dashboard-live-core');
+ const plan={entry:100,sl:103,tp1:98.5};
+ const v={market:{price:100,strategyNormal:{side:'SELL',plan}},chartPlan:{mode:'SOP',side:'SELL',levels:plan}};
+ const scan={levels:plan,readings:{hema:'SELL',wave:'SELL'}};
+ const opts={live:true,entryReady:true,strength:{buy:20,sell:80}};
+ assert.equal(Live.visualSetup(v,scan,opts).entryReady,true);
+ for(const chartPlan of [{mode:'SOP',side:'SELL',levels:{...plan,entry:101}},{mode:'CANDIDATE',side:'SELL',levels:plan},{mode:'RETAINED',side:'SELL',levels:plan},{mode:'NONE'}]){
+  const d=Live.visualSetup({...v,chartPlan},scan,opts);assert.equal(d.entryReady,false);
+  if(chartPlan.mode==='NONE'){assert.equal(d.side,null);assert.equal(d.score,null);}
+ }
+ assert.equal(Live.visualSetup(v,scan,{...opts,live:false}).entryReady,false);
+ assert.equal(Live.visualSetup({...v,chartPlan:undefined},scan,opts),null);
+});
