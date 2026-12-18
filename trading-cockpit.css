@@ -29,3 +29,22 @@
 .dashboard-scanner .scanner-priority-overview :is(.summary-price,.summary-indicators) .scanner-signals{
  grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));
 }
+
+/* Exit Intelligence responsive read-only card */
+
+.dashboard-scanner .zc-exit-meter{display:grid;align-content:start;gap:7px;min-width:0;text-align:center;background:radial-gradient(ellipse at 50% 23%,#192e38,transparent 70%),#102029;border:1px solid #345862;border-radius:12px;padding:14px 10px;color:#e4f0f1;--exit-color:#a5b6c0}
+.zc-exit-meter[data-stage=HOLD]{--exit-color:#5cdda5}.zc-exit-meter[data-stage=WEAK]{--exit-color:#edcf70}.zc-exit-meter[data-stage=PROTECT]{--exit-color:#f0ac64}.zc-exit-meter[data-stage=EXIT]{--exit-color:#ff929b}
+.zc-exit-meter h4{font-size:15px;margin:0}.zc-exit-meter .exit-dial{width:min(100%,230px);height:auto;justify-self:center;display:block}
+.zc-exit-meter .exit-zones{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;font-size:9px;font-weight:700;line-height:1.2}
+.zc-exit-meter .exit-status{font-size:clamp(17px,1.7vw,25px);font-weight:800;color:var(--exit-color);margin:3px 0}
+.zc-exit-meter .exit-reason{font-size:12px;line-height:1.4;margin:0;color:#d4e4e6}
+.zc-exit-meter .exit-scope,.zc-exit-meter .exit-note{font-size:10px;color:#a5bec6;margin:0}
+.zc-exit-meter .exit-cash{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}
+.zc-exit-meter .exit-cash div{border:1px solid #35505b;padding:5px;border-radius:6px;min-width:0}
+.zc-exit-meter .exit-cash small{display:block;font-size:9px;color:#adbec8}.zc-exit-meter .exit-cash strong{display:block;font-size:14px;overflow-wrap:anywhere}
+
+.zc-exit-meter .exit-zones span:nth-child(1){color:#62e0ab}.zc-exit-meter .exit-zones span:nth-child(2){color:#eac76a}.zc-exit-meter .exit-zones span:nth-child(3){color:#f5ac60}.zc-exit-meter .exit-zones span:nth-child(4){color:#ff929b}
+.zc-exit-meter [hidden]{display:none!important}
+@media(min-width:850px) and (max-width:1099px){.dashboard-scanner .dashboard-pair .scanner-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-scanner .dashboard-pair .scanner-grid>.scanner-guidance,.dashboard-scanner .dashboard-pair .scanner-grid>.zc-price-map{grid-column:1/-1}}
+@media(min-width:1100px) and (max-width:1599px){.dashboard-scanner .dashboard-pair .scanner-grid{grid-template-columns:minmax(0,1.18fr) minmax(0,.8fr) minmax(0,.8fr)}.dashboard-scanner .dashboard-pair .scanner-grid>.zc-price-map{grid-column:1/-1}}
+@media(min-width:1600px){.dashboard-scanner .dashboard-pair .scanner-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,.78fr) minmax(0,.78fr) minmax(0,1fr)}}
