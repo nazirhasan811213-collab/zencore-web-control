@@ -635,7 +635,7 @@
   const hema=compare(m.hemaFast??m.hema20,m.hemaSlow??m.hema40),wave=compare(m.waveTrend1,m.waveTrend2);
   const hasPlan=['SOP','CANDIDATE','RETAINED'].includes(plan?.mode)&&['BUY','SELL'].includes(plan?.side);
   const side=hasPlan?plan.side:['BUY','SELL'].includes(n.side)?n.side:hema&&hema===wave?hema:null;
-  const scope='Pine sahaja · '+(hasPlan?(plan.mode==='RETAINED'?'Pelan terakhir ':plan.mode==='CANDIDATE'?'Calon ':'Pelan ')+side:side?'Arah rujukan '+side:'Arah belum jelas')+' · '+(current?'data semasa':'bacaan terakhir '+age+'s');
+  const scope='TP1 tercapai · Pine sahaja · '+(hasPlan?(plan.mode==='RETAINED'?'Pelan terakhir ':plan.mode==='CANDIDATE'?'Calon ':'Pelan ')+side:side?'Arah rujukan '+side:'Arah belum jelas')+' · '+(current?'data semasa':'bacaan terakhir '+age+'s');
   const base={scope,profit:null,peak:null,state:previous?.id?.startsWith('PINE|'+view.symbol+'|'+side+'|')?previous:null,reference:true,partial:true,late:!current};
   if(!side)return {...base,stage:'WEAK',label:'ARAH BELUM JELAS',reason:'HEMA dan WaveTrend belum searah. Tiada arah pelan untuk dinilai.'};
   const advisor=s.advisor??m.setupMeta?.dashboardAi??{},st=view.exitStructure;
@@ -668,11 +668,25 @@
   const sides=[...new Set(positions.map(p=>p.side))];
   if(sides.length>1)return wait('Posisi BUY dan SELL bercampur. Semak MT5 secara berasingan.','MT5');
   const actual=positions.length>0&&['BUY','SELL'].includes(sides[0]);
-  // A chart-only view never claims to know a position or cash profit.
-  const reference=!actual&&['SOP','RETAINED','CANDIDATE'].includes(plan?.mode)&&['BUY','SELL'].includes(plan.side);
-  if(!actual&&(!reference||plan.mode!=='SOP'||!feedLive||!displayFresh(view,now)))return exitReference(view,other,previous,{now,feedLive});
-  const side=actual?sides[0]:plan.side,scope=actual?'MT5 · '+side+' · '+positions.length+' posisi':'Rujukan Pine · '+side+' · bukan posisi MT5';
-  if(!feedLive||!displayFresh(view,now))return wait('Data Pine lewat. Tunggu kemas kini.',scope);
+  const reference=!actual&&['SOP','RETAINED'].includes(plan?.mode)&&plan.sourceMode==='SOP'&&['BUY','SELL'].includes(plan.side);
+  const acct=account?.pod?.accountMask??account?.hostedAccount?.accountMask??'';
+  const actualId=actual?'MT5|'+acct+'|'+pair+'|'+positions.map(p=>String(p.ticket)+':'+p.volume+':'+p.entry).sort().join(','):null;
+  // The MT5 basket and the Pine plan have independent activation identities.
+  const gate=view?.exitTp1;
+  const gateKey=actual?actualId:reference?gate?.key:null;
+  const previouslyReached=!!gateKey&&previous?.gateKey===gateKey&&previous?.tp1Activated===true;
+  const hit=actual?positions.every(p=>Number.isFinite(p.currentPrice)&&Number.isFinite(p.entry)&&Number.isFinite(p.tp1)&&
+    (p.side==='BUY'?p.tp1>p.entry&&p.currentPrice>=p.tp1:p.tp1<p.entry&&p.currentPrice<=p.tp1)):reference&&gate?.status==='REACHED';
+  const activated=!!gateKey&&(previouslyReached||hit);
+  const idle=(label,reason,scope)=>({stage:'WAIT',label,reason,scope,profit:null,peak:null,state:gateKey?{id:gateKey,gateKey,tp1Activated:false}:null});
+  if(!actual&&!reference)return idle('SETUP ENTRY BELUM AKTIF','Meter aktif selepas setup SOP yang sah mencapai TP1.','Panduan selepas TP1');
+  if(!activated)return idle('SETUP ENTRY BELUM AKTIF',
+   gate?.status==='BEFORE_TP1_SL'&&!actual?'SL pelan disentuh sebelum TP1 dapat disahkan. Tunggu setup baharu.':'TP1 belum disahkan tercapai. Meter belum aktif.',
+   actual?'MT5 · '+sides[0]+' · belum TP1':'Pine · '+plan.side+' · pelan rujukan');
+  const gated=(r)=>({...r,state:{...(r.state??{}),gateKey,tp1Activated:true}});
+  if(!actual&&(!feedLive||!displayFresh(view,now)))return gated(exitReference(view,other,previous,{now,feedLive}));
+  const side=actual?sides[0]:plan.side,scope=actual?'MT5 · '+side+' · TP1 tercapai':'Rujukan Pine · '+(plan.mode==='RETAINED'?'Pelan terakhir ':'')+side+' · TP1 tercapai · bukan posisi MT5';
+  if(!feedLive||!displayFresh(view,now))return gated(wait('Data Pine lewat. Tunggu kemas kini.',scope));
   const oppositeView=other?.symbol===pair&&Number(other.timeframe)!==tf&&displayFresh(other,now)&&other.market.signalObservedAt<=m.signalObservedAt+5000?other:null;
   const compare=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?a>b?'BUY':a<b?'SELL':null:null;
   const ownHema=compare(m.hemaFast??m.hema20,m.hemaSlow??m.hema40),otherHema=compare(oppositeView?.market?.hemaFast??oppositeView?.market?.hema20,oppositeView?.market?.hemaSlow??oppositeView?.market?.hema40);
@@ -682,8 +696,7 @@
   const protectedStop=actual&&positions.every(p=>Number.isFinite(p.activeSl)&&p.activeSl>0&&Number.isFinite(p.entry)&&sign*(p.activeSl-p.entry)>=0);
   const common=k=>actual&&positions.every(p=>Number.isFinite(p[k])&&Math.abs(p[k]-positions[0][k])<1e-8)?positions[0][k]:null;
   const actualPlan=actual?{entry:common('entry'),tp1:common('tp1'),tp2:common('tp2'),tp3:common('tp3')}:null;
-  const ids=positions.map(p=>String(p.ticket)).sort().join(','),acct=account?.pod?.accountMask??account?.hostedAccount?.accountMask??'';
-  const id=actual?'MT5|'+acct+'|'+pair+'|'+ids:'PINE|'+pair+'|'+side+'|'+plan.levels?.entry;
+  const id=actual?actualId:'PINE|'+pair+'|'+side+'|'+gateKey;
   const input={now,position:{id,side,pair,tf,status:'OPEN',at:actual?Math.min(accountAt,...positions.map(p=>p.updatedAt)):m.signalObservedAt,
    openedAt:actual?Math.max(...positions.map(p=>Number(p.openedAt)||0)):0,profit:posProfit,hasProtectedStop:protectedStop,
    // Current chart plan must never overwrite actual fills, SL or TP levels. MT5 only reports TP1–TP3 here.
@@ -700,7 +713,7 @@
     atrLow:s.entrySafety?.atrMin,atrHigh:s.entrySafety?.atrMax,chopBlocked:s.entrySafety?.chopBlocked,
     pineExit:reference?(m.positionManagement?.action??m.positionExitAction):null}};
   const result=exitEngine.analyze(input,previous);
-  if(reference&&result.stage==='WAIT')return exitReference(view,other,result,{now,feedLive});
+  if(reference&&result.stage==='WAIT')return gated(exitReference(view,other,result,{now,feedLive}));
   // MT5 currentPrice is a broker-reported mark, not a guaranteed fill.
   const stopNear=actual&&positions.some(p=>Number.isFinite(p.currentPrice)&&Number.isFinite(p.activeSl)&&p.activeSl>0&&sign*(p.currentPrice-p.activeSl)<=0);
   if(stopNear&&result.stage!=='WAIT'&&result.stage!=='EXIT'){result.stage='PROTECT';result.label='JAGA PROFIT';result.riskReason='Harga laporan MT5 di paras SL aktif. Semak status posisi.';result.heldStage='PROTECT';}
@@ -712,7 +725,7 @@
   else if(result.stage==='HOLD')reason='Momentum masih menyokong arah posisi / pelan.';
   else if(result.stage==='WEAK')reason=result.riskReason??'Momentum mula lemah. Pantau perubahan trend.';
   else if(result.stage==='EXIT')reason=result.confirmations>=2?'Reversal disahkan mengikut logik ujian. Semak '+(actual?'posisi MT5.':'posisi sendiri.'):'Amaran reversal terdahulu masih aktif. Tunggu pemulihan.';
-  return {...result,label,reason,scope,profit:actual?posProfit:null,peak:actual?result.peak:null,protectedStop,state:result,reference};
+  return gated({...result,label,reason,scope,profit:actual?posProfit:null,peak:actual?result.peak:null,protectedStop,state:result,reference});
  }
  return {exitView,exitReference,fresh,displayFresh,available,latestView,stableDirection,mergeDashboardView,chartPresentation,visualSetup,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
 });
