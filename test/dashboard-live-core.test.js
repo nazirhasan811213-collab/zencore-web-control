@@ -190,7 +190,7 @@ test('exit meter uses actual MT5 basket side not opposite Pine plan, and no fals
  const mixed={...a,positions:[...a.positions,{...a.positions[0],ticket:'2',side:'BUY'}]};assert.equal(Live.exitView(v,other,mixed,null,{now}).stage,'WAIT');
  assert.equal(Live.exitView(v,null,a,null,{now}).stage,'WAIT');
  assert.equal(Live.exitView({...v,status:'STALE'},other,a,r.state,{now}).stage,'WAIT');
- const empty={...a,positions:[]};const no=Live.exitView({...v,chartPlan:{mode:'RETAINED',side:'BUY'}},other,empty,r.state,{now});assert.equal(no.stage,'NO_POSITION');assert.equal(no.state,null);
+ const empty={...a,positions:[]};const no=Live.exitView({...v,chartPlan:{mode:'RETAINED',side:'BUY'}},other,empty,r.state,{now});assert.equal(no.stage,'PROTECT');assert.equal(no.state,null);assert.equal(no.profit,null);assert.match(no.scope,/Pelan terakhir BUY/);
 });
 test('exit meter requires two confirmed candle closes and prior structure for reversal',()=>{
  const Live=require('../dashboard-live-core'),t=1800000000000;
@@ -205,7 +205,7 @@ test('Pine reference never presents floating profit and stale/retained cannot pr
  const market={symbol:'XAUUSD',signalObservedAt:now,receivedAt:now,price:100,hema20:101,hema40:99,waveTrend1:2,waveTrend2:1,momentum:'Bullish',strategyNormal:{sop:{forecast:'BULLISH'}}};
  const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104},chartPlan:{mode:'SOP',side:'BUY',levels:{entry:99,tp1:101}}};
  const r=Live.exitView(v,{...v,timeframe:3},null,null,{now});assert.equal(r.stage,'HOLD');assert.equal(r.profit,null);assert.equal(r.peak,null);assert.match(r.scope,/bukan posisi MT5/);
- assert.equal(Live.exitView({...v,chartPlan:{...v.chartPlan,mode:'RETAINED'}},{...v,timeframe:3},null,r.state,{now}).stage,'WAIT');
+ const retained=Live.exitView({...v,chartPlan:{...v.chartPlan,mode:'RETAINED'}},{...v,timeframe:3},null,r.state,{now});assert.equal(retained.stage,'HOLD');assert.equal(retained.profit,null);assert.match(retained.scope,/Pelan terakhir BUY/);
 });
 test('exit structure uses three contiguous completed candles before the observed bar only',()=>{
  const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),now=1800000000000,bar=now-60000;
@@ -216,4 +216,20 @@ test('exit structure uses three contiguous completed candles before the observed
  assert.equal(get().low,97);assert.equal(get().high,113);assert.equal(get().swingAt,bar-60000);
  rows.push({time:bar,observedAt:now,low:1,high:999});assert.equal(get().low,97);
  rows=rows.filter(c=>c.time!==bar-120000);assert.equal(get(),null);
+});
+
+test('retained plan without MT5 renders direction, distinguishes delayed and crossed reference SL',()=>{
+ const Live=require('../dashboard-live-core'),now=1800000000000;
+ const market={symbol:'XAUUSD',signalObservedAt:now-45000,receivedAt:now-45000,price:3669,hema20:3668,hema40:3670,waveTrend1:1,waveTrend2:2,momentum:'Bearish',strategyNormal:{side:'BUY'}};
+ const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,chartPlan:{mode:'RETAINED',side:'BUY',levels:{entry:3670,sl:3667,tp5:3678}}};
+ let r=Live.exitView(v,null,null,null,{now,feedLive:false});assert.equal(r.stage,'PROTECT');assert.equal(r.late,true);assert.equal(r.profit,null);assert.match(r.scope,/bacaan terakhir 45s/);
+ r=Live.exitView({...v,market:{...market,price:3666}},null,null,null,{now,feedLive:false});assert.equal(r.label,'SL PELAN DILEPASI');assert.match(r.reason,/bukan pengesahan posisi/);
+ r=Live.exitView({...v,chartPlan:{mode:'NONE'}},null,null,null,{now,feedLive:false});assert.equal(r.stage,'PROTECT');assert.match(r.scope,/Arah rujukan BUY/);
+});
+test('reference still waits when all source data missing or too old, not false live',()=>{
+ const Live=require('../dashboard-live-core'),now=1800000000000;
+ const v={symbol:'BTCUSD',timeframe:3,status:'STALE',market:{symbol:'BTCUSD',price:95000,signalObservedAt:now-6*3600000}};
+ assert.equal(Live.exitView(v,null,null,null,{now}).stage,'WAIT');
+ const u={...v,status:'LIVE',market:{...v.market,price:95000,signalObservedAt:now,receivedAt:now,hema20:95001,hema40:95000,waveTrend1:1,waveTrend2:2}};
+ assert.equal(Live.exitView(u,null,null,null,{now}).label,'ARAH BELUM JELAS');
 });
