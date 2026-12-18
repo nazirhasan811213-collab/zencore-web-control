@@ -3,7 +3,8 @@
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
  const refreshMs=5000,snapshots=new Map(),pushedViews=new Map(),stableDirections=new Map();
  let failed=false,stopped=false,chartStream=null,chartStreamSymbol=null,chartFallbackTimer=null;
- let scannerMt5Ready=false,scannerAutoOn=null;
+ let scannerMt5Ready=false,scannerAutoOn=null,exitAccount=null;
+ const exitStates=new Map();
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const snapshotKey='zencore-dashboard-snapshot-v1';
  try{
@@ -297,6 +298,22 @@
    return section;
   }));
  }
+ function renderExitMeter(fields,symbol,tf,v,current){
+  if(!fields.exitMeter||!Live.exitView)return;
+  const key=symbol+'|'+tf,other=snapshots.get(symbol+'|'+(tf===1?3:1));
+  const r=Live.exitView(v,other,exitAccount,exitStates.get(key),{feedLive:current});
+  if(r.state)exitStates.set(key,r.state);else exitStates.delete(key);
+  const angles={HOLD:-67.5,WEAK:-22.5,PROTECT:22.5,EXIT:67.5},active=Object.hasOwn(angles,r.stage);
+  fields.exitMeter.dataset.stage=r.stage;fields.exitScope.textContent=r.scope;
+  fields.exitStatus.textContent=r.label;fields.exitReason.textContent=r.reason;
+  fields.exitNeedle.setAttribute('visibility',active?'visible':'hidden');
+  fields.exitNeedle.setAttribute('transform','rotate('+(angles[r.stage]??0)+' 160 149)');
+  fields.exitSegments.setAttribute('opacity',active?'1':'.28');
+  const usd=n=>Number.isFinite(n)?'USD '+n.toFixed(2):'—';
+  fields.exitCash.hidden=!Number.isFinite(r.profit)&&!Number.isFinite(r.peak);
+  fields.exitProfit.textContent=usd(r.profit);fields.exitPeak.textContent=usd(r.peak);
+  fields.exitNote.textContent=(r.protectedStop?'SL laporan MT5 di BE/profit harga. · ':'')+'Beta · '+(r.known===5?'teras 5/5 · sokongan '+r.coverage+'/16 · ':'')+'bukan auto close.';
+ }
  function render(){
   const now=Date.now();
   renderQuotes();const all=views();
@@ -451,6 +468,7 @@
    drawScannerDial(fields.dial,score,reference?'wait':scan.tone);
    fields.analysisSummary.textContent=reference?display.detail:stable?Live.context(stableView,stable.at)?.summary??'Menunggu bacaan Pine TF'+tf+'.':context?context.summary:'Menunggu bacaan Pine TF'+tf+'.';
    fields.analysisReason.textContent=reference?display.next:current&&context?context.advice:'';
+   renderExitMeter(fields,symbol,tf,v,current);
    fields.analysis.href=link(symbol,tf);
   }
  }
@@ -687,6 +705,7 @@
   const otherStatus=Promise.allSettled([api('/api/analysis-alerts/settings'),api('/ready')]);
   const revision=autoRevision;
   const account=await api('/api/auto-trade/state').catch(()=>null);
+  exitAccount=account;
   if(!autoPending&&revision===autoRevision){autoAccount=account;renderAutoControls();}
   quickForm.hidden=account?.viewerMode===true;
   const wasReady=quickReady, couldClose=!!closeAllBinding, previousCloseReason=closeAllUnavailableReason;
