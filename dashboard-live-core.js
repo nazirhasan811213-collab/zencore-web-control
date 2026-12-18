@@ -493,5 +493,193 @@
   if(!guide||!(guide.from<=now&&now<guide.until))return {state:'WAIT',reason:'Tunggu 2 candle tutup.'};
   return threeCandleStatus(guide,price);
  }
- return {fresh,displayFresh,available,latestView,stableDirection,mergeDashboardView,chartPresentation,visualSetup,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
+ // Read-only experimental Exit Intelligence V0.4. No order or execution APIs.
+ const exitEngine=(()=>{
+ const valid=n=>typeof n==='number'&&Number.isFinite(n);
+ const sideOK=s=>s==='BUY'||s==='SELL';
+ const opposite=s=>s==='BUY'?'SELL':'BUY';
+ const labels={WAIT:'TUNGGU DATA',HOLD:'HOLD',WEAK:'WASPADA',PROTECT:'JAGA PROFIT',EXIT:'EXIT ALERT',COMPLETED:'SELESAI',NO_POSITION:'TIADA POSISI'};
+ function analyze(x,previous=null){
+ const pos=x.position||{},f=x.feed||{},now=x.now,side=pos.side,sign=side==='BUY'?1:-1;
+ const id=pos.id, same=!!id&&previous?.id===id&&previous?.side===side&&previous?.pair===pos.pair&&previous?.tf===pos.tf;
+ const fresh=(at,max)=>valid(now)&&valid(at)&&now-at>=-5000&&now-at<=max;
+ const posFresh=fresh(pos.at,30000);
+ const feedFresh=fresh(f.at,25000);
+ const base={id,side,pair:pos.pair,tf:pos.tf,stage:'WAIT',label:labels.WAIT,reason:'Data belum cukup.',score:null,checks:[],count:0,known:0,confirmations:same?previous.confirmations:0,lastBar:same?previous.lastBar:null,latched:same?previous.latched:false,peak:same?previous.peak:null,highestTarget:same?previous.highestTarget:0,profit:null,drawdown:null,locked:null,pineExit:null,support:[],supportGroups:[],coverage:0,secure:'WAIT',riskReason:null,profitFloor:null,lockVerified:false,guard:null,recovery:same?previous.recovery??0:0,heldStage:same?previous.heldStage??null:null,confirmedAt:same?previous.confirmedAt??null:null};
+ const finish=(stage,reason)=>{
+  const profit=base.profit;
+  const secure=stage==='WAIT'?'WAIT':stage==='COMPLETED'||stage==='NO_POSITION'?'NONE':
+   stage==='EXIT'?(profit>0?'EXIT_PROFIT':profit<=0&&profit!==null?'EXIT_RISK':'EXIT_UNKNOWN'):
+   stage==='PROTECT'?(profit>0?'SECURE_PROFIT':profit<=0&&profit!==null?'CONTROL_RISK':'CHECK_PROFIT'):
+   stage==='WEAK'?'WATCH':'HOLD';
+  return {...base,stage,label:labels[stage],reason,secure,heldStage:['HOLD','WEAK','PROTECT','EXIT'].includes(stage)?stage:base.heldStage};
+ };
+ if(!posFresh||!id||!sideOK(side)||!['XAUUSD','BTCUSD'].includes(pos.pair)||![1,3].includes(pos.tf))return finish('WAIT','Snapshot posisi MT5 belum lengkap atau lewat.');
+ if(!['OPEN','CLOSED'].includes(pos.status))return finish('NO_POSITION','Tiada posisi terbuka yang disahkan.');
+ // P/L is broker basket data, including any realized portion if provided on the same cycle.
+ if(valid(pos.profit)){base.profit=pos.profit;base.peak=base.peak===null?pos.profit:Math.max(pos.profit,base.peak);base.drawdown=Math.max(0,base.peak-pos.profit);}
+ if(valid(pos.locked))base.locked=pos.locked;
+ base.lockVerified=pos.lockVerified===true&&valid(pos.locked);
+ if(pos.status==='CLOSED')return finish('COMPLETED','MT5 mengesahkan kitaran posisi telah ditutup.');
+ if(!feedFresh||f.pair!==pos.pair||f.tf!==pos.tf){base.recovery=0;return finish('WAIT','Feed Pine lewat atau tidak sepadan. Jangan tafsir amaran lama sebagai exit baharu.');}
+ base.pineExit=typeof f.pineExit==='string'&&f.pineExit!=='NONE'?f.pineExit:null;
+ const p=pos.plan||{},targets=[p.tp1,p.tp2,p.tp3,p.tp4,p.tp5],missing=targets.findIndex(v=>!valid(v)),levels=targets.slice(0,missing<0?targets.length:missing);
+ if(levels.length&&valid(f.price)&&valid(p.entry)&&levels.every(valid)&&levels.every((n,i)=>sign*(n-(i?levels[i-1]:p.entry))>0)){
+  const reached=levels.filter(n=>sign*(f.price-n)>=0).length;base.highestTarget=Math.max(base.highestTarget,reached);
+ }
+ const against=d=>sideOK(d)?d===opposite(side):null;
+ const swingValid=valid(f.swing)&&valid(f.swingAt)&&valid(f.bar)&&f.swingAt<f.bar;
+ const structure=valid(f.price)&&swingValid?sign*(f.price-f.swing)<0:null;
+ const confirmedStructure=f.confirmed===true&&valid(f.close)&&swingValid?sign*(f.close-f.swing)<0:null;
+ const checks=[['WaveTrend',against(f.wave)],['HEMA TF1',against(f.hema1)],['HEMA TF3',against(f.hema3)],['Momentum / Forecast',against(f.momentum)],['Pecah struktur',structure]];
+ base.checks=checks.map(([name,value])=>({name,value}));base.count=checks.filter(([,v])=>v===true).length;base.known=checks.filter(([,v])=>v!==null).length;
+ if(base.known===5)base.score=(5-base.count)*20;
+ if(base.known<5)return finish('WAIT','Input pengesahan tidak lengkap. Tunggu bacaan indikator.');
+ // Additional analytics are grouped to avoid double-counting correlated indicators.
+ // They can escalate protection but cannot, by themselves, confirm a reversal.
+ const direction=v=>sideOK(v)?against(v):v==='NEUTRAL'?false:null;
+ const numberTest=(n,fn)=>valid(n)?fn(n):null;
+ const basis=valid(f.price)&&valid(f.basis)?sign*(f.price-f.basis)<0:null;
+ const mtf=direction(f.mtfTrend);
+ const mtfScore=numberTest(f.mtfScore,v=>sign*v<0);
+ const power=valid(f.buyStrength)&&valid(f.sellStrength)?
+   (side==='BUY'?f.buyStrength<f.sellStrength:f.sellStrength<f.buyStrength):null;
+ const volatility=valid(f.atr)&&valid(f.atrLow)&&valid(f.atrHigh)&&f.atrLow>0&&f.atrHigh>=f.atrLow?
+   f.atr<f.atrLow||f.atr>f.atrHigh:null;
+ const chop=valid(f.chopIndex)?f.chopIndex>=61.8:null;
+ const profitRetreat=base.peak>0&&valid(base.drawdown)?base.drawdown/base.peak>=.30:null;
+ const targetRetreat=base.highestTarget>0&&valid(f.price)&&valid(levels[base.highestTarget-1])?
+   sign*(f.price-levels[base.highestTarget-1])<0:null;
+ const lockThreat=base.lockVerified&&valid(base.profit)?base.profit<=base.locked:null;
+ // Only MT5 bid/ask can establish proximity to actual broker stop, not Pine price.
+ const quote=side==='BUY'?pos.bid:pos.ask;
+ const stopThreat=valid(pos.activeSl)&&valid(quote)?sign*(quote-pos.activeSl)<=0:null;
+ // Test thresholds, independent of actual StepLock. Use basket net P/L only.
+ const minPeak=valid(x.guardConfig?.minPeak)&&x.guardConfig.minPeak>0?x.guardConfig.minPeak:3;
+ const minGiveback=valid(x.guardConfig?.minGiveback)&&x.guardConfig.minGiveback>0?x.guardConfig.minGiveback:1;
+ const guardArmed=valid(base.peak)&&base.peak>=minPeak&&valid(base.profit);
+ const giveback=guardArmed&&base.drawdown>=Math.max(minGiveback,.30*base.peak);
+ const nearLock=guardArmed&&base.lockVerified&&base.locked>=0&&base.profit>base.locked&&base.profit-base.locked<=Math.max(minGiveback,base.peak*.15);
+ const lockMissing=guardArmed&&base.profit>0&&!base.lockVerified&&pos.hasProtectedStop!==true;
+ base.guard={armed:guardArmed,giveback,nearLock,lockMissing,lockThreat,stopThreat};
+ base.profitFloor=base.lockVerified?base.locked:null;
+ const pineWarn=typeof f.pineExit==='string'?/^(CLOSE(?:_ALL|_PARTIAL| \(contoh Pine\))?|EXIT|TAKE PROFIT|PROTECT)$/i.test(f.pineExit.trim()):null;
+ const extra=[
+ ['Trend','Harga vs Basis',basis],['Trend','Bottom bar / warna candle',direction(f.bottomBar)],
+ ['Trend','Trend MTF',mtf],['Trend','Skor MTF',mtfScore],['Trend','Kekuatan BUY vs SELL',power],
+ ['Jangkaan','Forecast 10 candle',direction(f.forecast)],['Jangkaan','Jangkaan 3 candle',direction(f.next3)],
+ ['Jangkaan','Order Block / zon',direction(f.orderBlock)],
+ ['Risiko','Chop Index',chop],['Risiko','ATR / volatiliti',volatility],['Risiko','Sekatan libas',typeof f.chopBlocked==='boolean'?f.chopBlocked:null],
+ ['Profit','Profit susut ≥30%',profitRetreat],['Profit','Retrace TP tertinggi',targetRetreat],
+ ['Profit','Profit di paras lock',lockThreat],['Profit','Harga di SL aktif',stopThreat],
+ ['Pine','Amaran pengurusan Pine',pineWarn]];
+ base.support=extra.map(([group,name,value])=>({group,name,value}));
+ base.coverage=extra.filter(([, ,v])=>v!==null).length;
+ base.supportGroups=[...new Set(extra.filter(([,,v])=>v===true).map(([g])=>g))];
+
+ // Directional confirmation uses the confirmed close, a previously known
+ // swing and two distinct adjacent bars. Current ticks provide early warnings.
+ const isNewClosed=f.confirmed===true&&valid(f.bar)&&f.bar<=f.at&&f.bar>=(pos.openedAt??0)&&(base.lastBar===null||f.bar>base.lastBar);
+ const directionalThreat=base.count>=2||base.supportGroups.length>=2;
+ const hardProtect=lockThreat===true||stopThreat===true||nearLock||pineWarn===true;
+ const earlyProtect=guardArmed&&giveback&&(base.count>=1||base.supportGroups.some(g=>g==='Trend'||g==='Jangkaan'));
+ let stage=hardProtect||earlyProtect||directionalThreat?'PROTECT':
+  base.count===1||base.supportGroups.length===1||giveback||lockMissing?'WEAK':'HOLD';
+ if(lockThreat===true||stopThreat===true)base.riskReason='Paras perlindungan MT5 telah disentuh; semak status posisi.';
+ else if(nearLock)base.riskReason='Profit hampir dengan paras lock yang disahkan.';
+ else if(earlyProtect)base.riskReason='Profit susut dengan bukti momentum atau trend melawan.';
+ else if(giveback)base.riskReason='Profit susut; semak sebelum trend pulih.';
+ else if(lockMissing)base.riskReason='StepLock belum disahkan daripada MT5.';
+ if(isNewClosed){
+  const adjacent=base.lastBar!==null&&f.bar-base.lastBar===pos.tf*60000;
+  base.lastBar=f.bar;
+  const closedCount=base.count-(structure===true?1:0)+(confirmedStructure===true?1:0);
+  base.confirmations=closedCount>=3&&confirmedStructure===true?(adjacent?base.confirmations+1:1):0;
+  if(base.confirmations>=2){base.latched=true;base.confirmedAt=f.bar;}
+  const recovering=confirmedStructure===false&&base.count===0&&stage==='HOLD';
+  base.recovery=recovering?(adjacent?base.recovery+1:1):0;
+ }
+ if(base.latched){
+  if(base.recovery>=2){base.latched=false;base.confirmations=0;base.recovery=0;}
+  else return finish('EXIT',base.confirmations>=2?'Pecah struktur + sekurang-kurangnya 3 syarat melawan entry disahkan dalam 2 candle berturut-turut.':'Amaran reversal terdahulu masih belum dibatalkan; tunggu 2 candle pemulihan. Semak MT5.');
+ }
+ // Avoid flicker: caution escalates immediately, de-escalates only after
+ // two adjacent confirmed clean candles. No waiting to warn near a broker lock.
+ const ranks={HOLD:0,WEAK:1,PROTECT:2};
+ if(base.heldStage in ranks&&ranks[stage]<ranks[base.heldStage]&&base.recovery<2){
+  return finish(base.heldStage,'Bacaan bertambah baik; tunggu 2 candle pemulihan untuk turunkan amaran.');
+ }
+ if(stage==='PROTECT')return finish(stage,base.riskReason??(structure?'Struktur terancam; tunggu pengesahan candle untuk reversal.':'Beberapa bacaan melawan entry; semak perlindungan posisi.'));
+ if(stage==='WEAK')return finish(stage,base.riskReason??'Amaran awal: '+(base.supportGroups.join(', ')||'satu bacaan melawan entry')+'. Belum cukup untuk mengesahkan reversal.');
+ return finish('HOLD','Tiada syarat reversal dikesan pada bacaan ini.');
+}
+ return {analyze};
+ })();
+ function exitDirection(v){
+  if(typeof v!=='string')return null;
+  const t=v.trim().toUpperCase();
+  if(/^(BUY|BULLISH|STRONG BULL|MILD BULL)(?:\s|$)/.test(t)||/\bBUY ZONE\b/.test(t))return 'BUY';
+  if(/^(SELL|BEARISH|STRONG BEAR|MILD BEAR)(?:\s|$)/.test(t)||/\bSELL ZONE\b/.test(t))return 'SELL';
+  if(/^(NEUTRAL|MENDATAR|FLAT)(?:\s|$)/.test(t))return 'NEUTRAL';
+  return null;
+ }
+ function exitView(view,other,account,previous,{now=Date.now(),feedLive=true}={}){
+  const pair=view?.symbol,tf=Number(view?.timeframe),m=view?.market,plan=view?.chartPlan;
+  const wait=(reason,scope='Pine / MT5')=>({stage:'WAIT',label:'TUNGGU DATA',reason,scope,profit:null,peak:null,state:previous});
+  const overview=accountOverview(account,now);
+  const accountAt=account?.hostedAccount?.lastSeenAt??account?.pod?.lastSeenAt;
+  // Use original MT5 timestamp, not the time that the browser received the HTTP response.
+  const mt5Fresh=overview.count!==null&&Number.isFinite(accountAt)&&now-accountAt>=-5000&&now-accountAt<=30000;
+  const positions=mt5Fresh?account.positions.filter(p=>p.symbol===pair):[];
+  const freshPositions=positions.every(p=>Number.isFinite(p.updatedAt)&&now-p.updatedAt>=-5000&&now-p.updatedAt<=30000);
+  if(mt5Fresh&&!freshPositions)return wait('Snapshot posisi belum segar.','MT5');
+  const sides=[...new Set(positions.map(p=>p.side))];
+  if(sides.length>1)return wait('Posisi BUY dan SELL bercampur. Semak MT5 secara berasingan.','MT5');
+  const actual=positions.length>0&&['BUY','SELL'].includes(sides[0]);
+  // A chart-only view never claims to know a position or cash profit.
+  const reference=!actual&&plan?.mode==='SOP'&&['BUY','SELL'].includes(plan.side);
+  if(!actual&&!reference)return {stage:mt5Fresh?'NO_POSITION':'WAIT',label:mt5Fresh?'TIADA POSISI':'TUNGGU DATA',reason:mt5Fresh?'Tiada posisi untuk pair ini.':'Sambung MT5 atau tunggu pelan Pine aktif.',scope:'Pine / MT5',profit:null,peak:null,state:null};
+  const side=actual?sides[0]:plan.side,scope=actual?'MT5 · '+side+' · '+positions.length+' posisi':'Rujukan Pine · '+side+' · bukan posisi MT5';
+  if(!feedLive||!displayFresh(view,now))return wait('Data Pine lewat. Tunggu kemas kini.',scope);
+  const oppositeView=other?.symbol===pair&&Number(other.timeframe)!==tf&&displayFresh(other,now)&&other.market.signalObservedAt<=m.signalObservedAt+5000?other:null;
+  const compare=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?a>b?'BUY':a<b?'SELL':null:null;
+  const ownHema=compare(m.hemaFast??m.hema20,m.hemaSlow??m.hema40),otherHema=compare(oppositeView?.market?.hemaFast??oppositeView?.market?.hema20,oppositeView?.market?.hemaSlow??oppositeView?.market?.hema40);
+  const s=m.strategyNormal?.sop??{},advisor=s.advisor??m.setupMeta?.dashboardAi??{},dash=advisor.dashboard??m.dashboard??{},st=view.exitStructure;
+  const sign=side==='BUY'?1:-1;
+  const posProfit=actual&&positions.every(p=>Number.isFinite(p.profitUsd))?positions.reduce((n,p)=>n+p.profitUsd,0):null;
+  const protectedStop=actual&&positions.every(p=>Number.isFinite(p.activeSl)&&p.activeSl>0&&Number.isFinite(p.entry)&&sign*(p.activeSl-p.entry)>=0);
+  const common=k=>actual&&positions.every(p=>Number.isFinite(p[k])&&Math.abs(p[k]-positions[0][k])<1e-8)?positions[0][k]:null;
+  const actualPlan=actual?{entry:common('entry'),tp1:common('tp1'),tp2:common('tp2'),tp3:common('tp3')}:null;
+  const ids=positions.map(p=>String(p.ticket)).sort().join(','),acct=account?.pod?.accountMask??account?.hostedAccount?.accountMask??'';
+  const id=actual?'MT5|'+acct+'|'+pair+'|'+ids:'PINE|'+pair+'|'+side+'|'+plan.levels?.entry;
+  const input={now,position:{id,side,pair,tf,status:'OPEN',at:actual?Math.min(accountAt,...positions.map(p=>p.updatedAt)):m.signalObservedAt,
+   openedAt:actual?Math.max(...positions.map(p=>Number(p.openedAt)||0)):0,profit:posProfit,hasProtectedStop:protectedStop,
+   // Current chart plan must never overwrite actual fills, SL or TP levels. MT5 only reports TP1–TP3 here.
+   plan:reference?plan.levels:actualPlan,lockVerified:false},
+   feed:{pair,tf,at:m.signalObservedAt,price:m.price,bar:st?.bar,swingAt:st?.swingAt,swing:side==='BUY'?st?.low:st?.high,
+    close:m.confirmed===true?(s.currentBar?.close??m.close):null,confirmed:m.confirmed===true,
+    wave:compare(m.waveTrend1,m.waveTrend2),hema1:tf===1?ownHema:otherHema,hema3:tf===3?ownHema:otherHema,
+    momentum:exitDirection(m.momentum??advisor.momentum),basis:m.basis,
+    bottomBar:exitDirection(m.bottomBarDirection??advisor.bottomBarDirection),
+    mtfTrend:exitDirection(advisor.mtfOverall),mtfScore:s.mtfScore??advisor.mtfScore,
+    buyStrength:view.directionalStrength?.buy,sellStrength:view.directionalStrength?.sell,
+    forecast:exitDirection(s.forecast??m.normal3Forecast),next3:exitDirection(dash.next3Bars),orderBlock:exitDirection(dash.orderBlock??advisor.orderBlock),
+    chopIndex:m.chopIndex??s.chopIndex??dash.chop,atr:s.atrReference??m.atr,
+    atrLow:s.entrySafety?.atrMin,atrHigh:s.entrySafety?.atrMax,chopBlocked:s.entrySafety?.chopBlocked,
+    pineExit:reference?(m.positionManagement?.action??m.positionExitAction):null}};
+  const result=exitEngine.analyze(input,previous);
+  // MT5 currentPrice is a broker-reported mark, not a guaranteed fill.
+  const stopNear=actual&&positions.some(p=>Number.isFinite(p.currentPrice)&&Number.isFinite(p.activeSl)&&p.activeSl>0&&sign*(p.currentPrice-p.activeSl)<=0);
+  if(stopNear&&result.stage!=='WAIT'&&result.stage!=='EXIT'){result.stage='PROTECT';result.label='JAGA PROFIT';result.riskReason='Harga laporan MT5 di paras SL aktif. Semak status posisi.';result.heldStage='PROTECT';}
+
+  let label=result.label,reason=result.reason;
+  if(!actual&&result.stage==='PROTECT'){label='WASPADA EXIT';reason='Rujukan Pine: beberapa bacaan melawan pelan. Semak posisi sendiri.';}
+  else if(actual&&result.stage==='PROTECT'&&!(posProfit>0)){label='KAWAL RISIKO';reason=posProfit===null?'P/L MT5 tidak tersedia. Semak risiko posisi.':'Posisi belum untung. Semak risiko dan SL MT5.';}
+  else if(actual&&result.stage==='PROTECT')reason=result.riskReason??'Risiko meningkat. Semak perlindungan profit dan SL.';
+  else if(result.stage==='HOLD')reason='Momentum masih menyokong arah posisi / pelan.';
+  else if(result.stage==='WEAK')reason=result.riskReason??'Momentum mula lemah. Pantau perubahan trend.';
+  else if(result.stage==='EXIT')reason=result.confirmations>=2?'Reversal disahkan mengikut logik ujian. Semak '+(actual?'posisi MT5.':'posisi sendiri.'):'Amaran reversal terdahulu masih aktif. Tunggu pemulihan.';
+  return {...result,label,reason,scope,profit:actual?posProfit:null,peak:actual?result.peak:null,protectedStop,state:result,reference};
+ }
+ return {exitView,fresh,displayFresh,available,latestView,stableDirection,mergeDashboardView,chartPresentation,visualSetup,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
 });
