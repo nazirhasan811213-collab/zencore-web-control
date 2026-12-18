@@ -182,28 +182,28 @@ test('new visual direction is never active before exact SOP alignment; NONE clea
 test('exit meter uses actual MT5 basket side not opposite Pine plan, and no false lock cash',()=>{
  const Live=require('../dashboard-live-core'),now=1800000000000;
  const market={symbol:'XAUUSD',signalObservedAt:now,receivedAt:now,price:100,hema20:99,hema40:101,waveTrend1:-2,waveTrend2:1,momentum:'Bearish',strategyNormal:{side:'BUY',sop:{advisor:{mtfOverall:'Strong Bear',mtfScore:-3},forecast:'BEARISH'}}};
- const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104},chartPlan:{mode:'SOP',side:'BUY',levels:{entry:100}}};
+ const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104},exitTp1:{status:'REACHED',key:'P1'},chartPlan:{mode:'SOP',sourceMode:'SOP',side:'BUY',levels:{entry:100}}};
  const other={...v,timeframe:3};
- const a={pod:{lastSeenAt:now,accountMask:'A'},connection:{online:true},positions:[{ticket:'1',symbol:'XAUUSD',side:'SELL',profitUsd:6,entry:103,activeSl:102,currentPrice:100,updatedAt:now,openedAt:now-120000}]};
+ const a={pod:{lastSeenAt:now,accountMask:'A'},connection:{online:true},positions:[{ticket:'1',symbol:'XAUUSD',side:'SELL',profitUsd:6,entry:103,tp1:101,activeSl:102,currentPrice:100,updatedAt:now,openedAt:now-120000}]};
  const r=Live.exitView(v,other,a,null,{now});assert.equal(r.stage,'HOLD');assert.match(r.scope,/MT5 · SELL/);assert.equal(r.profit,6);assert.equal(r.protectedStop,true);assert.equal(r.lockVerified,false);assert.equal(r.locked,null);
  const stale={...a,pod:{...a.pod,lastSeenAt:now-40000}};const q=Live.exitView(v,other,stale,r.state,{now});assert.match(q.scope,/Rujukan Pine/);assert.equal(q.profit,null);
  const mixed={...a,positions:[...a.positions,{...a.positions[0],ticket:'2',side:'BUY'}]};assert.equal(Live.exitView(v,other,mixed,null,{now}).stage,'WAIT');
  assert.equal(Live.exitView(v,null,a,null,{now}).stage,'WAIT');
  assert.equal(Live.exitView({...v,status:'STALE'},other,a,r.state,{now}).stage,'WAIT');
- const empty={...a,positions:[]};const no=Live.exitView({...v,chartPlan:{mode:'RETAINED',side:'BUY'}},other,empty,r.state,{now});assert.equal(no.stage,'PROTECT');assert.equal(no.state,null);assert.equal(no.profit,null);assert.match(no.scope,/Pelan terakhir BUY/);
+ const empty={...a,positions:[]};const no=Live.exitView({...v,chartPlan:{mode:'RETAINED',sourceMode:'SOP',side:'BUY'}},other,empty,r.state,{now});assert.equal(no.stage,'PROTECT');assert.equal(no.state.tp1Activated,true);assert.equal(no.profit,null);assert.match(no.scope,/Pelan terakhir BUY/);
 });
 test('exit meter requires two confirmed candle closes and prior structure for reversal',()=>{
  const Live=require('../dashboard-live-core'),t=1800000000000;
  const frame=i=>{const now=t+i*60000,market={symbol:'BTCUSD',signalObservedAt:now,receivedAt:now,price:105,close:105,confirmed:true,hema20:106,hema40:104,waveTrend1:2,waveTrend2:1,momentum:'Bullish',strategyNormal:{sop:{forecast:'BULLISH'}}};
  const v={symbol:'BTCUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104}};
- const a={pod:{lastSeenAt:now,accountMask:'A'},connection:{online:true},positions:[{ticket:'1',symbol:'BTCUSD',side:'SELL',profitUsd:5,entry:106,activeSl:106,currentPrice:105,updatedAt:now,openedAt:t-120000}]};return {v,other:{...v,timeframe:3},a,now};};
+ const a={pod:{lastSeenAt:now,accountMask:'A'},connection:{online:true},positions:[{ticket:'1',symbol:'BTCUSD',side:'SELL',profitUsd:5,entry:106,tp1:105.5,activeSl:106,currentPrice:105,updatedAt:now,openedAt:t-120000}]};return {v,other:{...v,timeframe:3},a,now};};
  let x=frame(0),r=Live.exitView(x.v,x.other,x.a,null,{now:x.now});assert.equal(r.stage,'PROTECT');assert.equal(r.state.confirmations,1);
  x=frame(1);r=Live.exitView(x.v,x.other,x.a,r.state,{now:x.now});assert.equal(r.stage,'EXIT');assert.equal(r.state.confirmations,2);
 });
 test('Pine reference never presents floating profit and stale/retained cannot produce exit',()=>{
  const Live=require('../dashboard-live-core'),now=1800000000000;
  const market={symbol:'XAUUSD',signalObservedAt:now,receivedAt:now,price:100,hema20:101,hema40:99,waveTrend1:2,waveTrend2:1,momentum:'Bullish',strategyNormal:{sop:{forecast:'BULLISH'}}};
- const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104},chartPlan:{mode:'SOP',side:'BUY',levels:{entry:99,tp1:101}}};
+ const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104},exitTp1:{status:'REACHED',key:'P2'},chartPlan:{mode:'SOP',sourceMode:'SOP',side:'BUY',levels:{entry:99,tp1:101}}};
  const r=Live.exitView(v,{...v,timeframe:3},null,null,{now});assert.equal(r.stage,'HOLD');assert.equal(r.profit,null);assert.equal(r.peak,null);assert.match(r.scope,/bukan posisi MT5/);
  const retained=Live.exitView({...v,chartPlan:{...v.chartPlan,mode:'RETAINED'}},{...v,timeframe:3},null,r.state,{now});assert.equal(retained.stage,'HOLD');assert.equal(retained.profit,null);assert.match(retained.scope,/Pelan terakhir BUY/);
 });
@@ -221,15 +221,39 @@ test('exit structure uses three contiguous completed candles before the observed
 test('retained plan without MT5 renders direction, distinguishes delayed and crossed reference SL',()=>{
  const Live=require('../dashboard-live-core'),now=1800000000000;
  const market={symbol:'XAUUSD',signalObservedAt:now-45000,receivedAt:now-45000,price:3669,hema20:3668,hema40:3670,waveTrend1:1,waveTrend2:2,momentum:'Bearish',strategyNormal:{side:'BUY'}};
- const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,chartPlan:{mode:'RETAINED',side:'BUY',levels:{entry:3670,sl:3667,tp5:3678}}};
+ const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,exitTp1:{status:'REACHED',key:'P3'},chartPlan:{mode:'RETAINED',sourceMode:'SOP',side:'BUY',levels:{entry:3670,sl:3667,tp1:3671.5,tp5:3678}}};
  let r=Live.exitView(v,null,null,null,{now,feedLive:false});assert.equal(r.stage,'PROTECT');assert.equal(r.late,true);assert.equal(r.profit,null);assert.match(r.scope,/bacaan terakhir 45s/);
  r=Live.exitView({...v,market:{...market,price:3666}},null,null,null,{now,feedLive:false});assert.equal(r.label,'SL PELAN DILEPASI');assert.match(r.reason,/bukan pengesahan posisi/);
- r=Live.exitView({...v,chartPlan:{mode:'NONE'}},null,null,null,{now,feedLive:false});assert.equal(r.stage,'PROTECT');assert.match(r.scope,/Arah rujukan BUY/);
+ r=Live.exitView({...v,chartPlan:{mode:'NONE'}},null,null,null,{now,feedLive:false});assert.equal(r.stage,'WAIT');assert.equal(r.label,'SETUP ENTRY BELUM AKTIF');
 });
 test('reference still waits when all source data missing or too old, not false live',()=>{
  const Live=require('../dashboard-live-core'),now=1800000000000;
  const v={symbol:'BTCUSD',timeframe:3,status:'STALE',market:{symbol:'BTCUSD',price:95000,signalObservedAt:now-6*3600000}};
  assert.equal(Live.exitView(v,null,null,null,{now}).stage,'WAIT');
  const u={...v,status:'LIVE',market:{...v.market,price:95000,signalObservedAt:now,receivedAt:now,hema20:95001,hema40:95000,waveTrend1:1,waveTrend2:2}};
- assert.equal(Live.exitView(u,null,null,null,{now}).label,'ARAH BELUM JELAS');
+ assert.equal(Live.exitView(u,null,null,null,{now}) .label,'SETUP ENTRY BELUM AKTIF');
+});
+
+test('TP1 gate blocks candidate and unqualified setup, latches after reach until new plan',()=>{
+ const Live=require('../dashboard-live-core'),now=1800000000000;
+ const market={symbol:'XAUUSD',signalObservedAt:now,receivedAt:now,price:100,hema20:101,hema40:99,waveTrend1:2,waveTrend2:1,momentum:'Bullish'};
+ const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,chartPlan:{mode:'SOP',sourceMode:'SOP',side:'BUY',levels:{entry:99,tp1:100.5}},exitTp1:{status:'WAIT_TP1',key:'A'}};
+ const other={...v,timeframe:3};const not=Live.exitView(v,other,null,null,{now});assert.equal(not.label,'SETUP ENTRY BELUM AKTIF');assert.equal(not.state.tp1Activated,false);
+ const yes=Live.exitView({...v,exitTp1:{status:'REACHED',key:'A'}},other,null,not.state,{now});assert.equal(yes.state.tp1Activated,true);assert.notEqual(yes.stage,'WAIT');
+ assert.equal(Live.exitView(v,other,null,yes.state,{now}).state.tp1Activated,true);
+ assert.equal(Live.exitView({...v,exitTp1:{status:'WAIT_TP1',key:'B'}},other,null,yes.state,{now}).label,'SETUP ENTRY BELUM AKTIF');
+ assert.equal(Live.exitView({...v,chartPlan:{...v.chartPlan,mode:'CANDIDATE',sourceMode:'CANDIDATE'},exitTp1:{status:'REACHED',key:'A'}},other,null,yes.state,{now}).stage,'WAIT');
+});
+test('TP1 history gate ignores pre-entry extremes and rejects ambiguous SL/TP1 bar',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),now=1800000000000,start=now-180000;
+ const mk=(time,high,low,close)=>({time,observedAt:time+60000,timeframe:'1',confirmed:true,high,low,close});
+ let rows=[mk(start-60000,120,90,100),mk(start,115,95,100),mk(start+60000,101,99,100)];
+ const context={module:{exports:{}},require:name=>name==='./indicator-chart-history'?{history:{snapshot:()=>({candles:rows})}}:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../trading-cockpit-model.js'),'utf8'),context);
+ const v={timeframe:1,market:{price:100,signalObservedAt:now},chartPlan:{mode:'RETAINED',sourceMode:'SOP',side:'BUY',startedAt:start,levels:{entry:100,sl:97,tp1:102}}};
+ const get=()=>context.module.exports.exitTp1Guide(v,'XAUUSD',now);
+ assert.equal(get().status,'WAIT_TP1');
+ rows.push(mk(start+120000,103,96,101));assert.equal(get().status,'BEFORE_TP1_SL');
+ rows[rows.length-1]=mk(start+120000,103,99,102);assert.equal(get().status,'REACHED');
+ assert.equal(context.module.exports.exitTp1Guide({...v,chartPlan:{...v.chartPlan,sourceMode:'CANDIDATE'}},'XAUUSD',now).status,'WAIT_SETUP');
 });
