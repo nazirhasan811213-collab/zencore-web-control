@@ -623,6 +623,38 @@
   if(/^(NEUTRAL|MENDATAR|FLAT)(?:\s|$)/.test(t))return 'NEUTRAL';
   return null;
  }
+ // Read-only reference assessment. A retained Pine plan is not an open
+ // MT5 trade. A late snapshot is explicitly labelled and cannot confirm exit.
+ function exitReference(view,other,previous,{now=Date.now(),feedLive=true}={}){
+  const m=view?.market,plan=view?.chartPlan,n=m?.strategyNormal??{},s=n.sop??{};
+  const at=number(m?.signalObservedAt),price=number(m?.price);
+  const no=(reason)=>({stage:'WAIT',label:'TUNGGU DATA',reason,scope:'Rujukan Pine · bukan posisi MT5',profit:null,peak:null,state:null,reference:true});
+  if(!m||m.symbol!==view.symbol||!(at>0)||now-at< -5000||now-at>5*60*60*1000||!(price>0))return no('Belum ada snapshot harga Pine yang boleh digunakan.');
+  const current=feedLive&&displayFresh(view,now),age=Math.max(0,Math.floor((now-at)/1000));
+  const compare=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?a>b?'BUY':a<b?'SELL':null:null;
+  const hema=compare(m.hemaFast??m.hema20,m.hemaSlow??m.hema40),wave=compare(m.waveTrend1,m.waveTrend2);
+  const hasPlan=['SOP','CANDIDATE','RETAINED'].includes(plan?.mode)&&['BUY','SELL'].includes(plan?.side);
+  const side=hasPlan?plan.side:['BUY','SELL'].includes(n.side)?n.side:hema&&hema===wave?hema:null;
+  const scope='Pine sahaja · '+(hasPlan?(plan.mode==='RETAINED'?'Pelan terakhir ':plan.mode==='CANDIDATE'?'Calon ':'Pelan ')+side:side?'Arah rujukan '+side:'Arah belum jelas')+' · '+(current?'data semasa':'bacaan terakhir '+age+'s');
+  const base={scope,profit:null,peak:null,state:previous?.id?.startsWith('PINE|'+view.symbol+'|'+side+'|')?previous:null,reference:true,partial:true,late:!current};
+  if(!side)return {...base,stage:'WEAK',label:'ARAH BELUM JELAS',reason:'HEMA dan WaveTrend belum searah. Tiada arah pelan untuk dinilai.'};
+  const advisor=s.advisor??m.setupMeta?.dashboardAi??{},st=view.exitStructure;
+  const oppositeView=other?.symbol===view.symbol&&Number.isFinite(other.market?.signalObservedAt)&&Math.abs(other.market.signalObservedAt-at)<=180000?other:null;
+  const hOther=compare(oppositeView?.market?.hemaFast??oppositeView?.market?.hema20,oppositeView?.market?.hemaSlow??oppositeView?.market?.hema40);
+  const sign=side==='BUY'?1:-1,oppositeSide=side==='BUY'?'SELL':'BUY';
+  const readings=[hema,wave,hOther,exitDirection(m.momentum??advisor.momentum),exitDirection(s.forecast??m.normal3Forecast),exitDirection(advisor.mtfOverall)];
+  const known=readings.filter(v=>v==='BUY'||v==='SELL').length;
+  const opposed=readings.filter(v=>v===oppositeSide).length;
+  const swing=side==='BUY'?st?.low:st?.high,broken=Number.isFinite(swing)&&sign*(price-swing)<0;
+  // Visible Pine SL/TP from same plan only: price crossing is not a broker fill.
+  const sl=number(plan?.levels?.sl),tp5=number(plan?.levels?.tp5);
+  if(hasPlan&&plan.mode!=='CANDIDATE'&&sl>0&&sign*(price-sl)<=0)return {...base,stage:'EXIT',label:'SL PELAN DILEPASI',reason:'Harga Pine di luar SL pelan terakhir; bukan pengesahan posisi ditutup.'};
+  if(hasPlan&&plan.mode!=='CANDIDATE'&&tp5>0&&sign*(price-tp5)>=0)return {...base,stage:'EXIT',label:'TP5 PELAN DICAPAI',reason:'Harga Pine di paras sasaran terakhir; semak kedudukan sendiri.'};
+  if(known<2)return {...base,stage:'WAIT',label:'BACAAN TERHAD',reason:'Harga Pine tersedia; indikator belum cukup untuk menilai arah.'};
+  if(opposed>=2||broken)return {...base,stage:'PROTECT',label:'WASPADA EXIT',reason:broken?'Struktur harga melawan arah rujukan. Semak posisi sendiri.':opposed+' bacaan melawan arah rujukan '+side+'. Semak posisi sendiri.'};
+  if(opposed===1)return {...base,stage:'WEAK',label:'WASPADA',reason:'Satu bacaan melawan arah rujukan. Pantau pergerakan seterusnya.'};
+  return {...base,stage:'HOLD',label:'MOMENTUM SEARAH',reason:'Bacaan arah yang tersedia menyokong '+side+'. Bukan signal entry atau pengesahan posisi.'};
+ }
  function exitView(view,other,account,previous,{now=Date.now(),feedLive=true}={}){
   const pair=view?.symbol,tf=Number(view?.timeframe),m=view?.market,plan=view?.chartPlan;
   const wait=(reason,scope='Pine / MT5')=>({stage:'WAIT',label:'TUNGGU DATA',reason,scope,profit:null,peak:null,state:previous});
@@ -637,8 +669,8 @@
   if(sides.length>1)return wait('Posisi BUY dan SELL bercampur. Semak MT5 secara berasingan.','MT5');
   const actual=positions.length>0&&['BUY','SELL'].includes(sides[0]);
   // A chart-only view never claims to know a position or cash profit.
-  const reference=!actual&&plan?.mode==='SOP'&&['BUY','SELL'].includes(plan.side);
-  if(!actual&&!reference)return {stage:mt5Fresh?'NO_POSITION':'WAIT',label:mt5Fresh?'TIADA POSISI':'TUNGGU DATA',reason:mt5Fresh?'Tiada posisi untuk pair ini.':'Sambung MT5 atau tunggu pelan Pine aktif.',scope:'Pine / MT5',profit:null,peak:null,state:null};
+  const reference=!actual&&['SOP','RETAINED','CANDIDATE'].includes(plan?.mode)&&['BUY','SELL'].includes(plan.side);
+  if(!actual&&(!reference||plan.mode!=='SOP'||!feedLive||!displayFresh(view,now)))return exitReference(view,other,previous,{now,feedLive});
   const side=actual?sides[0]:plan.side,scope=actual?'MT5 · '+side+' · '+positions.length+' posisi':'Rujukan Pine · '+side+' · bukan posisi MT5';
   if(!feedLive||!displayFresh(view,now))return wait('Data Pine lewat. Tunggu kemas kini.',scope);
   const oppositeView=other?.symbol===pair&&Number(other.timeframe)!==tf&&displayFresh(other,now)&&other.market.signalObservedAt<=m.signalObservedAt+5000?other:null;
@@ -668,6 +700,7 @@
     atrLow:s.entrySafety?.atrMin,atrHigh:s.entrySafety?.atrMax,chopBlocked:s.entrySafety?.chopBlocked,
     pineExit:reference?(m.positionManagement?.action??m.positionExitAction):null}};
   const result=exitEngine.analyze(input,previous);
+  if(reference&&result.stage==='WAIT')return exitReference(view,other,result,{now,feedLive});
   // MT5 currentPrice is a broker-reported mark, not a guaranteed fill.
   const stopNear=actual&&positions.some(p=>Number.isFinite(p.currentPrice)&&Number.isFinite(p.activeSl)&&p.activeSl>0&&sign*(p.currentPrice-p.activeSl)<=0);
   if(stopNear&&result.stage!=='WAIT'&&result.stage!=='EXIT'){result.stage='PROTECT';result.label='JAGA PROFIT';result.riskReason='Harga laporan MT5 di paras SL aktif. Semak status posisi.';result.heldStage='PROTECT';}
@@ -681,5 +714,5 @@
   else if(result.stage==='EXIT')reason=result.confirmations>=2?'Reversal disahkan mengikut logik ujian. Semak '+(actual?'posisi MT5.':'posisi sendiri.'):'Amaran reversal terdahulu masih aktif. Tunggu pemulihan.';
   return {...result,label,reason,scope,profit:actual?posProfit:null,peak:actual?result.peak:null,protectedStop,state:result,reference};
  }
- return {exitView,fresh,displayFresh,available,latestView,stableDirection,mergeDashboardView,chartPresentation,visualSetup,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
+ return {exitView,exitReference,fresh,displayFresh,available,latestView,stableDirection,mergeDashboardView,chartPresentation,visualSetup,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
 });
