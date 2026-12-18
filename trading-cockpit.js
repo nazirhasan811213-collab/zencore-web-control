@@ -313,6 +313,7 @@
   fields.exitCash.hidden=!Number.isFinite(r.profit)&&!Number.isFinite(r.peak);
   fields.exitProfit.textContent=usd(r.profit);fields.exitPeak.textContent=usd(r.peak);
   fields.exitNote.textContent=(r.protectedStop?'SL laporan MT5 di BE/profit harga. · ':'')+'Beta · '+(r.known===5?'teras 5/5 · sokongan '+r.coverage+'/16 · ':'')+'bukan auto close.';
+  if(r.partial)fields.exitNote.textContent=(r.late?'Bacaan terakhir · bukan signal live.':'Rujukan indikator · bukan posisi MT5.')+' Tiada auto close.';
  }
  function render(){
   const now=Date.now();
