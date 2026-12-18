@@ -1,17 +1,4 @@
-<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ZenCore Total Analysis · Dashboard XAUUSD &amp; BTCUSD</title><link rel="stylesheet" href="/workspace-shell.css?v=36.0"><link rel="stylesheet" href="/trading-cockpit.css?v=summary-full-width"><link rel="stylesheet" href="/viewer-mode.css?v=1.0"><link rel="stylesheet" href="/ui-refresh.css?v=20261005.1"><link rel="stylesheet" href="/terminal-v2.css?v=setup-strength-alert"><link rel="stylesheet" href="/pine-insights.css?v=20261014.1"><link rel="stylesheet" href="/indicator-chart.css?v=total-analysis-3d-levels"><link rel="stylesheet" href="/zencore-desk-theme.css?v=20261111.1"><link rel="stylesheet" href="/zencore-language.css?v=1"><style>
-.dashboard-scanner .zc-exit-meter{display:grid;align-content:start;gap:7px;min-width:0;text-align:center;background:radial-gradient(ellipse at 50% 23%,#192e38,transparent 70%),#102029;border:1px solid #345862;border-radius:12px;padding:14px 10px;color:#e4f0f1;--exit-color:#a5b6c0}
-.zc-exit-meter[data-stage=HOLD]{--exit-color:#5cdda5}.zc-exit-meter[data-stage=WEAK]{--exit-color:#edcf70}.zc-exit-meter[data-stage=PROTECT]{--exit-color:#f0ac64}.zc-exit-meter[data-stage=EXIT]{--exit-color:#ff929b}
-.zc-exit-meter h4{font-size:15px;margin:0}.zc-exit-meter .exit-dial{width:min(100%,230px);height:auto;justify-self:center;display:block}
-.zc-exit-meter .exit-zones{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;font-size:9px;font-weight:700;line-height:1.2}
-.zc-exit-meter .exit-status{font-size:clamp(17px,1.7vw,25px);font-weight:800;color:var(--exit-color);margin:3px 0}
-.zc-exit-meter .exit-reason{font-size:12px;line-height:1.4;margin:0;color:#d4e4e6}
-.zc-exit-meter .exit-scope,.zc-exit-meter .exit-note{font-size:10px;color:#a5bec6;margin:0}
-.zc-exit-meter .exit-cash{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}
-.zc-exit-meter .exit-cash div{border:1px solid #35505b;padding:5px;border-radius:6px;min-width:0}
-.zc-exit-meter .exit-cash small{display:block;font-size:9px;color:#adbec8}.zc-exit-meter .exit-cash strong{display:block;font-size:14px;overflow-wrap:anywhere}
-@media(min-width:850px) and (max-width:1439px){.dashboard-scanner .scanner-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-scanner .scanner-grid>.scanner-guidance,.dashboard-scanner .scanner-grid>.zc-price-map{grid-column:1/-1}}
-@media(min-width:1440px){.dashboard-scanner .scanner-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,.78fr) minmax(0,.78fr) minmax(0,1fr)}}
-</style></head>
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ZenCore Total Analysis · Dashboard XAUUSD &amp; BTCUSD</title><link rel="stylesheet" href="/workspace-shell.css?v=36.0"><link rel="stylesheet" href="/trading-cockpit.css?v=exit-meter-20261218"><link rel="stylesheet" href="/viewer-mode.css?v=1.0"><link rel="stylesheet" href="/ui-refresh.css?v=20261005.1"><link rel="stylesheet" href="/terminal-v2.css?v=setup-strength-alert"><link rel="stylesheet" href="/pine-insights.css?v=20261014.1"><link rel="stylesheet" href="/indicator-chart.css?v=total-analysis-3d-levels"><link rel="stylesheet" href="/zencore-desk-theme.css?v=20261111.1"><link rel="stylesheet" href="/zencore-language.css?v=1"></head>
 <body><main class="cockpit dashboard-v3">
 <header class="cockpit-top"><a class="wordmark" href="/app"><span class="brand-symbol zc-logo" aria-hidden="true"><i class="zc-logo-ring ring-a"></i><i class="zc-logo-ring ring-b"></i><i class="zc-logo-ring ring-c"></i><i class="zc-logo-shield"></i><i class="zc-logo-z"></i><i class="zc-logo-flare"></i></span><span>ZenCore<small>XAUUSD · BTCUSD</small></span></a><div class="account-actions"><span id="welcomeName">Trader</span><a href="/welcome">Kenali ZenCore ↗</a><button id="logoutButton" type="button">Logout</button></div></header><section class="terminal-heading"><div><span class="kicker">ZENCORE / TRADING DESK</span><h1>Dashboard pasaran</h1><p>Harga semasa dan pelan trade untuk Gold dan Bitcoin.</p></div>
 <div class="dashboard-trade-tools">
@@ -135,7 +122,7 @@
       <path d="M22 149 A138 138 0 0 1 62.42 51.42" stroke="#28be85"/><path d="M62.42 51.42 A138 138 0 0 1 160 11" stroke="#e7c158"/><path d="M160 11 A138 138 0 0 1 257.58 51.42" stroke="#ed9950"/><path d="M257.58 51.42 A138 138 0 0 1 298 149" stroke="#e65c68"/>
      </g><g data-field="exitNeedle" visibility="hidden"><path d="M154 149 L160 35 L166 149 Z" fill="#e9f5f5" stroke="#172b35" stroke-width="1.5"/><circle cx="160" cy="149" r="7" fill="#e9f5f5"/></g>
     </svg>
-    <div class="exit-zones"><span style="color:#62e0ab">HOLD</span><span style="color:#eac76a">WASPADA</span><span style="color:#f5ac60">SECURE</span><span style="color:#ff929b">EXIT</span></div>
+    <div class="exit-zones"><span>HOLD</span><span>WASPADA</span><span>SECURE</span><span>EXIT</span></div>
     <p class="exit-status" data-field="exitStatus" aria-live="polite">TUNGGU DATA</p>
     <p class="exit-reason" data-field="exitReason">Menunggu data Pine dan MT5.</p>
     <div class="exit-cash" data-field="exitCash" hidden><div><small>Floating P/L MT5</small><strong data-field="exitProfit">—</strong></div><div><small>Peak sejak dipantau</small><strong data-field="exitPeak">—</strong></div></div>
