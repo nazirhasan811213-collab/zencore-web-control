@@ -178,3 +178,42 @@ test('new visual direction is never active before exact SOP alignment; NONE clea
  assert.equal(Live.visualSetup(v,scan,{...opts,live:false}).entryReady,false);
  assert.equal(Live.visualSetup({...v,chartPlan:undefined},scan,opts),null);
 });
+
+test('exit meter uses actual MT5 basket side not opposite Pine plan, and no false lock cash',()=>{
+ const Live=require('../dashboard-live-core'),now=1800000000000;
+ const market={symbol:'XAUUSD',signalObservedAt:now,receivedAt:now,price:100,hema20:99,hema40:101,waveTrend1:-2,waveTrend2:1,momentum:'Bearish',strategyNormal:{side:'BUY',sop:{advisor:{mtfOverall:'Strong Bear',mtfScore:-3},forecast:'BEARISH'}}};
+ const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104},chartPlan:{mode:'SOP',side:'BUY',levels:{entry:100}}};
+ const other={...v,timeframe:3};
+ const a={pod:{lastSeenAt:now,accountMask:'A'},connection:{online:true},positions:[{ticket:'1',symbol:'XAUUSD',side:'SELL',profitUsd:6,entry:103,activeSl:102,currentPrice:100,updatedAt:now,openedAt:now-120000}]};
+ const r=Live.exitView(v,other,a,null,{now});assert.equal(r.stage,'HOLD');assert.match(r.scope,/MT5 · SELL/);assert.equal(r.profit,6);assert.equal(r.protectedStop,true);assert.equal(r.lockVerified,false);assert.equal(r.locked,null);
+ const stale={...a,pod:{...a.pod,lastSeenAt:now-40000}};const q=Live.exitView(v,other,stale,r.state,{now});assert.match(q.scope,/Rujukan Pine/);assert.equal(q.profit,null);
+ const mixed={...a,positions:[...a.positions,{...a.positions[0],ticket:'2',side:'BUY'}]};assert.equal(Live.exitView(v,other,mixed,null,{now}).stage,'WAIT');
+ assert.equal(Live.exitView(v,null,a,null,{now}).stage,'WAIT');
+ assert.equal(Live.exitView({...v,status:'STALE'},other,a,r.state,{now}).stage,'WAIT');
+ const empty={...a,positions:[]};const no=Live.exitView({...v,chartPlan:{mode:'RETAINED',side:'BUY'}},other,empty,r.state,{now});assert.equal(no.stage,'NO_POSITION');assert.equal(no.state,null);
+});
+test('exit meter requires two confirmed candle closes and prior structure for reversal',()=>{
+ const Live=require('../dashboard-live-core'),t=1800000000000;
+ const frame=i=>{const now=t+i*60000,market={symbol:'BTCUSD',signalObservedAt:now,receivedAt:now,price:105,close:105,confirmed:true,hema20:106,hema40:104,waveTrend1:2,waveTrend2:1,momentum:'Bullish',strategyNormal:{sop:{forecast:'BULLISH'}}};
+ const v={symbol:'BTCUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104}};
+ const a={pod:{lastSeenAt:now,accountMask:'A'},connection:{online:true},positions:[{ticket:'1',symbol:'BTCUSD',side:'SELL',profitUsd:5,entry:106,activeSl:106,currentPrice:105,updatedAt:now,openedAt:t-120000}]};return {v,other:{...v,timeframe:3},a,now};};
+ let x=frame(0),r=Live.exitView(x.v,x.other,x.a,null,{now:x.now});assert.equal(r.stage,'PROTECT');assert.equal(r.state.confirmations,1);
+ x=frame(1);r=Live.exitView(x.v,x.other,x.a,r.state,{now:x.now});assert.equal(r.stage,'EXIT');assert.equal(r.state.confirmations,2);
+});
+test('Pine reference never presents floating profit and stale/retained cannot produce exit',()=>{
+ const Live=require('../dashboard-live-core'),now=1800000000000;
+ const market={symbol:'XAUUSD',signalObservedAt:now,receivedAt:now,price:100,hema20:101,hema40:99,waveTrend1:2,waveTrend2:1,momentum:'Bullish',strategyNormal:{sop:{forecast:'BULLISH'}}};
+ const v={symbol:'XAUUSD',timeframe:1,status:'LIVE',market,exitStructure:{bar:now-60000,swingAt:now-120000,low:95,high:104},chartPlan:{mode:'SOP',side:'BUY',levels:{entry:99,tp1:101}}};
+ const r=Live.exitView(v,{...v,timeframe:3},null,null,{now});assert.equal(r.stage,'HOLD');assert.equal(r.profit,null);assert.equal(r.peak,null);assert.match(r.scope,/bukan posisi MT5/);
+ assert.equal(Live.exitView({...v,chartPlan:{...v.chartPlan,mode:'RETAINED'}},{...v,timeframe:3},null,r.state,{now}).stage,'WAIT');
+});
+test('exit structure uses three contiguous completed candles before the observed bar only',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),now=1800000000000,bar=now-60000;
+ let rows=[3,2,1].map(i=>({time:bar-i*60000,observedAt:bar-i*60000+60000,low:100-i,high:110+i}));
+ const context={module:{exports:{}},require:name=>name==='./indicator-chart-history'?{history:{snapshot:()=>({candles:rows})}}:name==='./telegram-trade-guide'?{closedRows:c=>c}:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../trading-cockpit-model.js'),'utf8'),context);
+ const get=()=>context.module.exports.exitStructure({timeframe:1,market:{sourceBarTime:bar,signalObservedAt:now}},'XAUUSD',now);
+ assert.equal(get().low,97);assert.equal(get().high,113);assert.equal(get().swingAt,bar-60000);
+ rows.push({time:bar,observedAt:now,low:1,high:999});assert.equal(get().low,97);
+ rows=rows.filter(c=>c.time!==bar-120000);assert.equal(get(),null);
+});
