@@ -7,11 +7,18 @@
  const exitStates=new Map();
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
  const snapshotKey='zencore-dashboard-snapshot-v1';
+ // Retain only genuine, timestamped Pine readings across reloads/weekends.
+ // A retained quote never changes freshness or authorizes entry.
+ function retainedReading(v,now=Date.now()){
+  const m=v?.market,at=Number(m?.signalObservedAt??m?.receivedAt),price=Number(m?.price);
+  return v?.status!=='INVALID_TIME'&&m?.symbol===v?.symbol&&Number.isFinite(at)&&at>0&&now-at>=-5000&&now-at<=72*3600000&&Number.isFinite(price)&&price>0
+   ?{price,at,timeframe:v.timeframe}:null;
+ }
  try{
   const stored=JSON.parse(window.sessionStorage.getItem(snapshotKey)||'[]');
   for(const view of stored){
    if(symbols.includes(view?.symbol)&&[1,3].includes(view.timeframe)&&
-    view.market?.symbol===view.symbol&&Live.lastQuote([view]))
+    view.market?.symbol===view.symbol&&retainedReading(view))
     snapshots.set(view.symbol+'|'+view.timeframe,{...view,status:'STALE'});
   }
  }catch(_){}
@@ -155,7 +162,7 @@
    const q=Live.quote(sourceViews.filter(v=>!failed&&Live.displayFresh(v,now)),now);
    if(q)tape.push(q);
    const lastLive=tape.points().filter(p=>Number(p.timeframe)===Number(fields.timeframe.value)).at(-1);
-   const retained=Live.lastQuote(sourceViews,now);
+   const retained=Live.lastQuote(sourceViews,now)??sourceViews.map(v=>retainedReading(v,now)).filter(Boolean).sort((a,b)=>b.at-a.at)[0];
    const last=q?{price:q.market.price,at:q.market.signalObservedAt??q.market.receivedAt,timeframe:q.timeframe,delta:lastLive?.at===(q.market.signalObservedAt??q.market.receivedAt)?lastLive.delta:null}:retained&&(!lastLive||retained.at>lastLive.at)?retained:lastLive;
    fields.price.textContent=format(last?.price,symbol);
    fields.quoteStatus.textContent=q?'SNAPSHOT PINE':last?'HARGA TERAKHIR':'TUNGGU DATA';
@@ -163,7 +170,7 @@
    const delta=q?last?.delta:null;
    fields.delta.textContent=delta==null?'':(delta>0?'↑ +':delta<0?'↓ −':'')+format(Math.abs(delta),symbol)+' USD';
    fields.delta.className=delta>0?'buy':delta<0?'sell':'';
-   fields.source.textContent=last?(q?'Pine TF':'Harga Pine terakhir · TF')+last.timeframe+' · '+new Date(last.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT · '+Math.max(0,Math.floor((now-last.at)/1000))+'s lalu':'Menunggu data Pine';
+   fields.source.textContent=last?(q?'Pine TF':'Harga Pine terakhir · TF')+last.timeframe+' · '+new Date(last.at).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT · '+Math.max(0,Math.floor((now-last.at)/1000))+'s lalu':'Menunggu data Pine';
   }
  }
  function renderChart(){
@@ -499,7 +506,7 @@
    }
    for(const [key,view] of snapshots)if(!updated.has(key))snapshots.set(key,{...view,status:'STALE'});
    try{
-    window.sessionStorage.setItem(snapshotKey,JSON.stringify(views().filter(v=>v.market&&Live.lastQuote([v]))));
+    window.sessionStorage.setItem(snapshotKey,JSON.stringify(views().filter(v=>retainedReading(v))));
    }catch(_){}
    trackActivity();
   }catch(_){failed=true;}
