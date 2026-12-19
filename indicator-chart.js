@@ -54,7 +54,7 @@
    note.textContent=(loadFailed?'Sejarah belum tersedia; paparan daripada feed yang diterima. ':'Sejarah sejak server bermula · maksimum 5 jam. ')+(last?'Candle: '+data.length+' · '+clock(last.time)+' MYT. ':'')+'Pelan indikator, bukan pengesahan order MT5.';
    if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada gabungan candle M1. Warna dan indikator ikut candle Pine M1 terakhir dalam blok.';
    if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT · '+Math.max(0,Math.floor(age/1000))+'s lalu.';
-   if(overlay?.retained)note.textContent+=' · PELAN TERAKHIR '+side+' · rujukan sahaja, bukan entry aktif.';
+   if(overlay?.retained)note.textContent+=' · PELAN TERAKHIR '+side+(document.body?.classList.contains('aurora-admin')?' · Tunggu setup baharu; bukan entry aktif.':' · rujukan sahaja, bukan entry aktif.');
    else if(overlay?.mode==='CANDIDATE')note.textContent+=' · CALON SETUP: belum layak entry.';
    const levels=Object.keys(plan);
    if(!last&&!levels.length){readout.textContent='O —  H —  L —  C —';return;}
