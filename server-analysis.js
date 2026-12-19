@@ -2126,6 +2126,10 @@ const server = http.createServer(async (req, res) => {
   if (AUTH_ENABLED && req.method === 'GET' && pathname === '/app') {
     const session = await requireSession(req, res, '/login');
     if (!session) return;
+    // Owner and active System Admin share user.role=admin. Clients/IB/viewers
+    // continue to receive the unchanged dashboard; classic is an admin fallback.
+    if (session.user.role === 'admin' && url.searchParams.get('view') !== 'classic')
+      return redirect(res, '/admin/aurora');
     return sendAuthAsset(res, 'home.html', 'text/html; charset=utf-8');
   }
 
