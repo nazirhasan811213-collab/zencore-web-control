@@ -2007,6 +2007,22 @@ const server = http.createServer(async (req, res) => {
     return sendAsset(res, 'retired.html', 'text/html; charset=utf-8');
   }
 
+  // Aurora X: isolated administrator-only display. Fail closed when auth is off.
+  const auroraAssets = {
+    '/admin/aurora': ['aurora-admin.html', 'text/html; charset=utf-8'],
+    '/admin/aurora/theme.css': ['aurora-admin.css', 'text/css; charset=utf-8'],
+    '/admin/aurora/fusion.js': ['aurora-admin.js', 'application/javascript; charset=utf-8'],
+    '/admin/aurora/cockpit.js': ['aurora-admin-cockpit.js', 'application/javascript; charset=utf-8']
+  };
+  if (Object.hasOwn(auroraAssets, pathname)) {
+    if (!AUTH_ENABLED) return sendJson(res, 503, {ok:false,error:'Aurora memerlukan login admin.'});
+    if (req.method !== 'GET') return sendJson(res, 405, {ok:false,error:'Paparan sahaja.'});
+    const session = await requireRole(req, res, 'admin', pathname === '/admin/aurora' ? '/login' : null);
+    if (!session) return;
+    return sendAuthAsset(res, ...auroraAssets[pathname]);
+  }
+  if (pathname.startsWith('/aurora-admin')) return sendJson(res, 404, {ok:false,error:'Tidak tersedia.'});
+
   if (AUTH_ENABLED && req.method === 'GET' && pathname === '/admin/owner') {
     const session = await requireSession(req, res, '/login');
     if (!session) return;

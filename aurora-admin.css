@@ -1,0 +1,30 @@
+/* Isolated admin-only Aurora theme; original dashboard styles untouched. */
+body.aurora-admin{background:radial-gradient(ellipse at 75% 0,#17414b,transparent 48%),#09121e;color:#e9f3fa}
+.aurora-admin .cockpit{max-width:1800px}
+.aurora-admin .terminal-heading{align-items:center;gap:16px}
+.aurora-admin .terminal-heading h1{font-size:clamp(24px,3vw,35px);letter-spacing:-1px;color:#e7f4fb}
+.aurora-admin .wordmark small,.aurora-admin .kicker{color:#79e6d2}
+.aurora-admin #quickOrder,.aurora-admin #quickAutoTrade,.aurora-admin .dashboard-settings-panel{display:none!important}
+.aurora-admin .aurora-system-icon{border:1px solid #47706f;border-radius:8px;padding:7px;color:#8ae9d5}
+.aurora-admin .dashboard-pair{background:#0c1725!important;border-color:#294451!important}
+.aurora-admin .aurora-market{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 12px}
+.aurora-admin .scanner-market-band,.aurora-admin .aurora-tile{min-width:0;padding:14px!important;border:1px solid #315361!important;border-radius:12px;background:linear-gradient(135deg,#173742,#132231)!important;box-shadow:0 8px 25px #0003}
+.aurora-admin .scanner-market-band{margin:0!important}
+.aurora-admin .aurora-tile small,.aurora-admin .aurora-command-panel small,.aurora-admin .aurora-health span{display:block;color:#a0b8c6;letter-spacing:.55px;font-size:10px;font-weight:650}
+.aurora-admin .aurora-tile strong{display:block;font-size:clamp(17px,2vw,25px);margin:9px 0 3px;overflow-wrap:anywhere}
+.aurora-admin .aurora-tile p,.aurora-admin .aurora-command-panel p{font-size:12px;color:#b2c5d2;margin:0}
+.aurora-admin .scanner-grid{display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)!important;gap:12px!important;align-items:stretch}
+.aurora-admin .scanner-guidance,.aurora-admin .scanner-meter,.aurora-admin .zc-exit-meter,.aurora-admin .aurora-command-panel,.aurora-admin .zc-price-map{min-width:0!important;grid-column:auto!important;background:linear-gradient(145deg,#172a36,#111e2c)!important;border:1px solid #34515f!important;border-radius:13px!important;padding:15px!important;box-shadow:0 9px 25px #0003}
+.aurora-admin .aurora-quick{padding:8px 0}.aurora-admin .aurora-quick>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #2a4453;font-size:12px}.aurora-admin .aurora-quick b{text-align:right;font-size:11px}
+.aurora-admin [data-tone="positive"]{color:#50e1c4!important}.aurora-admin [data-tone="negative"]{color:#ff8494!important}.aurora-admin [data-tone="wait"]{color:#f4c77c!important}
+.aurora-admin .aurora-health{padding:10px;margin:9px 0;background:#17302f;border:1px solid #356b64;border-radius:8px}.aurora-admin .aurora-health[data-tone="negative"]{background:#32212b;border-color:#784854}.aurora-admin .aurora-health[data-tone="wait"]{background:#302820;border-color:#766043}.aurora-admin .aurora-health strong{display:block;font-size:19px}.aurora-admin .aurora-health p{color:#c4d3db;font-size:11px;margin:3px 0}
+.aurora-admin .aurora-alert{padding:10px 12px;margin:8px 0 12px;border-radius:8px;background:#302721;border:1px solid #7a6144}.aurora-admin .aurora-alert[data-tone="negative"]{background:#311f29;border-color:#85515e}.aurora-admin .aurora-alert b{display:block;font-size:12px}.aurora-admin .aurora-alert span{font-size:11px;color:#d8c9ca}
+.aurora-admin .aurora-command{margin:15px 0}.aurora-admin .aurora-command>h3{margin:0 0 8px;color:#a7e2d9}.aurora-admin .aurora-command-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:stretch}
+.aurora-admin .aurora-command-panel{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}.aurora-admin .aurora-command-panel header{align-self:stretch;text-align:left}.aurora-admin .aurora-command-panel h3{font-size:15px;margin:4px 0}
+.aurora-admin .aurora-radar{width:min(100%,235px);height:auto}.aurora-admin .radar-bg{fill:#102f34}.aurora-admin .radar-grid{fill:none;stroke:#386963;stroke-width:.85}.aurora-admin .radar-core{fill:#b8fff2}.aurora-admin .radar-sweep{transform-origin:90px 90px;animation:auroraSpin 8s linear infinite}.aurora-admin .radar-sweep path:first-child{fill:#50e1c4;opacity:.18}.aurora-admin .radar-sweep path:last-child{fill:none;stroke:#50e1c4;stroke-width:2}.aurora-admin .radar-sweep.off{visibility:hidden;animation:none}.aurora-admin .aurora-fusion{width:100%;height:auto;max-height:245px}
+.aurora-admin .zc-map-viewport{height:188px!important;min-height:160px!important}.aurora-admin .aurora-map-profit{margin:7px 0;padding:8px;border:1px solid #3b645f;border-radius:8px;background:#102a2b}.aurora-admin .aurora-map-profit small,.aurora-admin .aurora-map-profit span{display:block;font-size:9px;color:#a3bdc8}.aurora-admin .aurora-map-profit strong{font-size:19px}
+.aurora-admin .dashboard-pine-chart{width:100%!important;max-width:none!important}.aurora-admin [hidden]{display:none!important}
+@keyframes auroraSpin{to{transform:rotate(360deg)}}
+@media(max-width:1150px){.aurora-admin .aurora-command-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.aurora-admin .aurora-command-grid .zc-price-map{grid-column:1/-1!important}.aurora-admin .scanner-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.aurora-admin .scanner-grid .scanner-guidance{grid-column:1/-1!important}}
+@media(max-width:650px){.aurora-admin .aurora-market,.aurora-admin .scanner-grid,.aurora-admin .aurora-command-grid{grid-template-columns:minmax(0,1fr)!important}.aurora-admin .aurora-command-grid .zc-price-map{grid-column:auto!important}.aurora-admin .scanner-grid .scanner-guidance{grid-column:auto!important}.aurora-admin .aurora-tile{padding:10px!important}.aurora-admin .aurora-radar{max-width:190px}.aurora-admin .aurora-fusion{max-width:355px}}
+@media(prefers-reduced-motion:reduce){.aurora-admin .radar-sweep{animation:none}}
