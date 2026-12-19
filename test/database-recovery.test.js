@@ -38,3 +38,12 @@ test('configuration and credential errors stop retries and remain unready', asyn
   }
   assert.equal(transient(new Error('ZENCORE_PUBLIC_VIEWER_PASSWORD invalid')), false);
 });
+
+test('startup retries PostgreSQL deadlock without changing credentials or configuration', async () => {
+  let attempts=0; const waits=[];
+  const result=await initializeWithRetry(async()=>{
+    if (++attempts===1) throw Object.assign(new Error('deadlock detected'),{code:'40P01'});
+    return 'ready';
+  },{wait:async ms=>waits.push(ms)});
+  assert.equal(result,'ready'); assert.equal(attempts,2); assert.deepEqual(waits,[5000]);
+});
