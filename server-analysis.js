@@ -2012,7 +2012,9 @@ const server = http.createServer(async (req, res) => {
     '/admin/aurora': ['aurora-admin.html', 'text/html; charset=utf-8'],
     '/admin/aurora/theme.css': ['aurora-admin.css', 'text/css; charset=utf-8'],
     '/admin/aurora/fusion.js': ['aurora-admin.js', 'application/javascript; charset=utf-8'],
-    '/admin/aurora/cockpit.js': ['aurora-admin-cockpit.js', 'application/javascript; charset=utf-8']
+    '/admin/aurora/cockpit.js': ['aurora-admin-cockpit.js', 'application/javascript; charset=utf-8'],
+    '/admin/aurora/language.js': ['zencore-language.js', 'application/javascript; charset=utf-8'],
+    '/admin/aurora/language.css': ['zencore-language.css', 'text/css; charset=utf-8']
   };
   if (Object.hasOwn(auroraAssets, pathname)) {
     if (!AUTH_ENABLED) return sendJson(res, 503, {ok:false,error:'Aurora memerlukan login admin.'});
