@@ -25,3 +25,19 @@ test('Aurora removes fusion panel and still renders remaining market data',()=>{
 test('market trend is independent of expired setup and uses real directional readings',()=>{const {marketTrend}=require('../aurora-admin'),x=make();x.v.market.symbol='XAUUSD';x.v.market.signalObservedAt=now-1000;x.other.market.symbol='XAUUSD';x.other.market.signalObservedAt=now-30000;x.v.market.waveTrend1=0;x.v.market.momentum='Bearish';x.visual={mode:'RETAINED',levels:{side:'SELL'}};x.stableView.directionalStrength.conditions.bias=null;const r=marketTrend(x,core);assert.equal(r.title,'HEMA BUY');assert.equal(r.notes,'HEMA BUY · WaveTrend SELL');assert.equal(r.buy,4);assert.equal(r.sell,2);assert.equal(r.unknown,0);x.other.market.symbol='BTCUSD';assert.equal(marketTrend(x,core).unknown,1);x.v.market.signalObservedAt=now+60000;assert.equal(marketTrend(x,core).unknown,6);});
 
 test('Trend Check survives missing selected TF, consumes pushed feed, retains genuine input only',()=>{const {marketTrend}=require('../aurora-admin'),x=make();x.symbol='XAUUSD';x.v.market.symbol=x.symbol;x.v.market.signalObservedAt=now-1000;x.other.market.symbol=x.symbol;x.other.market.signalObservedAt=now-2000;x.other.timeframe=3;x.other.market.waveTrend1=4;x.other.market.waveTrend2=1;x.other.market.momentum='Bullish';x.other.market.strategyNormal={sop:{forecast:'BULLISH',advisor:{mtfOverall:'Strong Bull'}}};const full=marketTrend(x,core);assert.equal(full.unknown,0);const fallback=marketTrend({...x,v:{timeframe:1},trendViews:[x.other]},core);assert.equal(fallback.unknown,1);assert.equal(fallback.rows[2].tf,3);const remembered=marketTrend({...x,v:{timeframe:1},other:null,previousRows:full.rows},core);assert.equal(remembered.unknown,0);assert.ok(remembered.rows.every(r=>!r.fresh));const pushed=marketTrend({...x,v:{timeframe:1},trendViews:[{...x.v,timeframe:1}]},core);assert.equal(pushed.unknown,0);});
+
+test('trend outlook separates present HEMA from future forecast and warns against momentum',()=>{
+ const {marketTrend,trendOutlook}=require('../aurora-admin'),x=make();x.symbol='XAUUSD';x.v.fresh=true;x.v.market.symbol=x.symbol;x.v.market.signalObservedAt=now-1000;x.other.market.symbol=x.symbol;x.other.market.signalObservedAt=now-2000;
+ x.v.market.strategyNormal.sop.forecast='BEARISH';x.v.market.strategyNormal.sop.advisor.dashboard.next3Bars='Bearish';
+ const read=()=>trendOutlook(marketTrend(x,core),x,core);
+ let r=read();assert.equal(r.current,'TREND NAIK');assert.equal(r.state,'TREND KUAT');assert.equal(r.future,'CENDERUNG TURUN');assert.equal(r.futureState,'BACAAN SEAARAH');assert.match(r.futureDetail,/reversal/);
+ x.v.market.waveTrend1=0;r=read();assert.equal(r.state,'AWAS PULLBACK');
+ x.other.market.hemaFast=99;r=read();assert.equal(r.state,'TF1 / TF3 TAK SEAARAH');
+ x.v.market.strategyNormal.sop.advisor.dashboard.next3Bars='Bullish';r=read();assert.equal(r.future,'ARAH BERCAMPUR');
+ x.v.fresh=false;r=read();assert.equal(r.state,'DATA TERAKHIR');assert.equal(r.futureState,'DATA TERAKHIR');
+});
+test('forecast cannot borrow other timeframe or pretend stale data are fresh',()=>{
+ const {marketTrend,trendOutlook}=require('../aurora-admin'),x=make();x.symbol='XAUUSD';x.v={timeframe:1};x.other.timeframe=3;x.other.market.symbol=x.symbol;x.other.market.signalObservedAt=now-2000;x.other.market.strategyNormal={sop:{forecast:'BULLISH',advisor:{dashboard:{next3Bars:'Bullish'}}}};
+ const r=trendOutlook(marketTrend(x,core),x,core);assert.equal(r.future,'TUNGGU DATA');assert.equal(r.state,'TF3 SAHAJA');
+});
+test('new Trend Check copy is bilingual',()=>{const {auroraText:t}=require('../zencore-language');assert.equal(t('TREND SEKARANG','en'),'CURRENT TREND');assert.equal(t('JANGKAAN TREND','en'),'TREND OUTLOOK');assert.equal(t('AWAS PULLBACK','en'),'PULLBACK RISK');});

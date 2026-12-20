@@ -70,8 +70,9 @@ function evaluate(x,liveCore){
 function trendSample(view,symbol,now){
  const m=view?.market,at=Number(m?.signalObservedAt??m?.receivedAt),tf=Number(view?.timeframe??m?.timeframe);
  if(!m||view.status==='INVALID_TIME'||m.symbol!==symbol||![1,3].includes(tf)||!Number.isFinite(at)||at<=0||at>now+5000)return null;
- const s=m.strategyNormal?.sop??{},a=s.advisor??m.setupMeta?.dashboardAi??{};
- return {tf,at,view,values:[hema(m),direction(m.waveTrend1,m.waveTrend2),directional(m.momentum??a.momentum),directional(a.mtfOverall),directional(s.forecast??m.normal3Forecast)]};
+ const s=m.strategyNormal?.sop??{},a=s.advisor??m.setupMeta?.dashboardAi??{},dash=a.dashboard??m.dashboard??{};
+ const next3=dash.next3Bars??a.forecast3Bars;
+ return {tf,at,view,next3:typeof next3==='string'?next3:null,values:[hema(m),direction(m.waveTrend1,m.waveTrend2),directional(m.momentum??a.momentum),directional(a.mtfOverall),directional(s.forecast??m.normal3Forecast)]};
 }
 function marketTrend(x,liveCore){
  const {v,other,tf,now,stableView}=x,symbol=x.symbol??v?.market?.symbol??other?.market?.symbol;
@@ -82,13 +83,53 @@ function marketTrend(x,liveCore){
  // general trend factors only if the selected TF has no valid factor.
  const rows=[reading(pick(1,0),0),reading(pick(3,0),0),...[1,2,3,4].map(i=>reading(pick(tf,i)??pick(tf===1?3:1,i),i))];
  // Retain genuine last-known factor with original source and timestamp, not a synthetic value.
- for(let i=0;i<rows.length;i++){const prior=x.previousRows?.[i];if(!rows[i]&&prior&&['BUY','SELL','NEUTRAL'].includes(prior.value)&&[1,3].includes(prior.tf)&&Number.isFinite(prior.at)&&prior.at>0&&prior.at<=now+5000)rows[i]={...prior,fresh:false};}
+ for(let i=0;i<rows.length;i++){const prior=x.previousRows?.[i];if((!rows[i]||prior?.at>rows[i].at)&&prior&&['BUY','SELL','NEUTRAL'].includes(prior.value)&&[1,3].includes(prior.tf)&&Number.isFinite(prior.at)&&prior.at>0&&prior.at<=now+5000)rows[i]={...prior,fresh:false};}
  const vals=rows.map(r=>r?.value??null),known=vals.filter(d=>d!==null).length;
  const own=rows[tf===1?0:1],main=own?.value??rows[tf===1?1:0]?.value??null;
  const selected=pool.find(p=>p.tf===tf),bias=selected?stableView?.directionalStrength?.conditions?.bias:null;
  const title=['BUY','SELL'].includes(bias)?bias:main==='BUY'?'HEMA BUY':main==='SELL'?'HEMA SELL':known?'BELUM JELAS':'TUNGGU DATA';
  const notes=[main?'HEMA '+main:null,vals[2]?'WaveTrend '+vals[2]:null].filter(Boolean).join(' · ');
  return {vals,rows,title,notes,bias,at:selected?.at??pool[0]?.at??null,buy:vals.filter(v=>v==='BUY').length,sell:vals.filter(v=>v==='SELL').length,neutral:vals.filter(v=>v==='NEUTRAL').length,unknown:6-known};
+}
+// A direction forecast is not a current-trend vote or an entry signal.
+function trendOutlook(trend,x,L){
+ const rows=trend.rows, own=rows[x.tf===1?0:1], higher=rows[x.tf===1?1:0];
+ const side=r=>r?.value==='BUY'||r?.value==='SELL'?r.value:null;
+ const active=r=>r?.fresh&&r.tf===x.tf;
+ const currentRows=rows.slice(0,5),main=side(own),other=side(higher),wt=side(rows[2]),momentum=side(rows[3]);
+ let current='TUNGGU DATA',state='TUNGGU DATA',detail='HEMA dan momentum belum lengkap.';
+ if(own){
+  current=main==='BUY'?'TREND NAIK':main==='SELL'?'TREND TURUN':'TREND BELUM JELAS';
+  if(main&&other&&main!==other){state='TF1 / TF3 TAK SEAARAH';detail='Trend pendek dan trend besar bercanggah.';}
+  else if(main&&((active(rows[2])&&wt&&wt!==main)||(active(rows[3])&&momentum&&momentum!==main))){state='AWAS PULLBACK';detail='Momentum tengah lawan trend HEMA.';}
+  else if(main&&own.fresh&&higher?.fresh&&other===main&&active(rows[2])&&wt===main&&active(rows[3])&&momentum===main&&active(rows[4])&&side(rows[4])===main){state='TREND KUAT';detail='HEMA, WaveTrend, momentum dan trend TF lain searah.';}
+  else if(main){state='TREND BELUM KUAT';detail='Tunggu indikator lain searah.';}
+  else{state='ARAH BELUM JELAS';detail='HEMA belum menunjukkan arah jelas.';}
+ }
+ const pool=[x.v&&{...x.v,timeframe:x.v.timeframe??x.tf},...(x.trendViews??[])].map(v=>trendSample(v,x.symbol??x.v?.market?.symbol,x.now)).filter(v=>v&&v.tf===x.tf).sort((a,b)=>b.at-a.at);
+ const source=pool.find(p=>p.next3),forecast=rows[5];
+ const newest=pool[0];
+ if(own?.fresh&&newest&&L.displayFresh(newest.view,x.now)&&newest.view.directionalStrength?.conditions?.regime==='Mendatar'){current='SIDEWAYS';state='ARAH BELUM JELAS';detail='Bacaan Pine menunjukkan market mendatar.';}
+ // Both forward readings must belong to the selected timeframe and be fresh.
+ const f=forecast?.tf===x.tf?forecast.value:null;
+ const next3=source?.next3??null, next=directional(next3)??(typeof next3==='string'&&/↗|↑/.test(next3)?'BUY':typeof next3==='string'&&/↘|↓/.test(next3)?'SELL':null);
+ const forecastFresh=!!f&&active(forecast),nextFresh=!!next&&!!source&&L.displayFresh(source.view,x.now);
+ let future='TUNGGU DATA',futureState='DATA BELUM LENGKAP',futureDetail='Tunggu forecast Pine untuk timeframe ini.',futureSide=null;
+ if(f!==null||next!==null){
+  if(f&&next&&f!==next&&f!=='NEUTRAL'&&next!=='NEUTRAL'){future='ARAH BERCAMPUR';futureState='BELUM JELAS';futureDetail='Forecast dan jangkaan 3 candle tak searah.';}
+  else{
+   futureSide=[f,next].find(d=>d==='BUY'||d==='SELL')??null;
+   future=futureSide==='BUY'?'CENDERUNG NAIK':futureSide==='SELL'?'CENDERUNG TURUN':'NEUTRAL';
+   if(futureSide&&f===next&&forecastFresh&&nextFresh){futureState='BACAAN SEAARAH';futureDetail=main===futureSide?'Ada potensi trend sambung.':main?'Ada potensi pullback atau reversal.':'Arah HEMA belum jelas.';}
+   else if(!futureSide){futureState='BELUM JELAS';futureDetail='Pine belum nampak arah seterusnya yang jelas.';}
+   else{futureState='BELUM KUAT';futureDetail='Bacaan belum cukup untuk sahkan arah.';}
+  }
+  if(!forecastFresh&&!nextFresh){futureState='DATA TERAKHIR';futureDetail='Tunggu update Pine sebelum guna jangkaan ini.';}
+ }
+ const liveCount=currentRows.filter(r=>r?.fresh).length;
+ if(own&&!own.fresh){state='DATA TERAKHIR';detail='Tunggu update Pine untuk arah market semasa.';}
+ if(!own&&higher){current=other==='BUY'?'TREND NAIK':other==='SELL'?'TREND TURUN':'TREND BELUM JELAS';state='TF'+higher.tf+' SAHAJA';detail='Timeframe pilihan belum ada bacaan HEMA.';}
+ return {current,state,detail,currentSide:current==='SIDEWAYS'?null:main??other,liveCount,future,futureState,futureDetail,futureSide,forecast:f,next,next3,forecastFresh,nextFresh,forecastAt:forecast?.tf===x.tf?forecast.at:null,nextAt:source?.at??null};
 }
 function latestPrice(views,symbol,now,liveCore){
  const valid=views.filter(v=>v?.market?.symbol===symbol&&v.status!=='INVALID_TIME'&&
@@ -124,14 +165,26 @@ function updateTrend(x,L){
   try{window.localStorage.setItem(trendCacheKey,JSON.stringify([...trendCache]));}catch(_){}
  }
  const stamp=last?'Update terakhir · '+new Date(last).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'Feed belum tersedia.';
- const shade=trend.rows.some(r=>r?.fresh)?trend.bias==='BUY'?'positive':trend.bias==='SELL'?'negative':'wait':'wait';
- write('marketBias',trend.title,shade);write('biasReason',(trend.notes?trend.notes+' · ':'')+stamp);
- write('radarPhase',trend.title,shade);
- write('radarCount',trend.buy+' BUY · '+trend.sell+' SELL · '+trend.neutral+' neutral · '+trend.unknown+' belum diterima');
+ const outlook=trendOutlook(trend,x,L),dirTone=d=>d==='BUY'?'positive':d==='SELL'?'negative':'wait';
+ write('marketBias',outlook.current,dirTone(outlook.currentSide));
+ write('biasReason',outlook.state+' · '+stamp);
+ write('radarPhase',outlook.current,dirTone(outlook.currentSide));
+ write('trendState',outlook.state,outlook.state==='TREND KUAT'?dirTone(outlook.currentSide):'wait');
+ write('trendDetail',outlook.detail);
+ write('futureDirection',outlook.future,dirTone(outlook.futureSide));
+ write('futureState',outlook.futureState,outlook.futureState==='BACAAN SEAARAH'?dirTone(outlook.futureSide):'wait');
+ write('futureDetail',outlook.futureDetail);
+ write('forecastSource',outlook.forecast?(outlook.forecast+(outlook.forecastFresh?'':' · DATA TERAKHIR')):'—',outlook.forecastFresh?dirTone(outlook.forecast):'wait');
+ write('next3Source',outlook.next?(outlook.next+(outlook.nextFresh?'':' · DATA TERAKHIR')):'—',outlook.nextFresh?dirTone(outlook.next):'wait');
+ write('trendNowStatus',outlook.liveCount+' / 5 LIVE');
+ const futureAt=Math.max(outlook.forecastAt??0,outlook.nextAt??0);
+ write('futureStamp',futureAt?new Date(futureAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'—');
+ const currentAt=Math.max(0,...trend.rows.slice(0,5).map(r=>r?.at??0));write('trendNowStamp',currentAt?new Date(currentAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'—');
+ const current=trend.vals.slice(0,5);write('radarCount',current.filter(v=>v==='BUY').length+' BUY · '+current.filter(v=>v==='SELL').length+' SELL · '+current.filter(v=>v==='NEUTRAL').length+' neutral · '+current.filter(v=>v===null).length+' belum diterima');
  q('sweep')?.classList.toggle('off',!trend.rows.some(r=>r?.fresh));
- const radar=q('radar');if(radar)radar.innerHTML=trend.vals.map((d,i)=>{const a=i*Math.PI/3-Math.PI/2,v=d==='BUY'?1:d==='SELL'?-1:d==='NEUTRAL'?0:null,z=v===1?58:v===-1?70:v===0?42:21,cx=90+Math.cos(a)*z,cy=90+Math.sin(a)*z;return '<circle cx="'+cx+'" cy="'+cy+'" r="7" fill="'+color(v)+'" opacity=".17"/><circle cx="'+cx+'" cy="'+cy+'" r="3.8" fill="'+color(v)+'"/>';}).join('');
+ const radar=q('radar');if(radar)radar.innerHTML=trend.vals.slice(0,5).map((d,i)=>{const a=i*2*Math.PI/5-Math.PI/2,v=d==='BUY'?1:d==='SELL'?-1:d==='NEUTRAL'?0:null,z=v===1?58:v===-1?70:v===0?42:21,cx=90+Math.cos(a)*z,cy=90+Math.sin(a)*z;return '<circle cx="'+cx+'" cy="'+cy+'" r="7" fill="'+color(v)+'" opacity=".17"/><circle cx="'+cx+'" cy="'+cy+'" r="3.8" fill="'+color(v)+'"/>';}).join('');
  const names=['HEMA TF1','HEMA TF3','WaveTrend','Momentum','MTF','Forecast'],list=q('radarDetails');
- if(list?.ownerDocument)list.replaceChildren(...trend.rows.map((r,i)=>{const row=list.ownerDocument.createElement('span');row.dataset.tone=r?.value==='BUY'?'positive':r?.value==='SELL'?'negative':'wait';row.textContent=names[i]+' · '+(r?.value??'—')+(i>=2&&r&&r.tf!==x.tf?' · TF'+r.tf:'')+(r&&!r.fresh?' · '+new Date(r.at).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'}):'');return row;}));
+ if(list?.ownerDocument)list.replaceChildren(...trend.rows.slice(0,5).map((r,i)=>{const row=list.ownerDocument.createElement('span');row.dataset.tone=r?.value==='BUY'?'positive':r?.value==='SELL'?'negative':'wait';row.textContent=names[i]+' · '+(r?.value??'—')+(i>=2&&r&&r.tf!==x.tf?' · TF'+r.tf:'')+(r&&!r.fresh?' · '+new Date(r.at).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'}):'');return row;}));
  return trend;
 }
 function update(x){
@@ -157,5 +210,5 @@ function update(x){
   q('alert').hidden=!alarm;if(alarm){write('alertTitle',alarm);write('alertText',!x.current?stamp+' · Tunggu feed Pine baharu.':r.reason);q('alert').dataset.tone=r.marketRisk==='TINGGI'?'negative':'wait';}
  }catch(err){console.warn('Aurora display unavailable',err?.name||'Error');}
 }
-return {evaluate,pairPnl,latestPrice,marketTrend,updateTrend,update};
+return {evaluate,pairPnl,latestPrice,marketTrend,trendOutlook,updateTrend,update};
 });
