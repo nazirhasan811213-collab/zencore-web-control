@@ -67,18 +67,28 @@ function evaluate(x,liveCore){
  return {side,health,reason,phase,phaseReason,strategy,opportunity,marketRisk,votes:lastVotes,support:lastVotes.filter(v=>v===1).length,against:lastVotes.filter(v=>v===-1).length,unknown:lastVotes.filter(v=>v===null).length,neutral:lastVotes.filter(v=>v===0).length,marketBias:hasReading&&['BUY','SELL'].includes(marketBias)?marketBias:null,nextTarget,stopDistance,ob,historical,observedAt};
 }
 // Read-only market radar: directional inputs must not depend on a saved entry plan.
+function trendSample(view,symbol,now){
+ const m=view?.market,at=Number(m?.signalObservedAt??m?.receivedAt),tf=Number(view?.timeframe??m?.timeframe);
+ if(!m||view.status==='INVALID_TIME'||m.symbol!==symbol||![1,3].includes(tf)||!Number.isFinite(at)||at<=0||at>now+5000)return null;
+ const s=m.strategyNormal?.sop??{},a=s.advisor??m.setupMeta?.dashboardAi??{};
+ return {tf,at,view,values:[hema(m),direction(m.waveTrend1,m.waveTrend2),directional(m.momentum??a.momentum),directional(a.mtfOverall),directional(s.forecast??m.normal3Forecast)]};
+}
 function marketTrend(x,liveCore){
- const {v,other,tf,now,current,stableView}=x,m=v?.market,s=m?.strategyNormal?.sop??{},a=s.advisor??m?.setupMeta?.dashboardAi??{};
- const at=n(m?.signalObservedAt??m?.receivedAt),otherAt=n(other?.market?.signalObservedAt??other?.market?.receivedAt);
- const valid=!!m&&v?.status!=='INVALID_TIME'&&at!==null&&at>0&&at<=now+5000;
- const otherValid=valid&&!!other?.market&&other.status!=='INVALID_TIME'&&other.market.symbol===m.symbol&&otherAt!==null&&otherAt>0&&otherAt<=now+5000;
- const main=valid?hema(m):null,second=otherValid?hema(other.market):null;
- const vals=[tf===1?main:second,tf===3?main:second,valid?direction(m.waveTrend1,m.waveTrend2):null,valid?directional(m.momentum??a.momentum):null,valid?directional(a.mtfOverall):null,valid?directional(s.forecast??m.normal3Forecast):null];
- const known=vals.filter(x=>x!==null).length;
- const bias=valid?stableView?.directionalStrength?.conditions?.bias:null;
+ const {v,other,tf,now,stableView}=x,symbol=x.symbol??v?.market?.symbol??other?.market?.symbol;
+ const pool=[v&&{...v,timeframe:v.timeframe??tf},other&&{...other,timeframe:other.timeframe??(tf===1?3:1)},...(x.trendViews??[])].map(y=>trendSample(y,symbol,now)).filter(Boolean).sort((a,b)=>b.at-a.at);
+ const pick=(timeframe,index)=>pool.find(p=>p.tf===timeframe&&p.values[index]!==null);
+ const reading=(p,index)=>p?{value:p.values[index],tf:p.tf,at:p.at,fresh:liveCore.displayFresh(p.view,now)}:null;
+ // Keep the HEMA timeframe accurate; use the other real timeframe for the
+ // general trend factors only if the selected TF has no valid factor.
+ const rows=[reading(pick(1,0),0),reading(pick(3,0),0),...[1,2,3,4].map(i=>reading(pick(tf,i)??pick(tf===1?3:1,i),i))];
+ // Retain genuine last-known factor with original source and timestamp, not a synthetic value.
+ for(let i=0;i<rows.length;i++){const prior=x.previousRows?.[i];if(!rows[i]&&prior&&['BUY','SELL','NEUTRAL'].includes(prior.value)&&[1,3].includes(prior.tf)&&Number.isFinite(prior.at)&&prior.at>0&&prior.at<=now+5000)rows[i]={...prior,fresh:false};}
+ const vals=rows.map(r=>r?.value??null),known=vals.filter(d=>d!==null).length;
+ const own=rows[tf===1?0:1],main=own?.value??rows[tf===1?1:0]?.value??null;
+ const selected=pool.find(p=>p.tf===tf),bias=selected?stableView?.directionalStrength?.conditions?.bias:null;
  const title=['BUY','SELL'].includes(bias)?bias:main==='BUY'?'HEMA BUY':main==='SELL'?'HEMA SELL':known?'BELUM JELAS':'TUNGGU DATA';
  const notes=[main?'HEMA '+main:null,vals[2]?'WaveTrend '+vals[2]:null].filter(Boolean).join(' · ');
- return {vals,title,notes,bias,at,otherAt,otherFresh:otherValid&&liveCore.displayFresh(other,now),buy:vals.filter(x=>x==='BUY').length,sell:vals.filter(x=>x==='SELL').length,neutral:vals.filter(x=>x==='NEUTRAL').length,unknown:6-known};
+ return {vals,rows,title,notes,bias,at:selected?.at??pool[0]?.at??null,buy:vals.filter(v=>v==='BUY').length,sell:vals.filter(v=>v==='SELL').length,neutral:vals.filter(v=>v==='NEUTRAL').length,unknown:6-known};
 }
 function latestPrice(views,symbol,now,liveCore){
  const valid=views.filter(v=>v?.market?.symbol===symbol&&v.status!=='INVALID_TIME'&&
@@ -104,6 +114,26 @@ if(typeof window!=='undefined')try{
     Array.isArray(value.votes)&&value.votes.length===8&&value.votes.every(v=>[null,-1,0,1].includes(v)))displayed.set(key,value);
  }
 }catch(_){}
+const trendCache=new Map(),trendCacheKey='zencore-aurora-trend-v1';
+if(typeof window!=='undefined')try{for(const [key,rows] of JSON.parse(window.localStorage.getItem(trendCacheKey)||'[]'))if(/^(XAUUSD|BTCUSD)\|[13]$/.test(key)&&Array.isArray(rows)&&rows.length===6)trendCache.set(key,rows);}catch(_){}
+function updateTrend(x,L){
+ const q=k=>x.card.querySelector('[data-aurora="'+k+'"]'),write=(k,t,shade)=>{const e=q(k);if(!e)return;e.textContent=t;if(shade)e.dataset.tone=shade;};
+ const key=x.symbol+'|'+x.tf,previousRows=trendCache.get(key),trend=marketTrend({...x,previousRows},L),last=trend.at??Math.max(0,...trend.rows.map(r=>r?.at??0));
+ if(trend.rows.some((r,i)=>r&&(!previousRows?.[i]||r.at>previousRows[i].at||r.value!==previousRows[i].value))){
+  trendCache.set(key,trend.rows);
+  try{window.localStorage.setItem(trendCacheKey,JSON.stringify([...trendCache]));}catch(_){}
+ }
+ const stamp=last?'Update terakhir · '+new Date(last).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'Feed belum tersedia.';
+ const shade=trend.rows.some(r=>r?.fresh)?trend.bias==='BUY'?'positive':trend.bias==='SELL'?'negative':'wait':'wait';
+ write('marketBias',trend.title,shade);write('biasReason',(trend.notes?trend.notes+' · ':'')+stamp);
+ write('radarPhase',trend.title,shade);
+ write('radarCount',trend.buy+' BUY · '+trend.sell+' SELL · '+trend.neutral+' neutral · '+trend.unknown+' belum diterima');
+ q('sweep')?.classList.toggle('off',!trend.rows.some(r=>r?.fresh));
+ const radar=q('radar');if(radar)radar.innerHTML=trend.vals.map((d,i)=>{const a=i*Math.PI/3-Math.PI/2,v=d==='BUY'?1:d==='SELL'?-1:d==='NEUTRAL'?0:null,z=v===1?58:v===-1?70:v===0?42:21,cx=90+Math.cos(a)*z,cy=90+Math.sin(a)*z;return '<circle cx="'+cx+'" cy="'+cy+'" r="7" fill="'+color(v)+'" opacity=".17"/><circle cx="'+cx+'" cy="'+cy+'" r="3.8" fill="'+color(v)+'"/>';}).join('');
+ const names=['HEMA TF1','HEMA TF3','WaveTrend','Momentum','MTF','Forecast'],list=q('radarDetails');
+ if(list?.ownerDocument)list.replaceChildren(...trend.rows.map((r,i)=>{const row=list.ownerDocument.createElement('span');row.dataset.tone=r?.value==='BUY'?'positive':r?.value==='SELL'?'negative':'wait';row.textContent=names[i]+' · '+(r?.value??'—')+(i>=2&&r&&r.tf!==x.tf?' · TF'+r.tf:'')+(r&&!r.fresh?' · '+new Date(r.at).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'}):'');return row;}));
+ return trend;
+}
 function update(x){
  try {
   const L=window.ZenCoreDashboardLive,key=x.symbol+'|'+x.tf,r=evaluate({...x,previous:displayed.get(key)},L),q=k=>x.card.querySelector('[data-aurora="'+k+'"]'),write=(k,t,shade)=>{const e=q(k);if(!e)return;e.textContent=t;if(shade)e.dataset.tone=shade;};
@@ -114,17 +144,9 @@ function update(x){
     try{window.localStorage.setItem(displayKey,JSON.stringify([...displayed]));}catch(_){}
   }
   const stamp=r.historical?'Bacaan terakhir · '+new Date(r.observedAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':x.current?'Arah analisis stabil · Pine':'Feed belum tersedia.';
-  const trend=marketTrend(x,L);
-  write('marketBias',trend.title,!x.current?'wait':trend.bias==='BUY'?'positive':trend.bias==='SELL'?'negative':'wait');
-  write('biasReason',(trend.notes?trend.notes+' · ':'')+stamp);
+  updateTrend(x,L);
   write('phase',r.phase,tone(r.phase));write('phaseReason',r.phaseReason);write('strategy',r.strategy);write('opportunity',r.opportunity,r.opportunity==='CALON SAH'?'positive':r.opportunity==='LEMAH'?'negative':'wait');write('risk',r.marketRisk,r.marketRisk==='TINGGI'?'negative':r.marketRisk==='TERKAWAL'?'positive':'wait');
   write('health',r.health,tone(r.health));write('healthReason',r.reason);q('healthBox').dataset.tone=tone(r.health);
-  write('radarPhase',trend.title,trend.bias==='BUY'?'positive':trend.bias==='SELL'?'negative':'wait');
-  write('radarCount',trend.buy+' BUY · '+trend.sell+' SELL · '+trend.neutral+' neutral · '+trend.unknown+' belum diterima');
-  q('sweep').classList.toggle('off',!x.current);
-  q('radar').innerHTML=trend.vals.map((d,i)=>{const a=i*Math.PI/3-Math.PI/2,v=d==='BUY'?1:d==='SELL'?-1:d==='NEUTRAL'?0:null,z=v===1?58:v===-1?70:v===0?42:21,cx=90+Math.cos(a)*z,cy=90+Math.sin(a)*z;return '<circle cx="'+cx+'" cy="'+cy+'" r="7" fill="'+color(v)+'" opacity=".17"/><circle cx="'+cx+'" cy="'+cy+'" r="3.8" fill="'+color(v)+'"/>';}).join('');
-  const names=['HEMA TF1','HEMA TF3','WaveTrend','Momentum','MTF','Forecast'];
-  const list=q('radarDetails');if(list?.ownerDocument){list.replaceChildren(...trend.vals.map((d,i)=>{const row=list.ownerDocument.createElement('span');row.dataset.tone=d==='BUY'?'positive':d==='SELL'?'negative':'wait';const isOther=i===(x.tf===1?1:0);row.textContent=names[i]+' · '+(d??'—')+(isOther&&d&&!trend.otherFresh?' · '+new Date(trend.otherAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'}):'');return row;}));}
   write('reaction',!x.current&&!r.historical?'Tunggu feed':(r.ob==='BUY'?'Potensi tembus ke atas':r.ob==='SELL'?'Potensi tembus ke bawah':r.ob==='NEUTRAL'?'Arah belum jelas':'Input belum diterima'));
   write('targetDistance',r.stopDistance!==null&&r.stopDistance<=0?(r.historical?'SL DILEPASI PADA BACAAN TERAKHIR':'PELAN TERBATAL'):r.nextTarget?r.nextTarget.name+' · '+r.nextTarget.distance.toFixed(2)+' USD':'—');
   write('stopDistance',r.stopDistance===null?'—':r.stopDistance<=0?(r.historical?'SL DILEPASI PADA BACAAN TERAKHIR':'LEPAS / SENTUH SL'):r.stopDistance.toFixed(2)+' USD');
@@ -135,5 +157,5 @@ function update(x){
   q('alert').hidden=!alarm;if(alarm){write('alertTitle',alarm);write('alertText',!x.current?stamp+' · Tunggu feed Pine baharu.':r.reason);q('alert').dataset.tone=r.marketRisk==='TINGGI'?'negative':'wait';}
  }catch(err){console.warn('Aurora display unavailable',err?.name||'Error');}
 }
-return {evaluate,pairPnl,latestPrice,marketTrend,update};
+return {evaluate,pairPnl,latestPrice,marketTrend,updateTrend,update};
 });
