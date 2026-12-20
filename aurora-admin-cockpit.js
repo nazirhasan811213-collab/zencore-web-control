@@ -156,6 +156,8 @@
   for(const choice of document.querySelectorAll('[data-chart-tf]'))choice.setAttribute('aria-pressed',String(choice===button));
   selectChart();
  };
+ function trendSources(symbol){return [...[1,3].map(tf=>snapshots.get(symbol+'|'+tf)),...(pushedViews.get(symbol)||[])].filter(v=>v?.market?.symbol===symbol);}
+ function renderTrend(symbol){const item=cardsBySymbol.get(symbol);if(!item)return;const tf=Number(item.fields.timeframe.value),v=snapshots.get(symbol+'|'+tf),other=snapshots.get(symbol+'|'+(tf===1?3:1));window.ZenCoreAuroraAdmin?.updateTrend({symbol,tf,v,other,trendViews:trendSources(symbol),stableView:stableDirections.get(symbol+'|'+tf)?.view??v,now:Date.now(),card:item.card},Live);}
  function renderQuotes(){
   const now=Date.now();
   for(const [symbol,{fields,tape}] of cardsBySymbol){
@@ -215,7 +217,7 @@
   const previous=pushedViews.get(symbol)||[];
   pushedViews.set(symbol,[1,3].map(tf=>Live.latestView(snapshot.views.find(v=>Number(v.timeframe)===tf),
    previous.find(v=>Number(v.timeframe)===tf))).filter(Boolean));
-  renderQuotes();renderChart();
+  renderQuotes();renderChart();renderTrend(symbol);
   return true;
  }
  function startLiveStream(symbol){
@@ -491,7 +493,7 @@
    fields.analysisReason.textContent=reference?display.next:current&&context?context.advice:'';
    renderExitMeter(fields,symbol,tf,v,current);
    fields.analysis.href=link(symbol,tf);
-    window.ZenCoreAuroraAdmin?.update({card:cardsBySymbol.get(symbol).card,v,other:snapshots.get(symbol+'|'+(tf===1?3:1)),symbol,tf,current,scan,verdict,evidence,assessment,stableView,visual,reference,entryReady,score,account:exitAccount,action,now});
+    window.ZenCoreAuroraAdmin?.update({card:cardsBySymbol.get(symbol).card,v,other:snapshots.get(symbol+'|'+(tf===1?3:1)),symbol,tf,current,scan,verdict,evidence,assessment,stableView,visual,reference,entryReady,score,account:exitAccount,action,now,trendViews:trendSources(symbol)});
   }
  }
  async function poll(){
