@@ -41,3 +41,19 @@ test('forecast cannot borrow other timeframe or pretend stale data are fresh',()
  const r=trendOutlook(marketTrend(x,core),x,core);assert.equal(r.future,'TUNGGU DATA');assert.equal(r.state,'TF3 SAHAJA');
 });
 test('new Trend Check copy is bilingual',()=>{const {auroraText:t}=require('../zencore-language');assert.equal(t('TREND SEKARANG','en'),'CURRENT TREND');assert.equal(t('JANGKAAN TREND','en'),'TREND OUTLOOK');assert.equal(t('AWAS PULLBACK','en'),'PULLBACK RISK');});
+
+test('radar classifies five market states and distinguishes missing or stale data',()=>{
+ const {radarConclusion:r}=require('../aurora-admin');
+ const t=(...values)=>({rows:values.map((value,i)=>value===null?null:{value,tf:i===1?3:1,fresh:true})});
+ assert.equal(r(t('BUY','BUY','BUY','BUY','BUY'),1).label,'TREND BUY');
+ assert.equal(r(t('SELL','SELL','SELL','SELL','SELL'),1).label,'TREND SELL');
+ assert.equal(r(t('BUY','BUY','SELL','SELL','BUY'),1).label,'LIBAS SELL');
+ assert.equal(r(t('SELL','SELL','BUY','BUY','SELL'),1).label,'LIBAS BUY');
+ assert.equal(r(t('SELL','BUY','SELL','SELL','BUY'),1).label,'LIBAS SELL');
+ assert.equal(r(t('BUY','SELL','BUY','SELL','BUY'),1).label,'NEUTRAL');
+ assert.equal(r(t('BUY',null,'SELL','SELL','BUY'),1).status,'DATA BELUM LENGKAP');
+ assert.equal(r(t(null,null,null,null,null),1).label,'TUNGGU DATA');
+ const old=t('BUY','BUY','SELL','SELL','BUY');old.rows[1].fresh=false;assert.equal(r(old,1).status,'DATA TERAKHIR');assert.equal(r(old,1).shade,'wait');
+ assert.equal(r(t('BUY','BUY','BUY','BUY','BUY'),3).live,false);
+});
+test('large radar has only a verdict, no indicator text list, and remains visible on mobile',()=>{const fs=require('fs'),h=fs.readFileSync('aurora-admin.html','utf8'),c=fs.readFileSync('aurora-admin.css','utf8');assert.ok(h.includes('data-aurora="radarConclusion"'));assert.ok(!h.includes('data-aurora="radarDetails"'));assert.ok(!h.includes('data-aurora="radarCount"'));assert.ok(c.includes('max-width:240px'));assert.ok(!c.includes('.aurora-radar{display:none}'));});
