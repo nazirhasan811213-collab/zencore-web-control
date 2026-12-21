@@ -764,7 +764,13 @@
   dot('telegramDot',!!enabled);
   if(!stopped)setTimeout(connections,5000);
  }
- api('/auth/me').then(j=>{$('welcomeName').textContent=j.user?.displayName||'Trader';}).catch(()=>{});
+ api('/auth/me').then(j=>{
+  const role=j.user?.role;
+  $('welcomeName').textContent=role==='viewer'?'Public Demo • View Only':j.user?.displayName||'Trader';
+  for(const link of document.querySelectorAll('[data-aurora-admin-only]'))link.hidden=role!=='admin';
+  $('auroraMt5Summary').hidden=!['admin','client','ib'].includes(role);
+  if(role==='viewer')$('auroraClassicLink').title='Dashboard asal · paparan sahaja';
+ }).catch(()=>{});
  $('logoutButton').onclick=async()=>{$('logoutButton').disabled=true;try{await fetch('/auth/logout',{method:'POST',credentials:'same-origin',headers:{Accept:'application/json'}});}finally{location.replace('/login');}};
  const initialCommand=cardsBySymbol.get(symbols[0])?.card.querySelector('.aurora-command');if(initialCommand)initialCommand.before($('pineChart'));selectChart();render();poll();connections();startSignalStreams();let stateKey='';const clockTimer=setInterval(()=>{
   const key=views().map(v=>String(fresh(v))+String(ready(v))).join('|');
@@ -787,3 +793,4 @@
   document.removeEventListener?.('visibilitychange',resumeChart);
  });
 })();
+

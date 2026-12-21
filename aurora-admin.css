@@ -1,4 +1,4 @@
-/* Isolated admin-only Aurora theme; original dashboard styles untouched. */
+/* Shared read-only Aurora theme; original dashboard styles untouched. */
 body.aurora-admin{background:radial-gradient(ellipse at 75% 0,#17414b,transparent 48%),#09121e;color:#e9f3fa}
 .aurora-admin .cockpit{max-width:1800px}
 .aurora-admin .terminal-heading{align-items:center;gap:16px}
@@ -44,3 +44,4 @@ body.aurora-admin{background:radial-gradient(ellipse at 75% 0,#17414b,transparen
 .aurora-admin .aurora-forecast-inputs{display:flex;flex-wrap:wrap;gap:5px;font-size:10px}.aurora-admin .aurora-forecast-inputs span{padding:4px;border:1px solid #34515f;border-radius:4px}
 .aurora-admin .aurora-trend-evidence{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:center;min-height:160px;padding:4px 0}.aurora-admin .aurora-trend-evidence .aurora-radar{width:100%;max-width:240px;justify-self:center;filter:drop-shadow(0 0 16px #50e1c41a)}.aurora-admin .aurora-radar-verdict{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}.aurora-admin .aurora-radar-verdict strong{font-size:clamp(19px,2vw,32px);letter-spacing:.04em;font-weight:850;line-height:1.12;overflow-wrap:anywhere}.aurora-admin .aurora-radar-verdict span{font-size:10px;letter-spacing:.08em;font-weight:650}
 @media(max-width:420px){.aurora-admin .aurora-trend-split{grid-template-columns:1fr}.aurora-admin .aurora-trend-evidence{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);min-height:140px}.aurora-admin .aurora-trend-evidence .aurora-radar{display:block;max-width:190px}}
+

@@ -2007,7 +2007,7 @@ const server = http.createServer(async (req, res) => {
     return sendAsset(res, 'retired.html', 'text/html; charset=utf-8');
   }
 
-  // Aurora X: isolated administrator-only display. Fail closed when auth is off.
+  // Aurora X: shared authenticated dashboard. Legacy admin URLs stay admin-only.
   const auroraAssets = {
     '/admin/aurora': ['aurora-admin.html', 'text/html; charset=utf-8'],
     '/admin/aurora/theme.css': ['aurora-admin.css', 'text/css; charset=utf-8'],
@@ -2016,6 +2016,16 @@ const server = http.createServer(async (req, res) => {
     '/admin/aurora/language.js': ['zencore-language.js', 'application/javascript; charset=utf-8'],
     '/admin/aurora/language.css': ['zencore-language.css', 'text/css; charset=utf-8']
   };
+  // Shared aliases serve only the fixed, allowlisted assets; never expose admin APIs.
+  const sharedAuroraAsset = pathname.startsWith('/aurora/') ? '/admin'+pathname : null;
+  if (sharedAuroraAsset && Object.hasOwn(auroraAssets, sharedAuroraAsset)) {
+    if (!AUTH_ENABLED) return sendJson(res, 503, {ok:false,error:'Aurora memerlukan login ZenCore.'});
+    if (req.method !== 'GET') return sendJson(res, 405, {ok:false,error:'Paparan sahaja.'});
+    const session = await requireSession(req, res);
+    if (!session) return;
+    if (!['admin','client','ib','viewer'].includes(session.user.role)) return sendJson(res,403,{ok:false,error:'Akses tidak dibenarkan.'});
+    return sendAuthAsset(res, ...auroraAssets[sharedAuroraAsset]);
+  }
   if (Object.hasOwn(auroraAssets, pathname)) {
     if (!AUTH_ENABLED) return sendJson(res, 503, {ok:false,error:'Aurora memerlukan login admin.'});
     if (req.method !== 'GET') return sendJson(res, 405, {ok:false,error:'Paparan sahaja.'});
@@ -2023,7 +2033,7 @@ const server = http.createServer(async (req, res) => {
     if (!session) return;
     return sendAuthAsset(res, ...auroraAssets[pathname]);
   }
-  if (pathname.startsWith('/aurora-admin')) return sendJson(res, 404, {ok:false,error:'Tidak tersedia.'});
+  if (pathname.startsWith('/aurora-admin') || pathname.startsWith('/aurora/')) return sendJson(res, 404, {ok:false,error:'Tidak tersedia.'});
 
   if (AUTH_ENABLED && req.method === 'GET' && pathname === '/admin/owner') {
     const session = await requireSession(req, res, '/login');
@@ -2128,11 +2138,13 @@ const server = http.createServer(async (req, res) => {
   if (AUTH_ENABLED && req.method === 'GET' && pathname === '/app') {
     const session = await requireSession(req, res, '/login');
     if (!session) return;
-    // Owner and active System Admin share user.role=admin. Clients/IB/viewers
-    // continue to receive the unchanged dashboard; classic is an admin fallback.
-    if (session.user.role === 'admin' && url.searchParams.get('view') !== 'classic')
-      return redirect(res, '/admin/aurora');
-    return sendAuthAsset(res, 'home.html', 'text/html; charset=utf-8');
+    // Keep classic available for existing trade controls. Every eligible signed-in
+    // role gets the same read-only Aurora analysis, without changing any account permissions.
+    if (url.searchParams.get('view') === 'classic')
+      return sendAuthAsset(res, 'home.html', 'text/html; charset=utf-8');
+    if (!['admin','client','ib','viewer'].includes(session.user.role))
+      return sendJson(res,403,{ok:false,error:'Akses tidak dibenarkan.'});
+    return sendAuthAsset(res, 'aurora-admin.html', 'text/html; charset=utf-8');
   }
 
   if (AUTH_ENABLED && req.method === 'GET' && pathname === '/analysis') {
@@ -2277,4 +2289,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(PUBLIC_PORT, '0.0.0.0', () => {
   console.log(`ZenCore ${SITE_MODE === 'precision-entry' ? 'Precision Entry' : 'Retired Legacy'} gateway running on port ${PUBLIC_PORT} -> V17 ${V17_PORT}${AUTH_ENABLED ? ' • AUTH ON' : ' • AUTH OFF'}`);
 });
+
 
