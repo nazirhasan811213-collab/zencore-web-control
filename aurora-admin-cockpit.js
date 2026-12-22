@@ -156,7 +156,13 @@
   selectChart();
  };
  function trendSources(symbol){return [...[1,3].map(tf=>snapshots.get(symbol+'|'+tf)),...(pushedViews.get(symbol)||[]),...(pushedConfirmed.get(symbol)||[])].filter(v=>v?.market?.symbol===symbol);}
- function renderTrend(symbol){const item=cardsBySymbol.get(symbol);if(!item)return;const tf=Number(item.fields.timeframe.value),v=snapshots.get(symbol+'|'+tf),other=snapshots.get(symbol+'|'+(tf===1?3:1));window.ZenCoreAuroraAdmin?.updateTrend({symbol,tf,v,other,trendViews:trendSources(symbol),stableView:stableDirections.get(symbol+'|'+tf)?.view??v,now:Date.now(),card:item.card},Live);}
+ function renderTrend(symbol){
+  const item=cardsBySymbol.get(symbol),admin=window.ZenCoreAuroraAdmin;
+  if(!item||!admin)return;
+  const tf=Number(item.fields.timeframe.value),v=snapshots.get(symbol+'|'+tf),other=snapshots.get(symbol+'|'+(tf===1?3:1));
+  const context={symbol,tf,v,other,trendViews:trendSources(symbol),stableView:stableDirections.get(symbol+'|'+tf)?.view??v,now:Date.now(),card:item.card};
+  admin.updateSetupPanel(context,admin.updateTrend(context,Live),Live);
+ }
  function renderQuotes(){
   const now=Date.now();
   for(const [symbol,{card,fields,tape}] of cardsBySymbol){

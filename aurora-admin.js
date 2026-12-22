@@ -66,36 +66,47 @@ function evaluate(x,liveCore){
  const lastVotes=historical&&previous?.observedAt===observedAt&&previous.side===side?previous.votes:votes;
  return {side,health,reason,phase,phaseReason,strategy,opportunity,marketRisk,votes:lastVotes,support:lastVotes.filter(v=>v===1).length,against:lastVotes.filter(v=>v===-1).length,unknown:lastVotes.filter(v=>v===null).length,neutral:lastVotes.filter(v=>v===0).length,marketBias:hasReading&&['BUY','SELL'].includes(marketBias)?marketBias:null,nextTarget,stopDistance,ob,historical,observedAt};
 }
-function setupSummary(x,result,risk){
+function setupSummary(x,result,risk,last){
  const normal=x.v?.market?.strategyNormal;
+ const side=result.side;
+ const heading=(suffix,dir=side)=>dir?dir+' · '+suffix:suffix;
+ const watch=(label,reason,review,tone='wait')=>({label,reason,action:'Jangan entry awal.',review,tone});
+ const review='Semak bila HEMA, WaveTrend dan momentum searah.';
+ const labels=['HEMA TF1','HEMA TF3','WaveTrend','Momentum'];
+ const opposite=x.trend?.rows.slice(0,4).findIndex((row,i)=>
+  row?.fresh&&(i<2||row.tf===x.tf)&&['BUY','SELL'].includes(row.value)&&row.value!==side)??-1;
+ const chop=normal?.sop?.entrySafety?.chopBlocked===true||
+  x.liveView?.market?.strategyNormal?.sop?.entrySafety?.chopBlocked===true;
+ const opposing=side&&opposite>=0?labels[opposite]:null;
+ const liveLibas=side&&opposing&&opposite<2;
+ const explicitLibas=chop||result.phase==='REVERSAL RISK'||liveLibas;
+ const tpDone=x.verdict?.title?.startsWith('SETUP TAMAT');
  const expired=normal?.lifecycleState==='EVENT_EXPIRED'||normal?.sop?.lifecycleState==='EVENT_EXPIRED';
- const evidence=['HEMA TF1','HEMA TF3','WaveTrend','Momentum','Trend MTF','Forecast Pine','Struktur harga','Risiko'].map((name,index)=>({name,vote:result.votes[index]}));
- const opposing=evidence.filter(item=>item.vote===-1&&item.name!=='Risiko').slice(0,2).map(item=>item.name);
- const missing=evidence.filter(item=>item.vote===null&&item.name!=='Risiko').slice(0,2).map(item=>item.name);
- const summary=(label,reason,action,review,details=[],tone='wait')=>({label,reason,action,review,details,tone});
- const candidate=['BUY','SELL'].includes(result.side)?'CALON '+result.side+' · BELUM SAH':'ENTRY BELUM SAH';
 
- if(!x.current)return summary('ENTRY BARU BELUM SAH','Data setup Pine belum dikemas kini.','Tunggu setup baru disahkan.','Semak bila data setup masuk.');
- if(risk.risk==='TINGGI'){
-  const reason=risk.held?'Bacaan risiko sedang diperiksa semula.':
-   opposing.length?'Indikator melawan arah setup.':'Risiko setup tinggi.';
-  return summary('JANGAN ENTRY · RISIKO TINGGI',reason,'Tangguh entry baharu.','Semak semula apabila risiko reda dan SOP lulus.',risk.held?[]:opposing,'negative');
+ if(!x.current){
+  const dir=last?.side??(result.historical?side:null);
+  if(dir){
+   if(last?.tone==='negative'||explicitLibas||result.health==='WEAK')
+    return watch(heading('AWAS LIBAS',dir),'Bacaan terakhir. Risiko semasa belum disahkan.',review,'negative');
+   const label=last?.tone==='positive'||result.health==='STRONG'?'KUAT TADI':'BELUM KUAT';
+   return watch(heading(label,dir),'Bacaan terakhir. Tunggu pengesahan semasa.',review);
+  }
+  return watch('JANGAN ENTRY AWAL','Kekuatan BUY atau SELL belum dapat disahkan.',review);
  }
- if(expired||x.visual?.mode==='RETAINED'){
-  return summary('TIADA SETUP AKTIF',expired?'Signal sebelumnya sudah luput.':'Pelan masih menunggu pengesahan.','Tunggu setup baru.','Semak bila setup baru muncul.');
+ if(expired||tpDone)return watch(heading('SETUP DAH TAMAT'),tpDone?'Harga sudah sentuh TP1 atau SL.':'Signal sebelumnya sudah luput.','Semak bila ada setup baru.');
+ if(explicitLibas||risk.risk==='TINGGI'){
+  const reason=chop?'Pine kesan market berulang-alik.':
+   opposing?opposing+' melawan arah setup.':risk.held?'Amaran risiko belum reda.':'Trend atau momentum bercanggah.';
+  return watch(heading(explicitLibas||result.health==='WEAK'?'AWAS LIBAS':'RISIKO TINGGI'),reason,review,'negative');
  }
- if(!result.side||x.scan?.steps?.[1]==='wait'){
-  return summary('TIADA SETUP AKTIF','Signal BUY atau SELL belum muncul.','Tahan dulu entry baru.','Semak bila setup baru muncul.');
- }
- if(x.reference)return summary('ENTRY BELUM SAH','Pelan Pine belum sepadan dengan setup aktif.','Tahan dulu entry baru.','Semak bila arah dan paras pelan sepadan.');
- if(x.scan?.steps?.[1]==='pass'&&!x.entryReady){
-  return summary(candidate,'Syarat entry belum lengkap.','Pantau harga. Tahan dulu entry baru.','Semak bila kad papar setup BUY atau SELL sah.',opposing);
- }
- if(result.unknown>0)return summary('ENTRY BELUM SAH','Sebahagian bacaan belum lengkap.','Tahan dulu entry baru.','Semak bila data baru masuk.',missing);
- if(result.health==='STRONG'&&x.entryReady&&x.verdict?.tone==='positive'){
-  return summary('SETUP '+result.side+' SAH','SOP lulus dan indikator menyokong arah setup.','Semak harga entry, SL, TP1 dan spread.','Semak semula jika harga berubah atau status entry luput.',[],'positive');
- }
- return summary('ENTRY BELUM SAH',opposing.length?'Bacaan indikator bercampur.':'Sokongan setup belum cukup kuat.','Tahan dulu entry baru.','Semak bila indikator searah dan ada ruang ke TP1.',opposing);
+ if(!side||x.scan?.steps?.[1]==='wait'||x.visual?.mode==='RETAINED')
+  return watch('TIADA SETUP AKTIF','Tunggu setup BUY atau SELL yang jelas.','Semak bila setup baru muncul.');
+ if(x.reference)return watch(heading('BELUM KUAT'),'Pelan dan arah setup belum sepadan.',review);
+ if(opposing||result.phase==='PULLBACK'||result.phase==='SIDEWAYS')
+  return watch(heading('AWAS LIBAS'),opposing?opposing+' melawan arah setup.':'Harga belum bergerak searah setup.',review);
+ if(result.health==='STRONG'&&x.entryReady&&x.verdict?.tone==='positive')
+  return {label:heading('KUAT'),reason:'Trend dan momentum searah. Laluan ke TP1 disokong.',action:'Semak harga entry, SL, TP1 dan spread.',review:'Semak semula jika momentum mula melawan.',tone:'positive'};
+ return watch(heading('BELUM KUAT'),result.unknown>0?'Bacaan penting belum cukup untuk sahkan arah.':'Syarat entry atau sokongan ke TP1 belum cukup.',review);
 }
 // Read-only market radar: directional inputs must not depend on a saved entry plan.
 function trendSample(view,symbol,now){
@@ -339,6 +350,47 @@ function updateTrend(x,L){
  const radar=q('radar');if(radar)radar.innerHTML=trend.vals.slice(0,5).map((d,i)=>{const a=i*2*Math.PI/5-Math.PI/2,v=d==='BUY'?1:d==='SELL'?-1:d==='NEUTRAL'?0:null,z=v===1?58:v===-1?70:v===0?42:21,cx=90+Math.cos(a)*z,cy=90+Math.sin(a)*z,opacity=trend.rows[i]?.fresh?1:.42;return '<circle cx="'+cx+'" cy="'+cy+'" r="7" fill="'+color(v)+'" opacity="'+(.17*opacity)+'"/><circle cx="'+cx+'" cy="'+cy+'" r="3.8" fill="'+color(v)+'" opacity="'+opacity+'"/>';}).join('');
  return trend;
 }
+const setupInputs=new WeakMap(),setupWarnings=new Map();
+function updateSetupPanel(context,trend,L){
+ const saved=setupInputs.get(context.card);
+ if(!saved||saved.symbol!==context.symbol||saved.tf!==context.tf)return;
+ const {card,symbol,tf,now}=context,key=symbol+'|'+tf;
+ const r=saved.result,previous=lastSetup.get(key);
+ const liveView=(context.trendViews??[]).filter(v=>v.market?.symbol===symbol&&Number(v.timeframe)===tf&&L.displayFresh(v,now))
+  .sort((a,b)=>(b.market.signalObservedAt??b.market.receivedAt)-(a.market.signalObservedAt??a.market.receivedAt))[0];
+ const current=saved.current&&L.displayFresh(saved.v,now);
+ const observedAt=Math.max(r.observedAt??0,liveView?.market?.signalObservedAt??0);
+ let summary=setupSummary({...saved,current,trend,liveView},r,saved.risk,previous);
+ const warning=holdRisk(setupWarnings.get(key),summary.tone==='negative'?'TINGGI':'TERKAWAL',current,observedAt);
+ setupWarnings.set(key,warning);
+ if(warning.held&&r.side&&!summary.label.endsWith('SETUP DAH TAMAT')&&summary.label!=='TIADA SETUP AKTIF'){
+  summary={label:r.side+' · AWAS LIBAS',reason:'Amaran risiko belum reda.',action:'Jangan entry awal.',
+   review:'Semak bila HEMA, WaveTrend dan momentum searah.',tone:'negative'};
+ }
+ if(current&&r.side&&r.unknown<8&&r.observedAt>0){
+  const at=summary.tone==='negative'?warning.warningAt||observedAt:r.observedAt;
+  if(!previous||at>previous.at||at===previous.at&&summary.tone!==previous.tone){
+   lastSetup.set(key,{side:r.side,tone:summary.tone,at});
+   try{window.localStorage.setItem(lastSetupKey,JSON.stringify([...lastSetup]));}catch(_){}
+  }
+ }
+ const write=(name,value)=>{
+  const node=card.querySelector('[data-aurora="'+name+'"]');
+  if(node&&node.dataset.summaryText!==value){node.dataset.summaryText=value;node.textContent=value;}
+ };
+ write('health',summary.label);write('healthReason',summary.reason);
+ write('healthAction',summary.action);write('healthReview',summary.review);
+ const box=card.querySelector('[data-aurora="healthBox"]');
+ if(box)box.dataset.tone=summary.tone;
+ const at=current?observedAt:previous?.at??r.observedAt;
+ write('healthSource',at>0&&at<=now+5000?(current?'BACAAN SEMASA':'BACAAN TERAKHIR')+' · '+new Date(at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'PENGESAHAN MASIH DIPERLUKAN');
+}
+const lastSetup=new Map(),lastSetupKey='zencore-aurora-setup-v1';
+if(typeof window!=='undefined')try{
+ for(const [key,item] of JSON.parse(window.localStorage.getItem(lastSetupKey)||'[]')){
+  if(/^(XAUUSD|BTCUSD)\|[13]$/.test(key)&&['BUY','SELL'].includes(item?.side)&&['positive','negative','wait'].includes(item.tone)&&Number.isFinite(item.at)&&item.at>0&&item.at<=Date.now()+5000)lastSetup.set(key,item);
+ }
+}catch(_){}
 function update(x){
  try {
   const L=window.ZenCoreDashboardLive,key=x.symbol+'|'+x.tf,r=evaluate({...x,previous:displayed.get(key)},L),q=k=>x.card.querySelector('[data-aurora="'+k+'"]'),write=(k,t,shade)=>{const e=q(k);if(!e)return;e.textContent=t;if(shade)e.dataset.tone=shade;};
@@ -349,19 +401,12 @@ function update(x){
     try{window.localStorage.setItem(displayKey,JSON.stringify([...displayed]));}catch(_){}
   }
   const stamp=r.historical?'Bacaan terakhir · '+new Date(r.observedAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':x.current?'Arah analisis stabil · Pine':'Feed belum tersedia.';
-  updateTrend(x,L);
+  const trend=updateTrend(x,L);
   const risk=holdRisk(riskWarnings.get(key),r.marketRisk,x.current,r.observedAt);
   riskWarnings.set(key,risk);
   write('phase',r.phase,tone(r.phase));write('phaseReason',r.phaseReason);write('strategy',r.strategy);write('opportunity',r.opportunity,r.opportunity==='CALON SAH'?'positive':r.opportunity==='LEMAH'?'negative':'wait');write('risk',risk.risk,risk.risk==='TINGGI'?'negative':risk.risk==='TERKAWAL'?'positive':'wait');
-  const summary=setupSummary(x,r,risk);
-  write('health',summary.label,summary.tone);
-  write('healthReason',[summary.reason,...summary.details].join(' · '));
-  const hasEvidence=x.current&&r.side&&r.unknown<8;
-  write('healthEvidence',hasEvidence?[r.support+' sokong',r.against+' lawan',r.neutral+' tiada arah',r.unknown+' belum diterima'].join(' · '):'');
-  const evidence=q('healthEvidence');if(evidence)evidence.hidden=!hasEvidence;
-  write('healthAction',summary.action);
-  write('healthReview',summary.review);
-  q('healthBox').dataset.tone=summary.tone;
+  setupInputs.set(x.card,{...x,result:r,risk});
+  updateSetupPanel(x,trend,L);
   write('reaction',!x.current&&!r.historical?'Tunggu feed':(r.ob==='BUY'?'Potensi tembus ke atas':r.ob==='SELL'?'Potensi tembus ke bawah':r.ob==='NEUTRAL'?'Arah belum jelas':'Input belum diterima'));
   write('targetDistance',r.stopDistance!==null&&r.stopDistance<=0?(r.historical?'SL DILEPASI PADA BACAAN TERAKHIR':'PELAN TERBATAL'):r.nextTarget?r.nextTarget.name+' · '+r.nextTarget.distance.toFixed(2)+' USD':'—');
   write('stopDistance',r.stopDistance===null?'—':r.stopDistance<=0?(r.historical?'SL DILEPASI PADA BACAAN TERAKHIR':'LEPAS / SENTUH SL'):r.stopDistance.toFixed(2)+' USD');
@@ -372,5 +417,5 @@ function update(x){
   q('alert').hidden=!alarm;if(alarm){write('alertTitle',alarm);write('alertText',!x.current?stamp+' · Tunggu feed Pine baharu.':risk.held?'Tunggu bacaan risiko reda.':r.reason);q('alert').dataset.tone=risk.risk==='TINGGI'?'negative':'wait';}
  }catch(err){console.warn('Aurora display unavailable',err?.name||'Error');}
 }
-return {evaluate,setupSummary,pairPnl,tradeContext,updateTradeContext,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,update};
+return {evaluate,setupSummary,pairPnl,tradeContext,updateTradeContext,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,updateSetupPanel,update};
 });

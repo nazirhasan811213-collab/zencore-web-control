@@ -123,28 +123,28 @@ test('Aurora cards and radar share direction while live momentum can warn immedi
  assert.equal(label('trendState'),'LIBAS SELL');
 });
 
-test('setup summary explains why a trader is waiting and when to review',()=>{
+test('setup card explains strength, overrides high scores with whipsaw risk and retains stale direction',()=>{
  const {setupSummary}=require('../aurora-admin');
- const x=make(),result=evaluate(x,core),risk={risk:'TERKAWAL'};
- x.scan={steps:['pass','pass','wait']};
- const pending=setupSummary({...x,entryReady:false},result,risk);
- assert.equal(pending.label,'CALON BUY · BELUM SAH');
- assert.equal(pending.reason,'Syarat entry belum lengkap.');
- assert.equal(pending.action,'Pantau harga. Tahan dulu entry baru.');
- assert.equal(pending.review,'Semak bila kad papar setup BUY atau SELL sah.');
- assert.equal(setupSummary({...x,current:false},result,risk).label,'ENTRY BARU BELUM SAH');
- assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'JANGAN ENTRY · RISIKO TINGGI');
- assert.equal(setupSummary(x,result,risk).label,'SETUP BUY SAH');
- assert.equal(setupSummary(x,{...result,side:'SELL'},risk).label,'SETUP SELL SAH');
- assert.equal(setupSummary({...x,entryReady:false},{...result,side:'SELL'},risk).label,'CALON SELL · BELUM SAH');
- assert.equal(setupSummary({...x,entryReady:false,reference:true},result,risk).label,'ENTRY BELUM SAH');
- assert.equal(setupSummary({...x,visual:{mode:'RETAINED'}},result,risk).label,'TIADA SETUP AKTIF');
- const unknown={...result,unknown:1,votes:result.votes.map((v,i)=>i===1?null:v)};
- assert.deepEqual(setupSummary(x,unknown,risk).details,['HEMA TF3']);
+ const x={...make(),scan:{steps:['pass','pass','pass']}},result=evaluate(x,core),risk={risk:'TERKAWAL'};
+ assert.equal(setupSummary(x,result,risk).label,'BUY · KUAT');
+ assert.equal(setupSummary(x,{...result,side:'SELL'},risk).label,'SELL · KUAT');
+ assert.equal(setupSummary({...x,entryReady:false},result,risk).label,'BUY · BELUM KUAT');
+ assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'BUY · RISIKO TINGGI');
+ const chop={market:{strategyNormal:{sop:{entrySafety:{chopBlocked:true}}}}};
+ const blocked=setupSummary({...x,liveView:chop},result,risk);
+ assert.equal(blocked.label,'BUY · AWAS LIBAS');
+ assert.equal(blocked.action,'Jangan entry awal.');
+ assert.match(blocked.reason,/market berulang-alik/);
+ const trend={rows:[{fresh:true,value:'BUY'},{fresh:true,value:'SELL'}]};
+ assert.equal(setupSummary({...x,trend},result,risk).label,'BUY · AWAS LIBAS');
+ const mixed={rows:[null,null,{fresh:true,tf:1,value:'SELL'}]};
+ assert.equal(setupSummary({...x,trend:mixed},result,risk).reason,'WaveTrend melawan arah setup.');
+ assert.equal(setupSummary({...x,verdict:{title:'SETUP TAMAT · BUY',tone:'high'}},result,{risk:'TINGGI'}).label,'BUY · SETUP DAH TAMAT');
+ assert.equal(setupSummary({...x,current:false},result,risk,{side:'BUY',tone:'positive'}).label,'BUY · KUAT TADI');
+ assert.equal(setupSummary({...x,current:false},result,risk,{side:'SELL',tone:'negative'}).label,'SELL · AWAS LIBAS');
+ assert.equal(setupSummary({...x,current:false},result,risk).label,'JANGAN ENTRY AWAL');
  const {auroraText}=require('../zencore-language');
- assert.equal(auroraText(pending.label,'en'),'POTENTIAL BUY · NOT CONFIRMED');
- assert.equal(auroraText('SETUP SELL SAH','en'),'CONFIRMED SELL SETUP');
- assert.equal(auroraText('ARAH BELUM JELAS · DATA TERAKHIR','en'),'NO CLEAR DIRECTION · LAST DATA');
+ assert.equal(auroraText(blocked.label,'en'),'BUY · WHIPSAW RISK');
 });
 
 test('live Pine stream keeps latest chart, confirmed trend and authorized signal independent',async()=>{
@@ -190,7 +190,7 @@ test('rising Pine price and open MT5 BUY are displayed independently from a new 
  assert.equal(result.move.label,'HARGA NAIK');
  assert.equal(result.position.label,'POSISI BUY TERBUKA');
  const x=make();
- assert.equal(setupSummary({...x,current:false},evaluate(x,core),{risk:'TERKAWAL'}).label,'ENTRY BARU BELUM SAH');
+ assert.equal(setupSummary({...x,current:false},evaluate(x,core),{risk:'TERKAWAL'}).label,'JANGAN ENTRY AWAL');
  assert.equal(tradeContext({...input,symbol:'BTCUSD'},live).position.label,'POSISI SELL TERBUKA');
  assert.equal(tradeContext({...input,account:{...account,positions:[account.positions[1]]}},live).position.label,'TIADA POSISI TERBUKA');
  const stale=tradeContext({...input,priceLive:false,now:now+31000},live);
