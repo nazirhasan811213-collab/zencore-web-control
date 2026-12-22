@@ -159,7 +159,7 @@
  function renderTrend(symbol){const item=cardsBySymbol.get(symbol);if(!item)return;const tf=Number(item.fields.timeframe.value),v=snapshots.get(symbol+'|'+tf),other=snapshots.get(symbol+'|'+(tf===1?3:1));window.ZenCoreAuroraAdmin?.updateTrend({symbol,tf,v,other,trendViews:trendSources(symbol),stableView:stableDirections.get(symbol+'|'+tf)?.view??v,now:Date.now(),card:item.card},Live);}
  function renderQuotes(){
   const now=Date.now();
-  for(const [symbol,{fields,tape}] of cardsBySymbol){
+  for(const [symbol,{card,fields,tape}] of cardsBySymbol){
    // Price is independent of the selected analysis TF; use the latest genuine
    // quote for this pair from the pushed Pine stream or the polling fallback.
    const pushed=pushedViews.get(symbol)||[];
@@ -178,6 +178,7 @@
    const delta=q?last?.delta:null;
    fields.delta.textContent=delta==null?'':(delta>0?'↑ +':delta<0?'↓ −':'')+format(Math.abs(delta),symbol)+' USD';
    fields.delta.className=delta>0?'buy':delta<0?'sell':'';
+   window.ZenCoreAuroraAdmin?.updateTradeContext(card,{account:exitAccount,symbol,now,quotes:tape.points(),priceLive:!!q},Live);
    renderPriceMap(symbol,last?{...last,live:!!q}:null);
    fields.source.textContent=last?(q?'Pine TF':'Harga Pine terakhir · TF')+last.timeframe+' · '+new Date(last.at).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT · '+Math.max(0,Math.floor((now-last.at)/1000))+'s lalu':'Menunggu data Pine';
   }

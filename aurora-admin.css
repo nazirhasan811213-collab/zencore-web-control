@@ -50,3 +50,10 @@ body.aurora-admin{background:radial-gradient(ellipse at 75% 0,#17414b,transparen
 .aurora-admin .aurora-health-guidance div{border-top:1px solid #ffffff20;padding-top:7px}
 .aurora-admin .aurora-health-guidance dt{color:#aebecb;font-size:10px;font-weight:700}
 .aurora-admin .aurora-health-guidance dd{margin:3px 0 0;color:#edf5fb;font-size:12px;line-height:1.45}
+
+.aurora-admin .aurora-health-context{display:grid;gap:5px;margin:8px 0 0}
+.aurora-admin .aurora-health-context div{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;justify-content:space-between}
+.aurora-admin .aurora-health-context dt{font-size:11px;color:#c4d3db}
+.aurora-admin .aurora-health-context dd{margin:0;font-size:11px;font-weight:700;color:#e8e6db}
+.aurora-admin .aurora-health-context dd[data-tone="positive"]{color:#8ee8b6}
+.aurora-admin .aurora-health-context dd[data-tone="negative"]{color:#ffaeaa}

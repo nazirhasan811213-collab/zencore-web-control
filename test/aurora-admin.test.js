@@ -130,9 +130,9 @@ test('setup summary explains why a trader is waiting and when to review',()=>{
  const pending=setupSummary({...x,entryReady:false},result,risk);
  assert.equal(pending.label,'CALON BUY · BELUM SAH');
  assert.equal(pending.reason,'Syarat entry belum lengkap.');
- assert.equal(pending.action,'Pantau harga, tahan dulu entry.');
+ assert.equal(pending.action,'Pantau harga. Tahan dulu entry baru.');
  assert.equal(pending.review,'Semak bila kad papar setup BUY atau SELL sah.');
- assert.equal(setupSummary({...x,current:false},result,risk).label,'TUNGGU DATA');
+ assert.equal(setupSummary({...x,current:false},result,risk).label,'ENTRY BARU BELUM SAH');
  assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'JANGAN ENTRY · RISIKO TINGGI');
  assert.equal(setupSummary(x,result,risk).label,'SETUP BUY SAH');
  assert.equal(setupSummary(x,{...result,side:'SELL'},risk).label,'SETUP SELL SAH');
@@ -177,4 +177,25 @@ test('live Pine stream keeps latest chart, confirmed trend and authorized signal
   assert.equal(fallback.signals[0].side,'SELL');
   assert.equal(liveSnapshot('XAUUSD',[tick,closeBar],[1],now+30001).signals.length,0);
  }finally{stream.close();}
+});
+
+test('rising Pine price and open MT5 BUY are displayed independently from a new entry',()=>{
+ const {tradeContext,setupSummary}=require('../aurora-admin');
+ const live=require('../dashboard-live-core');
+ const account={connection:{online:true},pod:{lastSeenAt:now},positions:[
+  {symbol:'XAUUSD',side:'BUY',updatedAt:now},{symbol:'BTCUSD',side:'SELL',updatedAt:now}
+ ]};
+ const input={account,symbol:'XAUUSD',now,quotes:[{price:3640,at:now-5000},{price:3645,at:now}],priceLive:true};
+ const result=tradeContext(input,live);
+ assert.equal(result.move.label,'HARGA NAIK');
+ assert.equal(result.position.label,'POSISI BUY TERBUKA');
+ const x=make();
+ assert.equal(setupSummary({...x,current:false},evaluate(x,core),{risk:'TERKAWAL'}).label,'ENTRY BARU BELUM SAH');
+ assert.equal(tradeContext({...input,symbol:'BTCUSD'},live).position.label,'POSISI SELL TERBUKA');
+ assert.equal(tradeContext({...input,account:{...account,positions:[account.positions[1]]}},live).position.label,'TIADA POSISI TERBUKA');
+ const stale=tradeContext({...input,priceLive:false,now:now+31000},live);
+ assert.equal(stale.move.label,'TUNGGU HARGA LIVE');
+ assert.equal(stale.position.label,'STATUS MT5 BELUM TERSEDIA');
+ const {auroraText}=require('../zencore-language');
+ assert.equal(auroraText(result.position.label,'en'),'BUY POSITION OPEN');
 });

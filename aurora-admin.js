@@ -75,7 +75,7 @@ function setupSummary(x,result,risk){
  const summary=(label,reason,action,review,details=[],tone='wait')=>({label,reason,action,review,details,tone});
  const candidate=['BUY','SELL'].includes(result.side)?'CALON '+result.side+' · BELUM SAH':'ENTRY BELUM SAH';
 
- if(!x.current)return summary('TUNGGU DATA','Bacaan semasa belum tersedia.','Tahan dulu entry.','Semak bila data baru masuk.');
+ if(!x.current)return summary('ENTRY BARU BELUM SAH','Data setup Pine belum dikemas kini.','Tunggu setup baru disahkan.','Semak bila data setup masuk.');
  if(risk.risk==='TINGGI'){
   const reason=risk.held?'Bacaan risiko sedang diperiksa semula.':
    opposing.length?'Indikator melawan arah setup.':'Risiko setup tinggi.';
@@ -85,17 +85,17 @@ function setupSummary(x,result,risk){
   return summary('TIADA SETUP AKTIF',expired?'Signal sebelumnya sudah luput.':'Pelan masih menunggu pengesahan.','Tunggu setup baru.','Semak bila setup baru muncul.');
  }
  if(!result.side||x.scan?.steps?.[1]==='wait'){
-  return summary('TIADA SETUP AKTIF','Signal BUY atau SELL belum muncul.','Tahan dulu entry.','Semak bila setup baru muncul.');
+  return summary('TIADA SETUP AKTIF','Signal BUY atau SELL belum muncul.','Tahan dulu entry baru.','Semak bila setup baru muncul.');
  }
- if(x.reference)return summary('ENTRY BELUM SAH','Pelan Pine belum sepadan dengan setup aktif.','Tahan dulu entry.','Semak bila arah dan paras pelan sepadan.');
+ if(x.reference)return summary('ENTRY BELUM SAH','Pelan Pine belum sepadan dengan setup aktif.','Tahan dulu entry baru.','Semak bila arah dan paras pelan sepadan.');
  if(x.scan?.steps?.[1]==='pass'&&!x.entryReady){
-  return summary(candidate,'Syarat entry belum lengkap.','Pantau harga, tahan dulu entry.','Semak bila kad papar setup BUY atau SELL sah.',opposing);
+  return summary(candidate,'Syarat entry belum lengkap.','Pantau harga. Tahan dulu entry baru.','Semak bila kad papar setup BUY atau SELL sah.',opposing);
  }
- if(result.unknown>0)return summary('ENTRY BELUM SAH','Sebahagian bacaan belum lengkap.','Tahan dulu entry.','Semak bila data baru masuk.',missing);
+ if(result.unknown>0)return summary('ENTRY BELUM SAH','Sebahagian bacaan belum lengkap.','Tahan dulu entry baru.','Semak bila data baru masuk.',missing);
  if(result.health==='STRONG'&&x.entryReady&&x.verdict?.tone==='positive'){
   return summary('SETUP '+result.side+' SAH','SOP lulus dan indikator menyokong arah setup.','Semak harga entry, SL, TP1 dan spread.','Semak semula jika harga berubah atau status entry luput.',[],'positive');
  }
- return summary('ENTRY BELUM SAH',opposing.length?'Bacaan indikator bercampur.':'Sokongan setup belum cukup kuat.','Tahan dulu entry.','Semak bila indikator searah dan ada ruang ke TP1.',opposing);
+ return summary('ENTRY BELUM SAH',opposing.length?'Bacaan indikator bercampur.':'Sokongan setup belum cukup kuat.','Tahan dulu entry baru.','Semak bila indikator searah dan ada ruang ke TP1.',opposing);
 }
 // Read-only market radar: directional inputs must not depend on a saved entry plan.
 function trendSample(view,symbol,now){
@@ -254,12 +254,43 @@ function latestPrice(views,symbol,now,liveCore){
  if(!view)return null;
  return {view,price:view.market.price,at:view.market.signalObservedAt??view.market.receivedAt,timeframe:view.timeframe,live:liveCore.displayFresh(view,now)};
 }
-function pairPnl(account,symbol,now,liveCore){
+function freshPairPositions(account,symbol,now,liveCore){
  const overview=liveCore.accountOverview(account,now),at=account?.hostedAccount?.lastSeenAt??account?.pod?.lastSeenAt;
- if(overview.count===null||!Number.isFinite(at)||now-at< -5000||now-at>30000)return null;
+ if(overview.count===null||!Array.isArray(account?.positions)||!Number.isFinite(at)||now-at< -5000||now-at>30000)return null;
  const positions=account.positions.filter(p=>p.symbol===symbol);
- if(!positions.length||positions.some(p=>!Number.isFinite(p.profitUsd)||!Number.isFinite(p.updatedAt)||now-p.updatedAt< -5000||now-p.updatedAt>30000))return null;
+ return positions.every(p=>Number.isFinite(p.updatedAt)&&now-p.updatedAt>=-5000&&now-p.updatedAt<=30000)?positions:null;
+}
+function pairPnl(account,symbol,now,liveCore){
+ const positions=freshPairPositions(account,symbol,now,liveCore);
+ if(!positions?.length||positions.some(p=>!Number.isFinite(p.profitUsd)))return null;
  return {profit:positions.reduce((sum,p)=>sum+p.profitUsd,0),count:positions.length};
+}
+function tradeContext({account,symbol,now,quotes,priceLive},liveCore){
+ const [previous,latest]=quotes.slice(-2);
+ const compared=priceLive&&previous&&latest&&latest.at>previous.at&&now-previous.at<=60000;
+ const move=!priceLive?{label:'TUNGGU HARGA LIVE',tone:'wait'}:
+  !compared?{label:'HARGA LIVE',tone:'wait'}:
+  latest.price>previous.price?{label:'HARGA NAIK',tone:'positive'}:
+  latest.price<previous.price?{label:'HARGA TURUN',tone:'negative'}:{label:'HARGA TAK BERUBAH',tone:'wait'};
+ const positions=freshPairPositions(account,symbol,now,liveCore);
+ const sides=new Set(positions?.map(p=>p.side));
+ const position=positions===null?{label:'STATUS MT5 BELUM TERSEDIA',tone:'wait'}:
+  !positions.length?{label:'TIADA POSISI TERBUKA',tone:'wait'}:
+  sides.size===1&&sides.has('BUY')?{label:'POSISI BUY TERBUKA',tone:'positive'}:
+  sides.size===1&&sides.has('SELL')?{label:'POSISI SELL TERBUKA',tone:'negative'}:
+  {label:sides.has('BUY')&&sides.has('SELL')?'POSISI BUY DAN SELL TERBUKA':'ADA POSISI TERBUKA',tone:'wait'};
+ return {move,position};
+}
+function updateTradeContext(card,input,liveCore){
+ const {move,position}=tradeContext(input,liveCore);
+ for(const [key,{label,tone}] of [['priceMove',move],['openPosition',position]]){
+  const node=card.querySelector('[data-aurora="'+key+'"]');
+  if(node&&node.dataset.contextLabel!==label){
+   node.dataset.contextLabel=label;
+   node.dataset.tone=tone;
+   node.textContent=label;
+  }
+ }
 }
 const displayed=new Map();
 const displayKey='zencore-aurora-analysis-v3';
@@ -341,5 +372,5 @@ function update(x){
   q('alert').hidden=!alarm;if(alarm){write('alertTitle',alarm);write('alertText',!x.current?stamp+' · Tunggu feed Pine baharu.':risk.held?'Tunggu bacaan risiko reda.':r.reason);q('alert').dataset.tone=risk.risk==='TINGGI'?'negative':'wait';}
  }catch(err){console.warn('Aurora display unavailable',err?.name||'Error');}
 }
-return {evaluate,setupSummary,pairPnl,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,update};
+return {evaluate,setupSummary,pairPnl,tradeContext,updateTradeContext,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,update};
 });
