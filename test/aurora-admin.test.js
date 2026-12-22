@@ -195,3 +195,35 @@ test('entry card retains timestamped original guidance while analysis is unavail
  assert.match(html,/Apa perlu buat sekarang/);
  assert.doesNotMatch(html,/data-aurora="priceMove"|TUNGGU HARGA LIVE/);
 });
+
+test('exit panel gives guidance before TP1 and never activates its meter on incomplete or stale evidence',()=>{
+ const {exitView}=require('../dashboard-live-core');
+ const tf=1,symbol='XAUUSD';
+ const view={symbol,timeframe:tf,status:'LIVE',market:{symbol,signalObservedAt:now,receivedAt:now,price:101}};
+ const position={symbol,side:'BUY',entry:100,tp1:103,currentPrice:102,activeSl:97,updatedAt:now,ticket:11,volume:0.01,profitUsd:2};
+ const account={pod:{lastSeenAt:now,accountMask:'1234'},connection:{online:true},positions:[position]};
+ const before=exitView(view,null,account,null,{now});
+ assert.equal(before.stage,'WAIT');
+ assert.equal(before.label,'PANTAU BUY · SEBELUM TP1');
+ assert.equal(before.profit,2);
+ const noTarget=exitView(view,null,{...account,positions:[{...position,tp1:null}]},null,{now});
+ assert.match(noTarget.reason,/TP1 belum dapat disahkan/);
+ assert.equal(noTarget.stage,'WAIT');
+ const reached=exitView(view,null,{...account,positions:[{...position,currentPrice:104}]},before.state,{now,feedLive:false});
+ assert.equal(reached.label,'TP1 DAH CAPAI');
+ assert.equal(reached.stage,'WAIT');
+ assert.equal(reached.state.tp1Activated,true);
+ const noPosition=exitView(view,null,{...account,positions:[]},reached.state,{now});
+ assert.equal(noPosition.label,'TIADA POSISI TERBUKA');
+ assert.equal(noPosition.state,null);
+ const plan={mode:'SOP',sourceMode:'SOP',side:'SELL',levels:{entry:105,sl:108,tp1:103}};
+ const reference={...view,chartPlan:plan,exitTp1:{status:'WAIT_TP1',key:'sell-setup'}};
+ assert.equal(exitView(reference,null,null,null,{now}).label,'PANTAU SELL · SEBELUM TP1');
+ assert.equal(exitView({...reference,exitTp1:{status:'BEFORE_TP1_SL',key:'sell-setup'}},null,null,null,{now}).label,'SL PELAN DISENTUH');
+ const old=exitView({...reference,exitTp1:{status:'REACHED',key:'sell-setup'}},null,null,null,{now:now+26000,feedLive:false});
+ assert.equal(old.stage,'WAIT');
+ assert.equal(old.label,'PANDUAN EXIT TERAKHIR');
+ assert.equal(old.guideAt,now);
+ const {auroraText}=require('../zencore-language');
+ assert.equal(auroraText(before.label,'en'),'MONITOR BUY · BEFORE TP1');
+});

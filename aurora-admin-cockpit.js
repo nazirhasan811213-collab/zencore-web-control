@@ -302,7 +302,8 @@
   const r=Live.exitView(v,other,exitAccount,exitStates.get(key),{feedLive:current});
   if(r.state)exitStates.set(key,r.state);else exitStates.delete(key);
   const angles={HOLD:-67.5,WEAK:-22.5,PROTECT:22.5,EXIT:67.5},active=Object.hasOwn(angles,r.stage);
-  fields.exitMeter.dataset.stage=r.stage;fields.exitScope.textContent=r.scope;
+  fields.exitMeter.dataset.stage=r.stage;
+  fields.exitScope.textContent=r.scope+(Number.isFinite(r.guideAt)?' · '+new Date(r.guideAt).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'');
   fields.exitStatus.textContent=r.label;fields.exitReason.textContent=r.reason;
   fields.exitNeedle.setAttribute('visibility',active?'visible':'hidden');
   fields.exitNeedle.setAttribute('transform','rotate('+(angles[r.stage]??0)+' 160 149)');
