@@ -122,3 +122,21 @@ test('Aurora cards and radar share direction while live momentum can warn immedi
  assert.equal(label('radarConclusion'),'TREND BUY');
  assert.equal(label('trendState'),'LIBAS SELL');
 });
+
+test('setup summary explains why a trader is waiting and when to review',()=>{
+ const {setupSummary}=require('../aurora-admin');
+ const x=make(),result=evaluate(x,core),risk={risk:'TERKAWAL'};
+ x.scan={steps:['pass','pass','wait']};
+ const pending=setupSummary({...x,entryReady:false},result,risk);
+ assert.equal(pending.label,'NEUTRAL');
+ assert.match(pending.reason,/SOP belum lulus/);
+ assert.match(pending.review,/SOP lulus/);
+ assert.equal(setupSummary({...x,current:false},result,risk).label,'TUNGGU DATA');
+ assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'WEAK');
+ assert.equal(setupSummary(x,result,risk).label,'STRONG');
+ assert.match(setupSummary({...x,visual:{mode:'RETAINED'}},result,risk).action,/setup aktif/i);
+ const unknown={...result,unknown:1,votes:result.votes.map((v,i)=>i===1?null:v)};
+ assert.deepEqual(setupSummary(x,unknown,risk).details,['HEMA TF3']);
+ const {auroraText}=require('../zencore-language');
+ assert.equal(auroraText(pending.reason,'en'),'SOLID detected. Entry conditions are pending.');
+});
