@@ -99,8 +99,8 @@ function chartDisplay(state,market,points,now=Date.now()){
  const completed=eligible&&finite(plan?.tp5)&&marks.some(price=>sign*(price-plan.tp5)>=0);
  const ended=stopped||completed;
  const showCandidate=candidate&&(!retained||retained.mode!=='SOP'||retained.retained&&(ended||candidate.side!==retained.side));
- const overlay=showCandidate?{...candidate,retained:false}:ended?null:retained??(!state?chartOverlay(market,points,now):null);
- return {overlay,direction,previous:ended||showCandidate&&retained?.mode==='SOP'?retained:null,ended,stopped};
+ const overlay=showCandidate?{...candidate,retained:false}:retained??(!state?chartOverlay(market,points,now):null);
+ return {overlay,direction,previous:retained?.mode==='SOP'&&(ended||showCandidate)?retained:null,ended,stopped};
 }
 function nativeFeedPlan(m){
  const meta=m?.setupMeta,side=meta?.solidSide;

@@ -293,7 +293,7 @@ test('a new Pine candidate leaves the last verified SOP entry and targets in the
  }
 });
 
-test('chart shows current Pine SELL, retaining the previous BUY solely as history after its SL',()=>{
+test('chart keeps the last Pine levels visible after SL until a new Pine plan arrives',()=>{
  const C=require('../indicator-chart-core');
  const buy={mode:'SOP',side:'BUY',plan:{entry:3616.195,sl:3613.195,tp1:3617.695,tp2:3619.195,tp3:3620.695,tp4:3622.195,tp5:3624.195}};
  const sell={mode:'CANDIDATE',side:'SELL',plan:{entry:3612.690,sl:3615.690,tp1:3611.190,tp2:3609.690,tp3:3608.190,tp4:3606.690,tp5:3604.690}};
@@ -301,14 +301,24 @@ test('chart shows current Pine SELL, retaining the previous BUY solely as histor
  const state=C.rememberPlan(old,{overlayObservedAt:now,chartOverlay:null},now);
  const p={close:3603.585,observedAt:now,hema20:3606,hema40:3608,overlayObservedAt:now,chartOverlay:null};
  let display=C.chartDisplay(state,null,[p],now);
- assert.equal(display.overlay,null);
+ assert.deepEqual(display.overlay.plan,buy.plan);
+ assert.equal(display.overlay.retained,true);
+ assert.equal(display.ended,true);
+ assert.equal(display.stopped,true);
  assert.equal(display.direction,'SELL');
  assert.equal(display.previous.plan.entry,buy.plan.entry);
- assert.equal(C.chartDisplay(state,null,[p],now+26000).overlay,null);
+ assert.deepEqual(C.chartDisplay(state,null,[p],now+26000).overlay.plan,buy.plan);
  display=C.chartDisplay(state,null,[{...p,chartOverlay:sell,close:3611.065}],now);
  assert.equal(display.overlay.mode,'CANDIDATE');
  assert.deepEqual(display.overlay.plan,sell.plan);
  const verified={...sell,mode:'SOP'};
+ const lastSell=C.rememberPlan(null,{overlayObservedAt:now-2000,chartOverlay:verified},now);
+ const endedSell=C.rememberPlan(lastSell,{overlayObservedAt:now,chartOverlay:null},now);
+ const atTp5=C.chartDisplay(endedSell,null,[{...p,close:3603.915}],now);
+ assert.equal(atTp5.ended,true);
+ assert.equal(atTp5.stopped,false);
+ assert.deepEqual(atTp5.overlay.plan,sell.plan);
+ assert.equal(C.chartDisplay(null,null,[p],now).overlay,null);
  const late=C.rememberPlan(state,{overlayObservedAt:now-500,chartOverlay:verified},now);
  assert.equal(late.stateAt,now);
  assert.equal(C.displayPlan(late,now).side,'SELL');

@@ -56,7 +56,7 @@
    if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT · '+Math.max(0,Math.floor(age/1000))+'s lalu.';
    if(layers.plan){
     if(overlay?.mode==='CANDIDATE')note.textContent+=' · '+(overlay.retained?'CALON TERAKHIR ':'CALON ')+side+' · SOP belum sah.';
-    else if(!overlay&&display.direction)note.textContent+=' · HEMA '+display.direction+' · Tunggu pelan SOP.';
+    else if((!overlay||overlay.retained)&&display.direction)note.textContent+=' · HEMA '+display.direction+' · Tunggu pelan SOP.';
     if(display.previous?.plan?.entry)note.textContent+=' · Pelan '+display.previous.side+' terakhir '+fmt(display.previous.plan.entry)+
      (display.ended?(display.stopped?' · Harga lepas SL.':' · Harga capai TP5.'):' · Rujukan.');
     else if(overlay?.retained&&overlay.mode==='SOP')note.textContent+=' · PELAN TERAKHIR '+side+' · Tunggu setup baharu; bukan entry aktif.';
@@ -169,12 +169,12 @@
     tags.push({label:(overlay.solidLabel||'SOLID ')+refSide+' '+fmt(overlay.solid),yy,color,ink:'#fff'});
    }
    for(const key of levels){
-    const yy=y(plan[key]),color=levelColors[key];
+    const yy=y(plan[key]),color=overlay.retained&&display.ended?'#708590':levelColors[key];
     const preview=overlay.mode==='CANDIDATE'||overlay.retained===true;
     if(preview)ctx.setLineDash([5,4]);
     line(startX(overlay.startedAt),yy,labelX,yy,color,preview?1:1.5);
     ctx.setLineDash([]);
-    const label=overlay.retained?(key==='entry'?(overlay.mode==='SOP'?'ENTRY SOP TERAKHIR ':'CALON TERAKHIR ')+side:'LAMA '+key.toUpperCase()):key==='entry'?(preview?'CALON '+side+' (BUKAN ENTRY)':(overlay.entryLabel||'ENTRY ')+side):(preview?'CALON ':'')+key.toUpperCase()+(overlay.mode==='SOP'?' SOP':'');
+    const label=overlay.retained?(key==='entry'?(overlay.mode==='SOP'?(display.ended?'ENTRY TAMAT ':'ENTRY SOP TERAKHIR '):'CALON TERAKHIR ')+side:'LAMA '+key.toUpperCase()):key==='entry'?(preview?'CALON '+side+' (BUKAN ENTRY)':(overlay.entryLabel||'ENTRY ')+side):(preview?'CALON ':'')+key.toUpperCase()+(overlay.mode==='SOP'?' SOP':'');
     tags.push({label:label+' '+fmt(plan[key]),yy,color,ink:'#131719'});
    }
    tags.sort((a,b)=>a.yy-b.yy);
