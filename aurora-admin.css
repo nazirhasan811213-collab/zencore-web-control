@@ -46,8 +46,4 @@ body.aurora-admin{background:radial-gradient(ellipse at 75% 0,#17414b,transparen
 @media(max-width:420px){.aurora-admin .aurora-trend-split{grid-template-columns:1fr}.aurora-admin .aurora-trend-evidence{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);min-height:140px}.aurora-admin .aurora-trend-evidence .aurora-radar{display:block;max-width:190px}}
 
 
-.aurora-admin .aurora-health-guidance{display:grid;gap:8px;margin:9px 0 0}
-.aurora-admin .aurora-health-guidance div{border-top:1px solid #ffffff20;padding-top:7px}
-.aurora-admin .aurora-health-guidance dt{color:#aebecb;font-size:10px;font-weight:700}
-.aurora-admin .aurora-health-guidance dd{margin:3px 0 0;color:#edf5fb;font-size:12px;line-height:1.45}
 

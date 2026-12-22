@@ -47,6 +47,22 @@
   if(!['SOP','CANDIDATE','RETAINED'].includes(visual.mode)||!['BUY','SELL'].includes(visual.side))return {levels:{},mode:'NONE'};
   return {levels:{...visual.levels,side:visual.side},mode:visual.mode};
  }
+ // Compare the current price with the visible plan. This is not broker execution history.
+ function planProgress(visual,price){
+  if(!['SOP','RETAINED'].includes(visual?.mode)||!(number(price)>0))return null;
+  const levels=visual.levels??{},side=levels.side,sign=side==='BUY'?1:side==='SELL'?-1:0;
+  const entry=number(levels.entry),sl=number(levels.sl),tp1=number(levels.tp1);
+  if(!sign||!(entry>0&&sl>0&&tp1>0)||sign*(entry-sl)<=0||sign*(tp1-entry)<=0)return null;
+  if(sign*(price-sl)<=0)return {side,level:'SL'};
+  let prior=entry,level=null;
+  for(let i=1;i<=5;i++){
+   const target=number(levels['tp'+i]);
+   if(!(target>0)||sign*(target-prior)<=0||sign*(price-target)<0)break;
+   level='TP'+i;
+   prior=target;
+  }
+  return level?{side,level}:null;
+ }
  // Only presentation: the Pine chart plan is the common source of direction.
  function visualSetup(view,scan,{live=false,entryReady=false,strength=null}={}){
   const visual=chartPresentation(view,scan);
@@ -463,13 +479,16 @@
   const m=view?.market,n=m?.strategyNormal,s=n?.sop;
   if(!m)return {title:'Belum ada bacaan setup',alert:'Tunggu Pine hantar bacaan pertama.',note:'Tiada data untuk menilai setup.'};
   const side=display?display.side:['BUY','SELL'].includes(n?.side)?n.side:null;
-  const title=side?'Sokongan '+side:'Kekuatan market';
+  const progress=live?planProgress(chartPresentation(view,scan),m.price):null;
+  const title=progress?progress.side+' · '+(progress.level==='SL'?'SL PELAN DISENTUH':'HARGA DAH CAPAI '+progress.level):side?'Sokongan '+side:'Kekuatan market';
   const notes=[];
   const expired=n?.lifecycleState==='EVENT_EXPIRED'||s?.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(n?.reason||'');
   const sign=side==='BUY'?1:side==='SELL'?-1:0;
   const plan=display?display.plan:n?.plan;
   const price=number(m.price),sl=number(plan?.sl),tp=number(plan?.tp1);
-  if(sign&&price>0&&sl>0&&sign*(price-sl)<=0)notes.push('Harga sudah lepas SL pelan.');
+  if(progress?.level==='SL')notes.push('Harga sudah di paras SL pelan atau lebih jauh.');
+  else if(progress)notes.push('Harga sudah di paras '+progress.level+' atau lebih jauh.');
+  else if(sign&&price>0&&sl>0&&sign*(price-sl)<=0)notes.push('Harga sudah lepas SL pelan.');
   else if(sign&&price>0&&tp>0&&sign*(price-tp)>=0)notes.push('Harga sudah sampai TP1; jangan kejar.');
   else if(live&&(!display||display.aligned)&&verdict?.tone==='high'&&verdict.detail)notes.push(verdict.detail);
   else if(live&&(!display||display.aligned)&&verdict?.tone==='watch'&&verdict.detail)notes.push(verdict.detail);
@@ -480,7 +499,7 @@
   if(s?.entrySafety?.chopBlocked===true)notes.push('Market berulang-alik; risiko libas.');
   if(!notes.length)notes.push(expired?'Signal lama sudah tamat.':!entryReady?'SOLID/SOP belum sahkan entry.':'Semak jarak harga ke TP1 dan SL.');
   return {title,alert:notes.filter(Boolean).slice(0,2).join(' '),
-   note:display&&!display.aligned?'Pelan Pine · rujukan sahaja, belum sah untuk entry.':!live?'Bacaan terakhir · belum sah untuk entry baharu.':score===null?'Skor teknikal belum tersedia.':'Skor sokongan teknikal, bukan kebarangkalian profit.'};
+   note:progress?'Ini pergerakan harga pada pelan yang dipaparkan.':display&&!display.aligned?'Pelan Pine · rujukan sahaja, belum sah untuk entry.':!live?'Bacaan terakhir · belum sah untuk entry baharu.':score===null?'Skor teknikal belum tersedia.':'Skor sokongan teknikal, bukan kebarangkalian profit.'};
  }
  function strongestSetup(candidates){
   return candidates.filter(c=>c.verdict.tone==='positive')
@@ -752,5 +771,5 @@
   const guide={account:acct,label,reason,at:m.signalObservedAt};
   return gated({...result,label,reason,scope,profit:actual?posProfit:null,peak:actual?result.peak:null,protectedStop,state:{...result,guide},reference});
  }
- return {exitView,exitReference,fresh,displayFresh,available,latestView,stableDirection,mergeDashboardView,chartPresentation,visualSetup,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
+ return {exitView,exitReference,fresh,displayFresh,available,latestView,stableDirection,mergeDashboardView,chartPresentation,planProgress,visualSetup,context,quote,lastQuote,createTape,sparkline,accountOverview,pineAnalysis,scanner,tradeGuide,projectThreeCandles,activeThreeCandleGuide,setupEvidence,pineEvidence,setupVerdict,strongestSetup,dashboardAction,setupHeading,strengthAlert};
 });

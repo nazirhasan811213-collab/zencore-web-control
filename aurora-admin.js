@@ -83,6 +83,11 @@ function setupSummary(x,result,risk,last){
  const tpDone=x.verdict?.title?.startsWith('SETUP TAMAT');
  const expired=normal?.lifecycleState==='EVENT_EXPIRED'||normal?.sop?.lifecycleState==='EVENT_EXPIRED';
 
+ if(x.progress){
+  const {side:dir,level}=x.progress;
+  return watch(heading(level==='SL'?'SL PELAN DISENTUH':'HARGA DAH CAPAI '+level,dir),level==='SL'?'Harga sudah di paras SL pelan atau lebih jauh.':
+   'Harga sudah di paras '+level+' atau lebih jauh.','Semak bila ada setup baru.',level==='SL'?'negative':'wait');
+ }
  if(!x.current){
   const dir=last?.side??(result.historical?side:null);
   if(dir){
@@ -324,12 +329,6 @@ function updateTrend(x,L){
  return trend;
 }
 const setupInputs=new WeakMap(),setupWarnings=new Map();
-function retainedSetupGuide(previous,current,now){
- if(current||!previous||!Number.isFinite(previous.at)||previous.at<=0||previous.at>now+5000)return null;
- const action=previous.action||(previous.tone==='positive'?'Semak harga entry, SL, TP1 dan spread.':'Jangan entry awal.');
- const date=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(previous.at);
- return {action,stamp:'PANDUAN TERAKHIR · '+date+' MYT'};
-}
 function updateSetupPanel(context,trend,L){
  const saved=setupInputs.get(context.card);
  if(!saved||saved.symbol!==context.symbol||saved.tf!==context.tf)return;
@@ -339,18 +338,19 @@ function updateSetupPanel(context,trend,L){
   .sort((a,b)=>(b.market.signalObservedAt??b.market.receivedAt)-(a.market.signalObservedAt??a.market.receivedAt))[0];
  const current=saved.current&&L.displayFresh(saved.v,now);
  const observedAt=Math.max(r.observedAt??0,liveView?.market?.signalObservedAt??0);
- let summary=setupSummary({...saved,current,trend,liveView},r,saved.risk,previous);
+ const quote=L.latestView(current?saved.v:null,liveView);
+ const progress=quote?L.planProgress(saved.visual,quote.market?.price):null;
+ let summary=setupSummary({...saved,current,trend,liveView,progress},r,saved.risk,previous);
  const warning=holdRisk(setupWarnings.get(key),summary.tone==='negative'?'TINGGI':'TERKAWAL',current,observedAt);
  setupWarnings.set(key,warning);
- if(warning.held&&r.side&&!summary.label.endsWith('SETUP DAH TAMAT')&&summary.label!=='TIADA SETUP AKTIF'){
+ if(!progress&&warning.held&&r.side&&!summary.label.endsWith('SETUP DAH TAMAT')&&summary.label!=='TIADA SETUP AKTIF'){
   summary={label:r.side+' · AWAS LIBAS',reason:'Amaran risiko belum reda.',action:'Jangan entry awal.',
    review:'Semak bila HEMA, WaveTrend dan momentum searah.',tone:'negative'};
  }
- const guide=retainedSetupGuide(previous,current&&r.unknown<8,now);
  if(current&&r.side&&r.unknown<8&&r.observedAt>0){
   const at=summary.tone==='negative'?warning.warningAt||observedAt:r.observedAt;
-  if(!previous||at>previous.at||at===previous.at&&(summary.tone!==previous.tone||summary.action!==previous.action)){
-   lastSetup.set(key,{side:r.side,tone:summary.tone,at,action:summary.action});
+  if(!previous||at>previous.at||at===previous.at&&summary.tone!==previous.tone){
+   lastSetup.set(key,{side:r.side,tone:summary.tone,at});
    try{window.localStorage.setItem(lastSetupKey,JSON.stringify([...lastSetup]));}catch(_){}
   }
  }
@@ -359,23 +359,16 @@ function updateSetupPanel(context,trend,L){
   if(node&&node.dataset.summaryText!==value){node.dataset.summaryText=value;node.textContent=value;}
  };
  write('health',summary.label);write('healthReason',summary.reason);
- write('healthAction',guide?'Tahan entry baru sampai setup disahkan semula.':summary.action);
- write('healthReview',summary.review);
- const priorGuide=card.querySelector('[data-aurora="lastGuide"]');
- if(priorGuide)priorGuide.hidden=!guide;
- if(guide){
-  write('lastGuideStamp',guide.stamp);
-  write('lastGuideAction',guide.action);
- }
  const box=card.querySelector('[data-aurora="healthBox"]');
  if(box)box.dataset.tone=summary.tone;
- const at=current?observedAt:previous?.at??r.observedAt;
- write('healthSource',at>0&&at<=now+5000?(current?'BACAAN SEMASA':'BACAAN TERAKHIR')+' · '+new Date(at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'PENGESAHAN MASIH DIPERLUKAN');
+ const liveReading=current||!!progress;
+ const at=liveReading?observedAt:previous?.at??r.observedAt;
+ write('healthSource',at>0&&at<=now+5000?(liveReading?'BACAAN SEMASA':'BACAAN TERAKHIR')+' · '+new Date(at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'PENGESAHAN MASIH DIPERLUKAN');
 }
 const lastSetup=new Map(),lastSetupKey='zencore-aurora-setup-v1';
 if(typeof window!=='undefined')try{
  for(const [key,item] of JSON.parse(window.localStorage.getItem(lastSetupKey)||'[]')){
-  if(/^(XAUUSD|BTCUSD)\|[13]$/.test(key)&&['BUY','SELL'].includes(item?.side)&&['positive','negative','wait'].includes(item.tone)&&Number.isFinite(item.at)&&item.at>0&&item.at<=Date.now()+5000)lastSetup.set(key,{...item,action:typeof item.action==='string'&&item.action.length<=160?item.action:null});
+  if(/^(XAUUSD|BTCUSD)\|[13]$/.test(key)&&['BUY','SELL'].includes(item?.side)&&['positive','negative','wait'].includes(item.tone)&&Number.isFinite(item.at)&&item.at>0&&item.at<=Date.now()+5000)lastSetup.set(key,{side:item.side,tone:item.tone,at:item.at});
  }
 }catch(_){}
 function update(x){
@@ -404,5 +397,5 @@ function update(x){
   q('alert').hidden=!alarm;if(alarm){write('alertTitle',alarm);write('alertText',!x.current?stamp+' · Tunggu feed Pine baharu.':risk.held?'Tunggu bacaan risiko reda.':r.reason);q('alert').dataset.tone=risk.risk==='TINGGI'?'negative':'wait';}
  }catch(err){console.warn('Aurora display unavailable',err?.name||'Error');}
 }
-return {evaluate,setupSummary,pairPnl,retainedSetupGuide,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,updateSetupPanel,update};
+return {evaluate,setupSummary,pairPnl,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,updateSetupPanel,update};
 });

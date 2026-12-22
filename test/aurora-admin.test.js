@@ -36,7 +36,7 @@ test('price selects latest pair quote independent of selected timeframe and neve
 
 test('Aurora language is reversible presentation only and preserves trading identifiers',()=>{const {auroraText:t,translate}=require('../zencore-language');const cases=[['MARKET PHASE INTELLIGENCE','MARKET SEKARANG','MARKET CONDITIONS'],['STRONG','STRONG','STRONG'],['PULLBACK','PULLBACK','PULLBACK'],['Calon SELL · tunggu SOP','Calon SELL · TUNGGU SOP LULUS','Potential SELL · WAIT FOR CONDITIONS'],['6 sokong · 1 neutral · 0 lawan · 1 belum diterima','6 sokong · 1 neutral · 0 lawan · 1 tiada data','6 support · 1 neutral · 0 oppose · 1 unavailable'],['Pine TF3 · 21:50 MYT · 4s lalu','TF3 · 21:50 MYT · 4s lalu','TF3 · 21:50 MYT · 4s ago'],['BUY','BUY','BUY'],['TP1 · 25.00 USD','TP1 · 25.00 USD','TP1 · 25.00 USD'],['HARGA LIVE · PINE','HARGA LIVE','LIVE PRICE']];for(const [input,ms,en] of cases){assert.equal(t(input,'ms'),ms);assert.equal(t(input,'en'),en);}assert.equal(translate('Kekuatan setup'),'Setup strength');assert.equal(translate('STRONG'),'STRONG');});
 
-test('Aurora removes fusion panel and still renders remaining market data',()=>{const fs=require('fs'),html=fs.readFileSync('aurora-admin.html','utf8'),css=fs.readFileSync('aurora-admin.css','utf8');assert.ok(!html.includes('data-aurora="fusion"'));assert.ok(html.includes('data-aurora="radar"'));assert.ok(css.includes('grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)'));const nodes=new Map(),node=()=>({dataset:{},classList:{toggle(){}},textContent:'',innerHTML:'',hidden:false});const card={querySelector(sel){const key=sel.match(/data-aurora="([^"]+)"/)[1];if(key.startsWith('fusion'))return null;if(!nodes.has(key))nodes.set(key,node());return nodes.get(key);}};global.window={ZenCoreDashboardLive:core};try{require('../aurora-admin').update({...make(),card,symbol:'XAUUSD'});assert.ok(nodes.get('radar').innerHTML.includes('<circle'));assert.equal(nodes.get('reaction').textContent,'Potensi tembus ke atas');assert.equal(nodes.get('targetDistance').textContent,'TP1 · 2.00 USD');assert.ok(nodes.get('pnlBox').hidden);}finally{delete global.window;}});
+test('Aurora removes fusion panel and still renders remaining market data',()=>{const fs=require('fs'),html=fs.readFileSync('aurora-admin.html','utf8'),css=fs.readFileSync('aurora-admin.css','utf8');assert.ok(!html.includes('data-aurora="fusion"'));assert.ok(html.includes('data-aurora="radar"'));assert.ok(css.includes('grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)'));const nodes=new Map(),node=()=>({dataset:{},classList:{toggle(){}},textContent:'',innerHTML:'',hidden:false});const card={querySelector(sel){const key=sel.match(/data-aurora="([^"]+)"/)[1];if(key.startsWith('fusion'))return null;if(!nodes.has(key))nodes.set(key,node());return nodes.get(key);}};global.window={ZenCoreDashboardLive:{...require('../dashboard-live-core'),...core}};try{require('../aurora-admin').update({...make(),card,symbol:'XAUUSD'});assert.ok(nodes.get('radar').innerHTML.includes('<circle'));assert.equal(nodes.get('reaction').textContent,'Potensi tembus ke atas');assert.equal(nodes.get('targetDistance').textContent,'TP1 · 2.00 USD');assert.ok(nodes.get('pnlBox').hidden);}finally{delete global.window;}});
 
 test('market trend is independent of expired setup and uses real directional readings',()=>{const {marketTrend}=require('../aurora-admin'),x=make();x.v.market.symbol='XAUUSD';x.v.market.signalObservedAt=now-1000;x.other.market.symbol='XAUUSD';x.other.market.signalObservedAt=now-30000;x.v.market.waveTrend1=0;x.v.market.momentum='Bearish';x.visual={mode:'RETAINED',levels:{side:'SELL'}};x.stableView.directionalStrength.conditions.bias=null;const r=marketTrend(x,core);assert.equal(r.title,'HEMA BUY');assert.equal(r.notes,'HEMA BUY · WaveTrend SELL');assert.equal(r.buy,4);assert.equal(r.sell,2);assert.equal(r.unknown,0);x.other.market.symbol='BTCUSD';assert.equal(marketTrend(x,core).unknown,1);x.v.market.signalObservedAt=now+60000;assert.equal(marketTrend(x,core).unknown,6);});
 
@@ -179,21 +179,11 @@ test('live Pine stream keeps latest chart, confirmed trend and authorized signal
  }finally{stream.close();}
 });
 
-test('entry card retains timestamped original guidance while analysis is unavailable',()=>{
- const {retainedSetupGuide}=require('../aurora-admin');
- const action='Semak harga entry, SL, TP1 dan spread.';
- const stored={side:'BUY',tone:'positive',action,at:Date.parse('2026-12-22T02:40:00Z')};
- const recent=stored.at+60000;
- assert.equal(retainedSetupGuide(stored,true,recent),null);
- assert.equal(retainedSetupGuide(null,false,recent),null);
- assert.equal(retainedSetupGuide({...stored,at:recent+6000},false,recent),null);
- const retained=retainedSetupGuide(stored,false,recent);
- assert.equal(retained.action,action);
- assert.match(retained.stamp,/22 Dec.*10:40 MYT/);
- assert.equal(retainedSetupGuide({tone:'negative',at:stored.at},false,recent).action,'Jangan entry awal.');
+test('setup card displays strength, reason and reading time without the three guidance rows',()=>{
  const html=require('fs').readFileSync('aurora-admin.html','utf8');
- assert.match(html,/Apa perlu buat sekarang/);
- assert.doesNotMatch(html,/data-aurora="priceMove"|TUNGGU HARGA LIVE/);
+ const card=html.slice(html.indexOf('data-aurora="healthBox"'),html.indexOf('class="scanner-strength-alert"'));
+ for(const field of ['health','healthReason','healthSource'])assert.match(card,new RegExp('data-aurora="'+field+'"'));
+ assert.doesNotMatch(card,/healthAction|lastGuide|healthReview|Apa perlu buat sekarang|Semak semula bila/);
 });
 
 test('exit panel gives guidance before TP1 and never activates its meter on incomplete or stale evidence',()=>{
@@ -226,4 +216,22 @@ test('exit panel gives guidance before TP1 and never activates its meter on inco
  assert.equal(old.guideAt,now);
  const {auroraText}=require('../zencore-language');
  assert.equal(auroraText(before.label,'en'),'MONITOR BUY · BEFORE TP1');
+});
+
+test('price beyond a displayed Pine target takes precedence over expired entry wording',()=>{
+ const live=require('../dashboard-live-core'),{setupSummary}=require('../aurora-admin');
+ const levels={side:'BUY',entry:3616.195,sl:3613.195,tp1:3617.695,tp2:3619.195,tp3:3620.695,tp4:3622.195,tp5:3624.195};
+ const visual={mode:'RETAINED',levels};
+ const progress=live.planProgress(visual,3621.220);
+ assert.deepEqual(progress,{side:'BUY',level:'TP3'});
+ const x=make();
+ x.v.market.strategyNormal.lifecycleState='EVENT_EXPIRED';
+ assert.equal(setupSummary({...x,progress},evaluate(x,core),{risk:'TINGGI'}).label,'BUY · HARGA DAH CAPAI TP3');
+ const sell={mode:'SOP',levels:{side:'SELL',entry:100,sl:103,tp1:98,tp2:96,tp3:94}};
+ assert.equal(live.planProgress(sell,96).level,'TP2');
+ assert.equal(live.planProgress(sell,104).level,'SL');
+ assert.equal(live.planProgress({...visual,mode:'CANDIDATE'},3621.220),null);
+ assert.equal(live.planProgress(visual,3616.20),null);
+ const {auroraText}=require('../zencore-language');
+ assert.equal(auroraText('BUY · HARGA DAH CAPAI TP3','en'),'BUY · PRICE REACHED TP3');
 });
