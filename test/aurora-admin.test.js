@@ -179,23 +179,19 @@ test('live Pine stream keeps latest chart, confirmed trend and authorized signal
  }finally{stream.close();}
 });
 
-test('rising Pine price and open MT5 BUY are displayed independently from a new entry',()=>{
- const {tradeContext,setupSummary}=require('../aurora-admin');
- const live=require('../dashboard-live-core');
- const account={connection:{online:true},pod:{lastSeenAt:now},positions:[
-  {symbol:'XAUUSD',side:'BUY',updatedAt:now},{symbol:'BTCUSD',side:'SELL',updatedAt:now}
- ]};
- const input={account,symbol:'XAUUSD',now,quotes:[{price:3640,at:now-5000},{price:3645,at:now}],priceLive:true};
- const result=tradeContext(input,live);
- assert.equal(result.move.label,'HARGA NAIK');
- assert.equal(result.position.label,'POSISI BUY TERBUKA');
- const x=make();
- assert.equal(setupSummary({...x,current:false},evaluate(x,core),{risk:'TERKAWAL'}).label,'JANGAN ENTRY AWAL');
- assert.equal(tradeContext({...input,symbol:'BTCUSD'},live).position.label,'POSISI SELL TERBUKA');
- assert.equal(tradeContext({...input,account:{...account,positions:[account.positions[1]]}},live).position.label,'TIADA POSISI TERBUKA');
- const stale=tradeContext({...input,priceLive:false,now:now+31000},live);
- assert.equal(stale.move.label,'TUNGGU HARGA LIVE');
- assert.equal(stale.position.label,'STATUS MT5 BELUM TERSEDIA');
- const {auroraText}=require('../zencore-language');
- assert.equal(auroraText(result.position.label,'en'),'BUY POSITION OPEN');
+test('entry card retains timestamped original guidance while analysis is unavailable',()=>{
+ const {retainedSetupGuide}=require('../aurora-admin');
+ const action='Semak harga entry, SL, TP1 dan spread.';
+ const stored={side:'BUY',tone:'positive',action,at:Date.parse('2026-12-22T02:40:00Z')};
+ const recent=stored.at+60000;
+ assert.equal(retainedSetupGuide(stored,true,recent),null);
+ assert.equal(retainedSetupGuide(null,false,recent),null);
+ assert.equal(retainedSetupGuide({...stored,at:recent+6000},false,recent),null);
+ const retained=retainedSetupGuide(stored,false,recent);
+ assert.equal(retained.action,action);
+ assert.match(retained.stamp,/22 Dec.*10:40 MYT/);
+ assert.equal(retainedSetupGuide({tone:'negative',at:stored.at},false,recent).action,'Jangan entry awal.');
+ const html=require('fs').readFileSync('aurora-admin.html','utf8');
+ assert.match(html,/Apa perlu buat sekarang/);
+ assert.doesNotMatch(html,/data-aurora="priceMove"|TUNGGU HARGA LIVE/);
 });

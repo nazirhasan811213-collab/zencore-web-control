@@ -276,33 +276,6 @@ function pairPnl(account,symbol,now,liveCore){
  if(!positions?.length||positions.some(p=>!Number.isFinite(p.profitUsd)))return null;
  return {profit:positions.reduce((sum,p)=>sum+p.profitUsd,0),count:positions.length};
 }
-function tradeContext({account,symbol,now,quotes,priceLive},liveCore){
- const [previous,latest]=quotes.slice(-2);
- const compared=priceLive&&previous&&latest&&latest.at>previous.at&&now-previous.at<=60000;
- const move=!priceLive?{label:'TUNGGU HARGA LIVE',tone:'wait'}:
-  !compared?{label:'HARGA LIVE',tone:'wait'}:
-  latest.price>previous.price?{label:'HARGA NAIK',tone:'positive'}:
-  latest.price<previous.price?{label:'HARGA TURUN',tone:'negative'}:{label:'HARGA TAK BERUBAH',tone:'wait'};
- const positions=freshPairPositions(account,symbol,now,liveCore);
- const sides=new Set(positions?.map(p=>p.side));
- const position=positions===null?{label:'STATUS MT5 BELUM TERSEDIA',tone:'wait'}:
-  !positions.length?{label:'TIADA POSISI TERBUKA',tone:'wait'}:
-  sides.size===1&&sides.has('BUY')?{label:'POSISI BUY TERBUKA',tone:'positive'}:
-  sides.size===1&&sides.has('SELL')?{label:'POSISI SELL TERBUKA',tone:'negative'}:
-  {label:sides.has('BUY')&&sides.has('SELL')?'POSISI BUY DAN SELL TERBUKA':'ADA POSISI TERBUKA',tone:'wait'};
- return {move,position};
-}
-function updateTradeContext(card,input,liveCore){
- const {move,position}=tradeContext(input,liveCore);
- for(const [key,{label,tone}] of [['priceMove',move],['openPosition',position]]){
-  const node=card.querySelector('[data-aurora="'+key+'"]');
-  if(node&&node.dataset.contextLabel!==label){
-   node.dataset.contextLabel=label;
-   node.dataset.tone=tone;
-   node.textContent=label;
-  }
- }
-}
 const displayed=new Map();
 const displayKey='zencore-aurora-analysis-v3';
 if(typeof window!=='undefined')try{
@@ -351,6 +324,12 @@ function updateTrend(x,L){
  return trend;
 }
 const setupInputs=new WeakMap(),setupWarnings=new Map();
+function retainedSetupGuide(previous,current,now){
+ if(current||!previous||!Number.isFinite(previous.at)||previous.at<=0||previous.at>now+5000)return null;
+ const action=previous.action||(previous.tone==='positive'?'Semak harga entry, SL, TP1 dan spread.':'Jangan entry awal.');
+ const date=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(previous.at);
+ return {action,stamp:'PANDUAN TERAKHIR · '+date+' MYT'};
+}
 function updateSetupPanel(context,trend,L){
  const saved=setupInputs.get(context.card);
  if(!saved||saved.symbol!==context.symbol||saved.tf!==context.tf)return;
@@ -367,10 +346,11 @@ function updateSetupPanel(context,trend,L){
   summary={label:r.side+' · AWAS LIBAS',reason:'Amaran risiko belum reda.',action:'Jangan entry awal.',
    review:'Semak bila HEMA, WaveTrend dan momentum searah.',tone:'negative'};
  }
+ const guide=retainedSetupGuide(previous,current&&r.unknown<8,now);
  if(current&&r.side&&r.unknown<8&&r.observedAt>0){
   const at=summary.tone==='negative'?warning.warningAt||observedAt:r.observedAt;
-  if(!previous||at>previous.at||at===previous.at&&summary.tone!==previous.tone){
-   lastSetup.set(key,{side:r.side,tone:summary.tone,at});
+  if(!previous||at>previous.at||at===previous.at&&(summary.tone!==previous.tone||summary.action!==previous.action)){
+   lastSetup.set(key,{side:r.side,tone:summary.tone,at,action:summary.action});
    try{window.localStorage.setItem(lastSetupKey,JSON.stringify([...lastSetup]));}catch(_){}
   }
  }
@@ -379,7 +359,14 @@ function updateSetupPanel(context,trend,L){
   if(node&&node.dataset.summaryText!==value){node.dataset.summaryText=value;node.textContent=value;}
  };
  write('health',summary.label);write('healthReason',summary.reason);
- write('healthAction',summary.action);write('healthReview',summary.review);
+ write('healthAction',guide?'Tahan entry baru sampai setup disahkan semula.':summary.action);
+ write('healthReview',summary.review);
+ const priorGuide=card.querySelector('[data-aurora="lastGuide"]');
+ if(priorGuide)priorGuide.hidden=!guide;
+ if(guide){
+  write('lastGuideStamp',guide.stamp);
+  write('lastGuideAction',guide.action);
+ }
  const box=card.querySelector('[data-aurora="healthBox"]');
  if(box)box.dataset.tone=summary.tone;
  const at=current?observedAt:previous?.at??r.observedAt;
@@ -388,7 +375,7 @@ function updateSetupPanel(context,trend,L){
 const lastSetup=new Map(),lastSetupKey='zencore-aurora-setup-v1';
 if(typeof window!=='undefined')try{
  for(const [key,item] of JSON.parse(window.localStorage.getItem(lastSetupKey)||'[]')){
-  if(/^(XAUUSD|BTCUSD)\|[13]$/.test(key)&&['BUY','SELL'].includes(item?.side)&&['positive','negative','wait'].includes(item.tone)&&Number.isFinite(item.at)&&item.at>0&&item.at<=Date.now()+5000)lastSetup.set(key,item);
+  if(/^(XAUUSD|BTCUSD)\|[13]$/.test(key)&&['BUY','SELL'].includes(item?.side)&&['positive','negative','wait'].includes(item.tone)&&Number.isFinite(item.at)&&item.at>0&&item.at<=Date.now()+5000)lastSetup.set(key,{...item,action:typeof item.action==='string'&&item.action.length<=160?item.action:null});
  }
 }catch(_){}
 function update(x){
@@ -417,5 +404,5 @@ function update(x){
   q('alert').hidden=!alarm;if(alarm){write('alertTitle',alarm);write('alertText',!x.current?stamp+' · Tunggu feed Pine baharu.':risk.held?'Tunggu bacaan risiko reda.':r.reason);q('alert').dataset.tone=risk.risk==='TINGGI'?'negative':'wait';}
  }catch(err){console.warn('Aurora display unavailable',err?.name||'Error');}
 }
-return {evaluate,setupSummary,pairPnl,tradeContext,updateTradeContext,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,updateSetupPanel,update};
+return {evaluate,setupSummary,pairPnl,retainedSetupGuide,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,updateSetupPanel,update};
 });
