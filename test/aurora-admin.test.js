@@ -130,7 +130,8 @@ test('setup summary explains why a trader is waiting and when to review',()=>{
  const pending=setupSummary({...x,entryReady:false},result,risk);
  assert.equal(pending.label,'NEUTRAL');
  assert.match(pending.reason,/SOP belum lulus/);
- assert.match(pending.review,/SOP lulus/);
+ assert.equal(pending.action,'Pantau setup ini. Entry belum sedia.');
+ assert.equal(pending.review,'Bila kad bertukar kepada STRONG, semak paras entry dan SL.');
  assert.equal(setupSummary({...x,current:false},result,risk).label,'TUNGGU DATA');
  assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'WEAK');
  assert.equal(setupSummary(x,result,risk).label,'STRONG');

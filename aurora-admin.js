@@ -87,7 +87,7 @@ function setupSummary(x,result,risk){
   return summary('NEUTRAL','SOLID aktif belum dikesan.','Tunggu SOLID pada timeframe ini.','Semak semula apabila SOLID muncul.');
  }
  if(x.scan?.steps?.[1]==='pass'&&!x.entryReady){
-  return summary('NEUTRAL','SOLID dikesan. SOP belum lulus.','Tunggu pengesahan Pine.','Semak semula apabila SOP lulus.',opposing);
+  return summary('NEUTRAL','SOLID dikesan. SOP belum lulus.','Pantau setup ini. Entry belum sedia.','Bila kad bertukar kepada STRONG, semak paras entry dan SL.',opposing);
  }
  if(x.reference)return summary('NEUTRAL','Pelan Pine belum sepadan dengan setup aktif.','Tunggu semakan pelan.','Semak semula apabila arah dan paras pelan sepadan.');
  if(result.unknown>0)return summary('NEUTRAL','Sebahagian bacaan belum lengkap.','Tunggu indikator lengkap.','Semak semula apabila data Pine mencukupi.',missing);
