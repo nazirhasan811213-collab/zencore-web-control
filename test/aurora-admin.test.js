@@ -74,3 +74,51 @@ test('radar classifies five market states and distinguishes missing or stale dat
 });
 test('large radar has only a verdict, no indicator text list, and remains visible on mobile',()=>{const fs=require('fs'),h=fs.readFileSync('aurora-admin.html','utf8'),c=fs.readFileSync('aurora-admin.css','utf8');assert.ok(h.includes('data-aurora="radarConclusion"'));assert.ok(!h.includes('data-aurora="radarDetails"'));assert.ok(!h.includes('data-aurora="radarCount"'));assert.ok(c.includes('max-width:240px'));assert.ok(!c.includes('.aurora-radar{display:none}'));});
 
+
+test('trend only flips after two consecutive confirmed candles with the same new reading',()=>{
+ const {advanceTrend}=require('../aurora-admin');
+ const bar=(side,idx)=>({side,bar:idx*60000,at:(idx+1)*60000,period:60000});
+ let state=advanceTrend(null,bar('BUY',1));
+ state=advanceTrend(state,bar('SELL',2));assert.equal(state.side,'BUY');assert.equal(state.pending,'SELL');
+ assert.strictEqual(advanceTrend(state,bar('SELL',2)),state);
+ assert.strictEqual(advanceTrend(state,bar('SELL',1)),state);
+ state=advanceTrend(state,bar('NEUTRAL',3));assert.equal(state.side,'BUY');
+ state=advanceTrend(state,bar('SELL',4));assert.equal(state.side,'BUY');
+ state=advanceTrend(state,bar('SELL',5));assert.equal(state.side,'SELL');
+ state=advanceTrend(state,bar('NEUTRAL',6));assert.equal(state.side,'SELL');
+ state=advanceTrend(state,bar('NEUTRAL',7));assert.equal(state.side,'NEUTRAL');
+});
+test('incomplete and intrabar samples cannot confirm a trend and risk rises immediately',()=>{
+ const {confirmedTrendSample,holdRisk}=require('../aurora-admin');
+ const m={symbol:'XAUUSD',time:now-60000,signalObservedAt:now};
+ const v={timeframe:1,market:m};
+ assert.equal(confirmedTrendSample(v,'XAUUSD',now),null);
+ const confirmed={...v,market:{...m,confirmed:true}};
+ assert.equal(confirmedTrendSample(confirmed,'XAUUSD',now).closeAt,now);
+ assert.equal(confirmedTrendSample(confirmed,'BTCUSD',now),null);
+ assert.equal(confirmedTrendSample(confirmed,'XAUUSD',now+120001),null);
+ assert.equal(confirmedTrendSample({...confirmed,market:{...confirmed.market,time:now-10000}},'XAUUSD',now),null);
+ const risk=holdRisk(null,'TINGGI',true,now);
+ assert.equal(risk.risk,'TINGGI');
+ assert.equal(holdRisk(risk,'TERKAWAL',true,now+14999).risk,'TINGGI');
+ assert.equal(holdRisk(risk,'TERKAWAL',true,now+15000).risk,'TERKAWAL');
+ assert.equal(holdRisk(risk,'TERKAWAL',false,now+1000).risk,'BELUM DISAHKAN');
+});
+
+test('Aurora cards and radar share direction while live momentum can warn immediately',()=>{
+ const {updateTrend}=require('../aurora-admin');
+ const values={};
+ const card={querySelector(selector){return {dataset:{},classList:{toggle(){}},set textContent(value){values[selector]=value;}};}};
+ const base=Math.floor(now/180000)*180000;
+ const view=(tf,side,at,confirmed=true)=>{
+  const sign=side==='BUY'?1:-1;
+  return {timeframe:tf,fresh:true,status:'LIVE',market:{symbol:'BTCUSD',confirmed,time:at-tf*60000,signalObservedAt:at,hemaFast:100+sign,hemaSlow:100,waveTrend1:sign,waveTrend2:0,momentum:side,strategyNormal:{sop:{advisor:{mtfOverall:side},forecast:side}}}};
+ };
+ const read=(t,v,other)=>updateTrend({symbol:'BTCUSD',tf:1,now:t,card,v,other,trendViews:[]},core);
+ read(base,view(1,'BUY',base),view(3,'BUY',base));
+ const label=k=>values['[data-aurora="'+k+'"]'];
+ for(const k of ['radarConclusion','radarPhase','marketBias','marketBiasDetail'])assert.equal(label(k),'TREND BUY');
+ read(base+10000,view(1,'SELL',base+10000,false),view(3,'BUY',base));
+ assert.equal(label('radarConclusion'),'TREND BUY');
+ assert.equal(label('trendState'),'LIBAS SELL');
+});

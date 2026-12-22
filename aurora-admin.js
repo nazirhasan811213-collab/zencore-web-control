@@ -145,6 +145,75 @@ function radarConclusion(trend,tf){
  }
  return {label,shade:live?shade:'wait',status:live?'LIVE':!complete?'DATA BELUM LENGKAP':'DATA TERAKHIR',live};
 }
+const confirmedViews=new Map(),stableTrends=new Map(),riskWarnings=new Map();
+
+function confirmedTrendSample(view,symbol,now){
+ const sample=trendSample(view,symbol,now),m=sample?.view.market;
+ if(!sample||m.confirmed===false||(m.confirmed!==true&&m.feedMode!=='BAR-CLOSE'))return null;
+ const bar=n(m.sourceBarTime??m.time);
+ const period=sample.tf*60000;
+ if(bar===null||bar<=0||bar+period>sample.at+1000||
+    sample.at-bar-period>period||now-sample.at>2*period)return null;
+ return {...sample,bar,closeAt:bar+period};
+}
+
+function advanceTrend(previous,candidate){
+ if(!candidate)return previous??null;
+ if(previous&&candidate.bar<=previous.lastBar)return previous;
+ if(!previous||candidate.bar-previous.lastBar>2*candidate.period){
+  return {side:candidate.side,at:candidate.at,lastBar:candidate.bar,pending:null};
+ }
+ if(candidate.side===previous.side){
+  return {side:previous.side,at:candidate.at,lastBar:candidate.bar,pending:null};
+ }
+ if(previous.pending===candidate.side&&candidate.bar-previous.lastBar===candidate.period){
+  return {side:candidate.side,at:candidate.at,lastBar:candidate.bar,pending:null};
+ }
+ return {...previous,lastBar:candidate.bar,pending:candidate.side};
+}
+
+function holdRisk(previous,risk,current,observedAt){
+ if(!current)return {risk:'BELUM DISAHKAN',warningAt:previous?.warningAt??null};
+ if(risk==='TINGGI')return {risk,warningAt:Math.max(previous?.warningAt??0,observedAt??0)};
+ const lastWarning=previous?.warningAt;
+ if(lastWarning&&(!Number.isFinite(observedAt)||observedAt-lastWarning<15000)){
+  return {risk:'TINGGI',warningAt:lastWarning,held:true};
+ }
+ return {risk,warningAt:null};
+}
+
+function confirmedTrend(x,key,live){
+ const {symbol,tf,now}=x;
+ for(const view of [x.v,x.other,...(x.trendViews??[])]){
+  const sample=confirmedTrendSample(view,symbol,now);
+  if(!sample)continue;
+  const sampleKey=symbol+'|'+sample.tf;
+  const previous=confirmedViews.get(sampleKey)??[];
+  const sameBar=previous.find(item=>item.bar===sample.bar);
+  if(sameBar&&sameBar.at>sample.at)continue;
+  const recent=[sample,...previous.filter(item=>item.bar!==sample.bar)];
+  confirmedViews.set(sampleKey,recent.sort((a,b)=>b.bar-a.bar).slice(0,2));
+ }
+ const period=tf*60000;
+ const own=confirmedViews.get(key)?.[0];
+ const higher=confirmedViews.get(symbol+'|3')?.find(item=>own&&item.closeAt<=own.closeAt);
+ const ownValid=own&&now-own.at<=2*period;
+ const higherValid=higher&&now-higher.at<=360000;
+ const side=own?.values[0];
+ const aligns=(side==='BUY'||side==='SELL')&&higher?.values[0]===side&&own?.values[1]===side;
+ const candidate=ownValid&&higherValid&&own.values[0]!==null&&own.values[1]!==null&&higher.values[0]!==null
+  ?{side:aligns?side:'NEUTRAL',bar:own.bar,at:own.at,period}:null;
+ const stable=advanceTrend(stableTrends.get(key),candidate);
+ if(stable)stableTrends.set(key,stable);
+ const fresh=!!(stable&&live.rows[tf===1?0:1]?.fresh&&live.rows[1]?.fresh&&
+   ownValid&&higherValid&&now-stable.at<=2*period);
+ const summary=stable?.side==='BUY'?'TREND BUY':stable?.side==='SELL'?'TREND SELL':stable?'NEUTRAL':'TUNGGU DATA';
+ const forecastView=ownValid?own.view:null;
+ const confirmedInput={...x,v:forecastView,other:null,trendViews:[]};
+ const closedCore={displayFresh:()=>fresh};
+ const outlook=trendOutlook(marketTrend(confirmedInput,closedCore),confirmedInput,closedCore);
+ return {stable,fresh,summary,outlook};
+}
 function latestPrice(views,symbol,now,liveCore){
  const valid=views.filter(v=>v?.market?.symbol===symbol&&v.status!=='INVALID_TIME'&&
   n(v.market.price)>0&&n(v.market.signalObservedAt??v.market.receivedAt)>0&&
@@ -173,31 +242,37 @@ const trendCache=new Map(),trendCacheKey='zencore-aurora-trend-v1';
 if(typeof window!=='undefined')try{for(const [key,rows] of JSON.parse(window.localStorage.getItem(trendCacheKey)||'[]'))if(/^(XAUUSD|BTCUSD)\|[13]$/.test(key)&&Array.isArray(rows)&&rows.length===6)trendCache.set(key,rows);}catch(_){}
 function updateTrend(x,L){
  const q=k=>x.card.querySelector('[data-aurora="'+k+'"]'),write=(k,t,shade)=>{const e=q(k);if(!e)return;e.textContent=t;if(shade)e.dataset.tone=shade;};
- const key=x.symbol+'|'+x.tf,previousRows=trendCache.get(key),trend=marketTrend({...x,previousRows},L),last=trend.at??Math.max(0,...trend.rows.map(r=>r?.at??0));
+ const key=x.symbol+'|'+x.tf,previousRows=trendCache.get(key),trend=marketTrend({...x,previousRows},L);
  if(trend.rows.some((r,i)=>r&&(!previousRows?.[i]||r.at>previousRows[i].at||r.value!==previousRows[i].value))){
   trendCache.set(key,trend.rows);
   try{window.localStorage.setItem(trendCacheKey,JSON.stringify([...trendCache]));}catch(_){}
  }
- const stamp=last?'Update terakhir · '+new Date(last).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'Feed belum tersedia.';
- const outlook=trendOutlook(trend,x,L),dirTone=d=>d==='BUY'?'positive':d==='SELL'?'negative':'wait';
- write('marketBias',outlook.current,dirTone(outlook.currentSide));
- write('biasReason',outlook.state+' · '+stamp);
- write('radarPhase',outlook.current,dirTone(outlook.currentSide));
- write('trendState',outlook.state,outlook.state==='TREND KUAT'?dirTone(outlook.currentSide):'wait');
- write('trendDetail',outlook.detail);
- write('futureDirection',outlook.future,dirTone(outlook.futureSide));
+ const {stable,fresh,summary,outlook}=confirmedTrend(x,key,trend);
+ const dirTone=d=>d==='BUY'?'positive':d==='SELL'?'negative':'wait';
+ const summaryTone=fresh?dirTone(stable?.side):'wait';
+ const raw=radarConclusion(trend,x.tf);
+ const liveOutlook=trendOutlook(trend,x,L);
+ const status=!stable?'TUNGGU CANDLE TUTUP':!fresh?'DATA TERAKHIR':stable.pending?'SEMAK PERUBAHAN ARAH':'CANDLE DISAHKAN';
+ const warning=!raw.live?null:raw.label.startsWith('LIBAS')?raw.label:liveOutlook.state==='AWAS PULLBACK'?'AWAS PULLBACK':null;
+ write('marketBias',summary,summaryTone);
+ write('biasReason',status);
+ write('radarPhase',summary,summaryTone);
+ write('trendState',warning??status,warning?'negative':'wait');
+ write('trendDetail',stable?.pending?'Tunggu satu lagi candle sehala.':warning?'Momentum semasa melawan arah utama.':'');
+ write('futureDirection',outlook.future,outlook.forecastFresh||outlook.nextFresh?dirTone(outlook.futureSide):'wait');
  write('futureState',outlook.futureState,outlook.futureState==='BACAAN SEAARAH'?dirTone(outlook.futureSide):'wait');
  write('futureDetail',outlook.futureDetail);
  write('forecastSource',outlook.forecast?(outlook.forecast+(outlook.forecastFresh?'':' · DATA TERAKHIR')):'—',outlook.forecastFresh?dirTone(outlook.forecast):'wait');
  write('next3Source',outlook.next?(outlook.next+(outlook.nextFresh?'':' · DATA TERAKHIR')):'—',outlook.nextFresh?dirTone(outlook.next):'wait');
- write('trendNowStatus',outlook.liveCount+' / 5 LIVE');
+ write('trendNowStatus',liveOutlook.liveCount+' / 5 LIVE');
+ const updated=stable?.at;
+ write('trendNowStamp',updated?new Date(updated).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'—');
  const futureAt=Math.max(outlook.forecastAt??0,outlook.nextAt??0);
  write('futureStamp',futureAt?new Date(futureAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'—');
- const currentAt=Math.max(0,...trend.rows.slice(0,5).map(r=>r?.at??0));write('trendNowStamp',currentAt?new Date(currentAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':'—');
- const summary=radarConclusion(trend,x.tf);
- write('radarConclusion',summary.label,summary.shade);
- write('radarStatus',summary.status,summary.live?'positive':'wait');
- q('sweep')?.classList.toggle('off',!summary.live);
+ write('radarConclusion',summary,summaryTone);
+ write('radarStatus',status,summaryTone);
+ write('marketBiasDetail',summary,summaryTone);
+ q('sweep')?.classList.toggle('off',!raw.live);
  const radar=q('radar');if(radar)radar.innerHTML=trend.vals.slice(0,5).map((d,i)=>{const a=i*2*Math.PI/5-Math.PI/2,v=d==='BUY'?1:d==='SELL'?-1:d==='NEUTRAL'?0:null,z=v===1?58:v===-1?70:v===0?42:21,cx=90+Math.cos(a)*z,cy=90+Math.sin(a)*z,opacity=trend.rows[i]?.fresh?1:.42;return '<circle cx="'+cx+'" cy="'+cy+'" r="7" fill="'+color(v)+'" opacity="'+(.17*opacity)+'"/><circle cx="'+cx+'" cy="'+cy+'" r="3.8" fill="'+color(v)+'" opacity="'+opacity+'"/>';}).join('');
  return trend;
 }
@@ -212,7 +287,9 @@ function update(x){
   }
   const stamp=r.historical?'Bacaan terakhir · '+new Date(r.observedAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':x.current?'Arah analisis stabil · Pine':'Feed belum tersedia.';
   updateTrend(x,L);
-  write('phase',r.phase,tone(r.phase));write('phaseReason',r.phaseReason);write('strategy',r.strategy);write('opportunity',r.opportunity,r.opportunity==='CALON SAH'?'positive':r.opportunity==='LEMAH'?'negative':'wait');write('risk',r.marketRisk,r.marketRisk==='TINGGI'?'negative':r.marketRisk==='TERKAWAL'?'positive':'wait');
+  const risk=holdRisk(riskWarnings.get(key),r.marketRisk,x.current,r.observedAt);
+  riskWarnings.set(key,risk);
+  write('phase',r.phase,tone(r.phase));write('phaseReason',r.phaseReason);write('strategy',r.strategy);write('opportunity',r.opportunity,r.opportunity==='CALON SAH'?'positive':r.opportunity==='LEMAH'?'negative':'wait');write('risk',risk.risk,risk.risk==='TINGGI'?'negative':risk.risk==='TERKAWAL'?'positive':'wait');
   write('health',r.health,tone(r.health));write('healthReason',r.reason);q('healthBox').dataset.tone=tone(r.health);
   write('reaction',!x.current&&!r.historical?'Tunggu feed':(r.ob==='BUY'?'Potensi tembus ke atas':r.ob==='SELL'?'Potensi tembus ke bawah':r.ob==='NEUTRAL'?'Arah belum jelas':'Input belum diterima'));
   write('targetDistance',r.stopDistance!==null&&r.stopDistance<=0?(r.historical?'SL DILEPASI PADA BACAAN TERAKHIR':'PELAN TERBATAL'):r.nextTarget?r.nextTarget.name+' · '+r.nextTarget.distance.toFixed(2)+' USD':'—');
@@ -220,9 +297,9 @@ function update(x){
 
   const pnl=pairPnl(x.account,x.symbol,x.now,L);q('pnlBox').hidden=!pnl;
   if(pnl){write('pnl',(pnl.profit>=0?'+':'−')+'$'+Math.abs(pnl.profit).toFixed(2),pnl.profit>=0?'positive':'negative');write('pnlNote',pnl.count+' posisi · Snapshot MT5 (bukan P/L anggaran)');}
-  const alarm=!x.current?r.historical?'MENUNGGU KEMAS KINI':'MENUNGGU FEED PINE':r.marketRisk==='TINGGI'?'WASPADA · RISIKO TINGGI':null;
-  q('alert').hidden=!alarm;if(alarm){write('alertTitle',alarm);write('alertText',!x.current?stamp+' · Tunggu feed Pine baharu.':r.reason);q('alert').dataset.tone=r.marketRisk==='TINGGI'?'negative':'wait';}
+  const alarm=!x.current?r.historical?'MENUNGGU KEMAS KINI':'MENUNGGU FEED PINE':risk.risk==='TINGGI'?'WASPADA · RISIKO TINGGI':null;
+  q('alert').hidden=!alarm;if(alarm){write('alertTitle',alarm);write('alertText',!x.current?stamp+' · Tunggu feed Pine baharu.':risk.held?'Tunggu bacaan risiko reda.':r.reason);q('alert').dataset.tone=risk.risk==='TINGGI'?'negative':'wait';}
  }catch(err){console.warn('Aurora display unavailable',err?.name||'Error');}
 }
-return {evaluate,pairPnl,latestPrice,marketTrend,trendOutlook,radarConclusion,updateTrend,update};
+return {evaluate,pairPnl,latestPrice,marketTrend,trendOutlook,radarConclusion,advanceTrend,holdRisk,confirmedTrendSample,updateTrend,update};
 });

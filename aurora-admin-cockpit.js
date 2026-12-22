@@ -400,9 +400,6 @@
     ALIGNED:'Skor, HEMA dan WaveTrend menyokong arah yang sama.'
    };
    metric(fields.marketRegime,regimeLabel[regime?.regime]||'—');
-   const bias=regime?.bias;
-   metric(fields.marketBias,bias==='BUY'?'Cenderung naik · BUY':bias==='SELL'?'Cenderung turun · SELL':regime?'Belum jelas':'—');
-   fields.marketBias.dataset.direction=bias||'';
    const action=Live.dashboardAction(v,scan,verdict,{live:current,entryReady});
    const visual=Live.chartPresentation(v,scan),savedPlan=visual.levels;
    const display=Live.visualSetup(v,scan,{live:current,entryReady,strength});
@@ -775,7 +772,7 @@
  const initialCommand=cardsBySymbol.get(symbols[0])?.card.querySelector('.aurora-command');if(initialCommand)initialCommand.before($('pineChart'));selectChart();render();poll();connections();startSignalStreams();let stateKey='';const clockTimer=setInterval(()=>{
   const key=views().map(v=>String(fresh(v))+String(ready(v))).join('|');
   if(key!==stateKey){stateKey=key;render();}
-  else renderQuotes();
+  else {renderQuotes();for(const symbol of symbols)renderTrend(symbol);}
   renderChart();renderLiveSignal();
  },1000);
  function resumeChart(){
