@@ -112,7 +112,17 @@ function nativeFeedPlan(m){
  if(![entry,sl,tp1,tp2,tp3].every(v=>finite(v)&&v>0)||
   ![entry-sl,tp1-entry,tp2-tp1,tp3-tp2].every(v=>sign*v>0))return null;
  const plan={entry,sl,tp1,tp2,tp3};
- const {tp4,tp5}=meta.chartVisual??{};
+ const visual=meta.chartVisual??{};
+ const step=sign*(tp1-entry),matches=distances=>[tp1,tp2,tp3].every((target,i)=>
+  Math.abs(sign*(target-entry)-distances[i])<=0.00001);
+ let tail=null;
+ if(m.symbol==='XAUUSD'&&String(m.timeframe)==='1'&&meta.exitLockVersion==='TF1_XAU_FIXED_STEPLOCK_V5'&&matches([1.5,3,4.5]))tail=[6,8];
+ if(m.symbol==='XAUUSD'&&String(m.timeframe)==='3'&&meta.exitLockVersion==='TF3_XAU_FIXED_STEPLOCK_V1'&&matches([2,4,6]))tail=[8,10];
+ if(m.symbol==='BTCUSD'&&meta.exitLockVersion==='BTC_ATR_STEPLOCK_V2'&&matches([step,2*step,3*step]))tail=[4*step,5*step];
+ // Compact Pine rows send TP1–TP3. Use the existing versioned Pine rule
+ // only for the verified ladder, and prefer exact transmitted prices.
+ const tp4=visual.tp4??(tail?entry+sign*tail[0]:null);
+ const tp5=visual.tp5??(tail?entry+sign*tail[1]:null);
  if(finite(tp4)&&finite(tp5)&&tp4>0&&tp5>0&&sign*(tp4-tp3)>0&&sign*(tp5-tp4)>0)Object.assign(plan,{tp4,tp5});
  return {mode:'SOP',nativeFeed:true,side,plan,startedAt:meta.completedAt,entryLabel:'ENTRY SOP ',
   solid:finite(meta.sourceEntry)?meta.sourceEntry:null,solidStartedAt:meta.sourceSetupAt??null};

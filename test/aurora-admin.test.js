@@ -338,4 +338,14 @@ test('accepted active native Pine feed provides exact SOP levels when ChartSync 
  assert.equal(C.point({...market,tradeActive:false}).chartOverlay,undefined);
  assert.equal(C.point({...market,setupMeta:{...market.setupMeta,chartVisual:{zonePlan:{version:'ZC_CHART_ZONE_V1',mode:'NONE'}}}}).chartOverlay,null);
  assert.equal(C.point({...market,setupMeta:{...market.setupMeta,chartVisual:{}}}).chartOverlay.plan.tp5,undefined);
+ const compact={...market,setupMeta:{...market.setupMeta,exitLockVersion:'TF1_XAU_FIXED_STEPLOCK_V5',chartVisual:{}}};
+ const restored=C.point(compact).chartOverlay.plan;
+ assert.deepEqual(restored,{entry:3612.690,sl:3615.690,tp1:3611.190,tp2:3609.690,tp3:3608.190,tp4:3606.690,tp5:3604.690});
+ assert.equal(C.point({...compact,tp3:3608.180}).chartOverlay.plan.tp5,undefined);
+ const exact=C.point({...compact,setupMeta:{...compact.setupMeta,chartVisual:{tp4:3606.6,tp5:3604.6}}}).chartOverlay.plan;
+ assert.equal(exact.tp5,3604.6);
+ const btc={...compact,symbol:'BTCUSD',entry:90000,initialSl:90050,tp1:89990,tp2:89980,tp3:89970,
+  setupMeta:{...compact.setupMeta,exitLockVersion:'BTC_ATR_STEPLOCK_V2'}};
+ assert.equal(C.point(btc).chartOverlay.plan.tp5,89950);
+
 });
