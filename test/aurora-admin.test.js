@@ -123,28 +123,28 @@ test('Aurora cards and radar share direction while live momentum can warn immedi
  assert.equal(label('trendState'),'LIBAS SELL');
 });
 
-test('setup card explains strength, overrides high scores with whipsaw risk and retains stale direction',()=>{
+test('setup strength requires price and live factors aligned, with early whipsaw warning',()=>{
  const {setupSummary}=require('../aurora-admin');
- const x={...make(),scan:{steps:['pass','pass','pass']}},result=evaluate(x,core),risk={risk:'TERKAWAL'};
+ const x=make(),result=evaluate(x,core),risk={risk:'TERKAWAL'};
  assert.equal(setupSummary(x,result,risk).label,'BUY · KUAT');
- assert.equal(setupSummary(x,{...result,side:'SELL'},risk).label,'SELL · KUAT');
- assert.equal(setupSummary({...x,entryReady:false},result,risk).label,'BUY · BELUM KUAT');
- assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'BUY · RISIKO TINGGI');
- const chop={market:{strategyNormal:{sop:{entrySafety:{chopBlocked:true}}}}};
- const blocked=setupSummary({...x,liveView:chop},result,risk);
- assert.equal(blocked.label,'BUY · AWAS LIBAS');
- assert.equal(blocked.action,'Jangan entry awal.');
- assert.match(blocked.reason,/market berulang-alik/);
+ const sell={...x,visual:{mode:'SOP',levels:{side:'SELL',entry:102,sl:105,tp1:100}}};
+ assert.equal(setupSummary(sell,{...result,side:'SELL'},risk).label,'SELL · KUAT');
+ assert.equal(setupSummary({...x,entryReady:false},result,risk).context,'Entry belum disahkan.');
+ assert.equal(setupSummary({...x,score:55},result,risk).label,'BUY · BELUM KUAT');
+ assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'BUY · AWAS LIBAS');
+ const chop=make();
+ chop.v.market.strategyNormal.sop.entrySafety={chopBlocked:true};
+ assert.equal(setupSummary(chop,result,risk).reason,'Pine kesan market berulang-alik.');
  const trend={rows:[{fresh:true,value:'BUY'},{fresh:true,value:'SELL'}]};
  assert.equal(setupSummary({...x,trend},result,risk).label,'BUY · AWAS LIBAS');
  const mixed={rows:[null,null,{fresh:true,tf:1,value:'SELL'}]};
  assert.equal(setupSummary({...x,trend:mixed},result,risk).reason,'WaveTrend melawan arah setup.');
- assert.equal(setupSummary({...x,verdict:{title:'SETUP TAMAT · BUY',tone:'high'}},result,{risk:'TINGGI'}).label,'BUY · SETUP DAH TAMAT');
+ const early=make();
+ early.v.market.open=102;
+ assert.equal(setupSummary(early,{...result,votes:[1,1,1,0,1,1,1,1]},risk).reason,'Harga mula melawan arah setup, momentum belum menyokong.');
  assert.equal(setupSummary({...x,current:false},result,risk,{side:'BUY',tone:'positive'}).label,'BUY · KUAT TADI');
- assert.equal(setupSummary({...x,current:false},result,risk,{side:'SELL',tone:'negative'}).label,'SELL · AWAS LIBAS');
- assert.equal(setupSummary({...x,current:false},result,risk).label,'JANGAN ENTRY AWAL');
- const {auroraText}=require('../zencore-language');
- assert.equal(auroraText(blocked.label,'en'),'BUY · WHIPSAW RISK');
+ assert.equal(setupSummary({...x,current:false},result,risk,{side:'SELL',tone:'negative'}).label,'SELL · AWAS LIBAS TADI');
+ assert.equal(setupSummary({...x,current:false},result,risk).label,'ARAH BELUM DISAHKAN');
 });
 
 test('live Pine stream keeps latest chart, confirmed trend and authorized signal independent',async()=>{
@@ -218,15 +218,23 @@ test('exit panel gives guidance before TP1 and never activates its meter on inco
  assert.equal(auroraText(before.label,'en'),'MONITOR BUY · BEFORE TP1');
 });
 
-test('price beyond a displayed Pine target takes precedence over expired entry wording',()=>{
+test('target progress remains visible while strength and entry status are assessed separately',()=>{
  const live=require('../dashboard-live-core'),{setupSummary}=require('../aurora-admin');
  const levels={side:'BUY',entry:3616.195,sl:3613.195,tp1:3617.695,tp2:3619.195,tp3:3620.695,tp4:3622.195,tp5:3624.195};
  const visual={mode:'RETAINED',levels};
  const progress=live.planProgress(visual,3621.220);
  assert.deepEqual(progress,{side:'BUY',level:'TP3'});
  const x=make();
+ x.v.market.price=3621.220;
  x.v.market.strategyNormal.lifecycleState='EVENT_EXPIRED';
- assert.equal(setupSummary({...x,progress},evaluate(x,core),{risk:'TINGGI'}).label,'BUY · HARGA DAH CAPAI TP3');
+ x.visual=visual;
+ x.entryReady=false;
+ x.verdict={title:'SETUP TAMAT · BUY',tone:'high'};
+ const assessment=evaluate(x,core);
+ const summary=setupSummary({...x,progress},assessment,{risk:assessment.marketRisk});
+ assert.equal(summary.label,'BUY · KUAT');
+ assert.equal(summary.context,'Harga dah capai TP3. Entry asal dah tamat.');
+ assert.equal(setupSummary({...x,progress},assessment,{risk:'TINGGI'}).label,'BUY · AWAS LIBAS');
  const sell={mode:'SOP',levels:{side:'SELL',entry:100,sl:103,tp1:98,tp2:96,tp3:94}};
  assert.equal(live.planProgress(sell,96).level,'TP2');
  assert.equal(live.planProgress(sell,104).level,'SL');

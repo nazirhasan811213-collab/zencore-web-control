@@ -480,7 +480,7 @@
   if(!m)return {title:'Belum ada bacaan setup',alert:'Tunggu Pine hantar bacaan pertama.',note:'Tiada data untuk menilai setup.'};
   const side=display?display.side:['BUY','SELL'].includes(n?.side)?n.side:null;
   const progress=live?planProgress(chartPresentation(view,scan),m.price):null;
-  const title=progress?progress.side+' · '+(progress.level==='SL'?'SL PELAN DISENTUH':'HARGA DAH CAPAI '+progress.level):side?'Sokongan '+side:'Kekuatan market';
+  const title=side?'Sokongan '+side:'Kekuatan market';
   const notes=[];
   const expired=n?.lifecycleState==='EVENT_EXPIRED'||s?.lifecycleState==='EVENT_EXPIRED'||/event luput/i.test(n?.reason||'');
   const sign=side==='BUY'?1:side==='SELL'?-1:0;
