@@ -2008,9 +2008,10 @@ const server = http.createServer(async (req, res) => {
     return sendAsset(res, 'retired.html', 'text/html; charset=utf-8');
   }
 
-  // Aurora X: shared authenticated dashboard. Legacy admin URLs stay admin-only.
+  // Aurora: shared authenticated dashboard. Legacy admin URLs stay admin-only.
   const auroraAssets = {
     '/admin/aurora': ['aurora-admin.html', 'text/html; charset=utf-8'],
+    '/admin/aurora/logo.webp': ['zencore-aurora-logo.webp', 'image/webp'],
     '/admin/aurora/theme.css': ['aurora-admin.css', 'text/css; charset=utf-8'],
     '/admin/aurora/fusion.js': ['aurora-admin.js', 'application/javascript; charset=utf-8'],
     '/admin/aurora/cockpit.js': ['aurora-admin-cockpit.js', 'application/javascript; charset=utf-8'],
