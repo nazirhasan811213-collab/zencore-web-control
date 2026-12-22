@@ -141,3 +141,35 @@ test('setup summary explains why a trader is waiting and when to review',()=>{
  const {auroraText}=require('../zencore-language');
  assert.equal(auroraText(pending.reason,'en'),'SOLID detected. Entry conditions are pending.');
 });
+
+test('live Pine stream keeps latest chart, confirmed trend and authorized signal independent',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),{EventEmitter}=require('node:events');
+ const module={exports:{}};
+ const entryDecision=view=>view.market.entryEvent&&view.status==='LIVE'?{snapshot:{
+  side:'SELL',entry:100,sl:103,tp1:98,entryAuthorizedAt:view.market.signalObservedAt}}:null;
+ const deps={'./analysis-dual-model':{},'./market-retention':{retained:()=>true},'./trading-cockpit-model':{entryDecision}};
+ vm.runInNewContext(fs.readFileSync('analysis-stream.js','utf8'),{module,require:key=>deps[key],Date,setImmediate,clearImmediate,setInterval,clearInterval});
+ const {openAnalysisStream,liveSnapshot}=module.exports;
+ const bus=new EventEmitter(),req=new EventEmitter(),res=new EventEmitter(),frames=[];
+ res.writeHead=()=>{};res.write=frame=>{frames.push(JSON.parse(frame.split('data: ')[1]));return true;};
+ const closeBar={symbol:'XAUUSD',timeframe:1,receivedAt:now-1000,signalObservedAt:now-1000,confirmed:true,price:100,feedChannel:'EXECUTION',entryEvent:true};
+ const tick={...closeBar,receivedAt:now-500,signalObservedAt:now-500,confirmed:false,price:99,feedChannel:'DASHBOARD'};
+ const wrongPair={...tick,symbol:'BTCUSD',price:999};
+ const nonNative={...tick,timeframe:3,price:999};
+ const future={...tick,receivedAt:now+6000,signalObservedAt:now+6000,price:999};
+ const stream=openAnalysisStream({req,res,bus,symbol:'XAUUSD',now:()=>now,timeframes:[1,3],live:true,fetchMarkets:async()=>[closeBar]});
+ try{
+  await new Promise(setImmediate);
+  bus.emit('market',tick);bus.emit('market',wrongPair);bus.emit('market',nonNative);bus.emit('market',future);bus.emit('market',{...tick,signalObservedAt:now-1500,price:110});
+  await new Promise(setImmediate);
+  const latest=frames.at(-1);
+  assert.equal(latest.views.length,1);
+  assert.equal(latest.views[0].market.price,99);
+  assert.equal(latest.confirmedViews[0].market.price,100);
+  assert.equal(latest.signals[0].side,'SELL');
+  const fallback=liveSnapshot('XAUUSD',[tick,closeBar,future],[1,3],now);
+  assert.equal(fallback.views[0].market.price,99);
+  assert.equal(fallback.signals[0].side,'SELL');
+  assert.equal(liveSnapshot('XAUUSD',[tick,closeBar],[1],now+30001).signals.length,0);
+ }finally{stream.close();}
+});

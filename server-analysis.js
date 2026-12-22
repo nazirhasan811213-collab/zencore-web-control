@@ -1647,12 +1647,13 @@ async function handlePodProvisioning(req, res) {
 
 // Read-only analysis projection. Never pass this snapshot to order dispatch.
 let dashboardCockpitReader;
-async function fetchLocalAnalysisMarkets(){
+async function fetchLocalAnalysisMarkets(live=false){
   const markets=await fetchLocalMarkets();
   const analysis=[
     ...require('./tf2-ribbon-market-hub').analysisMarkets(),
     ...require('./tf15-market-hub').analysisMarkets()
   ];
+  if(live)return markets.concat(analysis);
   const keys=new Set(analysis.map(m=>m.symbol+'|'+m.timeframe));
   return markets.filter(m=>!keys.has(m.symbol+'|'+m.timeframe)).concat(analysis);
 }
@@ -2231,7 +2232,8 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
-    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:fetchLocalAnalysisMarkets,scalpingTf,timeframes:entryTimeframes});
+    const live=url.searchParams.get('view')==='live';
+    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:()=>fetchLocalAnalysisMarkets(live),scalpingTf,timeframes:entryTimeframes,live});
     return;
   }
 
@@ -2239,7 +2241,13 @@ const server = http.createServer(async (req, res) => {
     if(AUTH_ENABLED && !await requireSession(req,res))return;
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
-    try{return sendJson(res,200,require('./analysis-dual-model').dualAnalysis(await fetchLocalAnalysisMarkets(),symbol,Date.now(),scalpingTf,entryTimeframes));}
+    try{
+      const live=url.searchParams.get('view')==='live';
+      const markets=await fetchLocalAnalysisMarkets(live);
+      const snapshot=live?require('./analysis-stream').liveSnapshot(symbol,markets,entryTimeframes):
+        require('./analysis-dual-model').dualAnalysis(markets,symbol,Date.now(),scalpingTf,entryTimeframes);
+      return sendJson(res,200,snapshot);
+    }
     catch(_){return sendJson(res,503,{ok:false,error:'Feed tidak tersedia. Cuba lagi.'});}
   }
 

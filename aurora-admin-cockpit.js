@@ -1,8 +1,8 @@
 (() => {
  'use strict';
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
- const refreshMs=5000,snapshots=new Map(),pushedViews=new Map(),stableDirections=new Map();
- let failed=false,stopped=false,chartStream=null,chartStreamSymbol=null,chartFallbackTimer=null;
+ const refreshMs=5000,snapshots=new Map(),pushedViews=new Map(),pushedConfirmed=new Map(),stableDirections=new Map();
+ let failed=false,stopped=false;
  let scannerMt5Ready=false,scannerAutoOn=null,exitAccount=null;
  const exitStates=new Map();
  const Live=window.ZenCoreDashboardLive,activity=[],activityState=new Map(),cardsBySymbol=new Map();
@@ -146,7 +146,6 @@
    host.hidden=pair!==symbol||tf!==chartTf;
    if(pair===symbol&&tf===chartTf&&!dashboardCharts.has(key))dashboardCharts.set(key,window.ZenCoreIndicatorChart?.mount(host,tf,pair,tf===3));
   }
-  startLiveStream(symbol);
   renderChart();
   dashboardCharts.get(symbol+'|'+chartTf)?.resize();
  }
@@ -156,7 +155,7 @@
   for(const choice of document.querySelectorAll('[data-chart-tf]'))choice.setAttribute('aria-pressed',String(choice===button));
   selectChart();
  };
- function trendSources(symbol){return [...[1,3].map(tf=>snapshots.get(symbol+'|'+tf)),...(pushedViews.get(symbol)||[])].filter(v=>v?.market?.symbol===symbol);}
+ function trendSources(symbol){return [...[1,3].map(tf=>snapshots.get(symbol+'|'+tf)),...(pushedViews.get(symbol)||[]),...(pushedConfirmed.get(symbol)||[])].filter(v=>v?.market?.symbol===symbol);}
  function renderTrend(symbol){const item=cardsBySymbol.get(symbol);if(!item)return;const tf=Number(item.fields.timeframe.value),v=snapshots.get(symbol+'|'+tf),other=snapshots.get(symbol+'|'+(tf===1?3:1));window.ZenCoreAuroraAdmin?.updateTrend({symbol,tf,v,other,trendViews:trendSources(symbol),stableView:stableDirections.get(symbol+'|'+tf)?.view??v,now:Date.now(),card:item.card},Live);}
  function renderQuotes(){
   const now=Date.now();
@@ -179,6 +178,7 @@
    const delta=q?last?.delta:null;
    fields.delta.textContent=delta==null?'':(delta>0?'↑ +':delta<0?'↓ −':'')+format(Math.abs(delta),symbol)+' USD';
    fields.delta.className=delta>0?'buy':delta<0?'sell':'';
+   renderPriceMap(symbol,last?{...last,live:!!q}:null);
    fields.source.textContent=last?(q?'Pine TF':'Harga Pine terakhir · TF')+last.timeframe+' · '+new Date(last.at).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT · '+Math.max(0,Math.floor((now-last.at)/1000))+'s lalu':'Menunggu data Pine';
   }
  }
@@ -212,50 +212,19 @@
   }
   activity.splice(6);if(changed&&activity.length)$('marketActivity').replaceChildren(...activity.map(a=>{const li=el('li');li.append(el('time',new Date(a.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT'),el('span',a.text));return li;}));
  }
- function applyChartSnapshot(symbol,snapshot){
-  if(!snapshot.ok||snapshot.symbol!==symbol||!Array.isArray(snapshot.views))return false;
-  const previous=pushedViews.get(symbol)||[];
-  pushedViews.set(symbol,[1,3].map(tf=>Live.latestView(snapshot.views.find(v=>Number(v.timeframe)===tf),
-   previous.find(v=>Number(v.timeframe)===tf))).filter(Boolean));
-  renderQuotes();renderChart();renderTrend(symbol);
+ const liveSignals=new Map(),marketConnections=[];
+ function applyLiveSnapshot(symbol,snapshot){
+  if(!snapshot?.ok||snapshot.symbol!==symbol||!Array.isArray(snapshot.views)||
+   !Array.isArray(snapshot.confirmedViews)||!Array.isArray(snapshot.signals))return false;
+  for(const [store,received] of [[pushedViews,snapshot.views],[pushedConfirmed,snapshot.confirmedViews]]){
+   const previous=store.get(symbol)||[];
+   store.set(symbol,[1,3].map(tf=>Live.latestView(previous.find(v=>Number(v.timeframe)===tf),
+    received.find(v=>v.market?.symbol===symbol&&Number(v.timeframe)===tf))).filter(Boolean));
+  }
+  liveSignals.set(symbol,snapshot.signals.filter(signal=>signal.symbol===symbol));
+  renderQuotes();renderChart();renderTrend(symbol);renderLiveSignal();
   return true;
  }
- function startLiveStream(symbol){
-  if(symbol===chartStreamSymbol)return;
-  chartStream?.close();
-  clearTimeout(chartFallbackTimer);
-  chartStreamSymbol=symbol;
-  const path='/api/analysis/timeframes',query='?view=chart&symbol='+symbol;
-  const stream=window.EventSource?new EventSource(path+'/events'+query):null;
-  chartStream=stream;
-  let connected=false,fetching=false,lastFrameAt=0;
-  const selected=()=>!stopped&&chartStreamSymbol===symbol&&chartStream===stream;
-  const fallback=async()=>{
-   if(!selected()||fetching)return;
-   clearTimeout(chartFallbackTimer);
-   if(connected&&Date.now()-lastFrameAt<20000){chartFallbackTimer=setTimeout(fallback,4000);return;}
-   fetching=true;
-   try{
-    const data=await api(path+query);
-    if(selected())applyChartSnapshot(symbol,data);
-   }catch(_){}finally{
-    fetching=false;
-    if(selected()){clearTimeout(chartFallbackTimer);chartFallbackTimer=setTimeout(fallback,4000);}
-   }
-  };
-  if(stream){
-   stream.addEventListener('timeframes',e=>{try{
-    if(selected()&&applyChartSnapshot(symbol,JSON.parse(e.data))){
-     connected=true;lastFrameAt=Date.now();
-     clearTimeout(chartFallbackTimer);chartFallbackTimer=setTimeout(fallback,4000);
-    }
-   }catch(_){}});
-   stream.addEventListener('unavailable',()=>{connected=false;fallback();});
-   stream.onerror=()=>{connected=false;fallback();};
-   chartFallbackTimer=setTimeout(fallback,4000);
-  }else fallback();
- }
- const liveSignals=new Map(),signalConnections=[];
  let shownSignal=null;
  function renderLiveSignal(){
   const now=Date.now();
@@ -268,39 +237,42 @@
   $('liveSignalDetail').textContent=signal?
    'Entry '+format(signal.entry,signal.symbol)+' · SL '+format(signal.sl,signal.symbol)+' · TP1 '+format(signal.tp1,signal.symbol):'';
  }
- function startSignalStreams(){
+ function startMarketStreams(){
   for(const symbol of symbols){
-   const path='/api/analysis/timeframes',query='?view=signal&symbol='+symbol;
+   const path='/api/analysis/timeframes',query='?view=live&symbol='+symbol;
    const stream=window.EventSource?new EventSource(path+'/events'+query):null;
-   let connected=false,fetching=false,timer=null;
-   const apply=snapshot=>{
-    if(!snapshot?.ok||snapshot.symbol!==symbol||!Array.isArray(snapshot.signals))return false;
-    liveSignals.set(symbol,snapshot.signals);
-    renderLiveSignal();
-    return true;
-   };
+   let fetching=false,sequence=0,lastFrameAt=0;
    const fallback=async()=>{
-    if(stopped||connected||fetching)return;
+    if(stopped||fetching||document.visibilityState==='hidden'||Date.now()-lastFrameAt<20000)return;
+    const requestedAtSequence=sequence;
     fetching=true;
     try{
      const data=await api(path+query);
-     if(!stopped&&!connected)apply(data);
-    }catch(_){}finally{
-     fetching=false;
-     if(!stopped&&!connected)timer=setTimeout(fallback,3000);
-    }
+     if(!stopped&&sequence===requestedAtSequence)applyLiveSnapshot(symbol,data);
+    }catch(_){}finally{fetching=false;}
    };
+   const disconnected=()=>{lastFrameAt=0;fallback();};
    if(stream){
     stream.addEventListener('timeframes',event=>{try{
-     if(apply(JSON.parse(event.data))){connected=true;clearTimeout(timer);}
+     if(!stopped&&applyLiveSnapshot(symbol,JSON.parse(event.data))){lastFrameAt=Date.now();sequence++;}
     }catch(_){}});
-    const disconnected=()=>{connected=false;fallback();};
     stream.addEventListener('unavailable',disconnected);
     stream.onerror=disconnected;
-    timer=setTimeout(fallback,3000);
    }else fallback();
-   signalConnections.push(()=>{stream?.close();clearTimeout(timer);});
+   const timer=setInterval(fallback,3000);
+   marketConnections.push({refresh:fallback,close:()=>{stream?.close();clearInterval(timer);}});
   }
+ }
+ function renderPriceMap(symbol,quote){
+  const item=cardsBySymbol.get(symbol),plan=item.mapPlan;
+  if(!plan||!item.scene)return;
+  const reading=quote??item.mapQuote;
+  const quoteKey=[reading?.price,reading?.at,!!reading?.live].join('|');
+  if(item.renderedMapPlan===plan&&item.mapQuoteKey===quoteKey)return;
+  item.renderedMapPlan=plan;item.mapQuote=reading;item.mapQuoteKey=quoteKey;
+  item.scene.update({...plan,quoteReading:reading},value=>format(value,symbol));
+  const readout=item.card.querySelector('[data-map-readout]');
+  if(readout&&/rujukan sahaja/i.test(readout.textContent))readout.textContent=readout.textContent.replace(/rujukan sahaja,?/gi,'menunggu kemas kini;');
  }
  function renderPineEvidence(panel,pine){
   const groups=pine?.groups??[];
@@ -349,7 +321,7 @@
   $('bestSetupTitle').textContent=best?best.symbol+' · TF'+best.timeframe+' · '+best.verdict.side:'Tiada signal pilihan sekarang';
   $('bestSetupDetail').textContent=best?'TP1 '+format(best.verdict.tp1,best.symbol)+' · SL '+format(best.verdict.sl,best.symbol)+' · Semak status candle susulan di kad setup.'
    :'Tunggu setup yang lulus SOP, disokong indikator dan mempunyai ruang ke TP1.';
-  for(const [symbol,{fields,scene}] of cardsBySymbol){
+  for(const [symbol,{fields}] of cardsBySymbol){
    const tf=Number(fields.timeframe.value),v=snapshots.get(symbol+'|'+tf)??{timeframe:tf};
    const current=fresh(v),market=v?.market?.symbol===symbol?v.market:null;
    const snapshotAt=Number(market?.receivedAt);
@@ -443,9 +415,9 @@
    fields.nextEntryPrice.textContent=format(activeEntry?scan.entryPrice:savedPlan.entry,symbol);
    fields.nextSuggestion.textContent=reference?display.next:action.next;
    const guide=Live.tradeGuide(v,scan,{evidence,outlook});
-   scene?.update({market,symbol,tf,current,scan:{...scan,levels:savedPlan,visualMode:visual.mode},entryReady:!reference&&entryReady&&visual.mode!=='CANDIDATE'&&visual.mode!=='NONE'&&visual.mode!=='RETAINED'},value=>format(value,symbol));
-   const mapReadout=cardsBySymbol.get(symbol).card.querySelector('[data-map-readout]');
-   if(mapReadout&&/rujukan sahaja/i.test(mapReadout.textContent))mapReadout.textContent=mapReadout.textContent.replace(/rujukan sahaja,?/gi,'menunggu kemas kini;');
+   const item=cardsBySymbol.get(symbol);
+   item.mapPlan={market,symbol,tf,current,scan:{...scan,levels:savedPlan,visualMode:visual.mode},entryReady:!reference&&entryReady&&visual.mode!=='CANDIDATE'&&visual.mode!=='NONE'&&visual.mode!=='RETAINED'};
+   renderPriceMap(symbol);
    const stop=format(savedPlan.sl,symbol),target=format(savedPlan.tp1,symbol);
    fields.nextMetrics.hidden=stop==='—'&&target==='—';
    fields.nextStop.textContent=stop;
@@ -769,7 +741,7 @@
   if(role==='viewer')$('auroraClassicLink').title='Dashboard asal · paparan sahaja';
  }).catch(()=>{});
  $('logoutButton').onclick=async()=>{$('logoutButton').disabled=true;try{await fetch('/auth/logout',{method:'POST',credentials:'same-origin',headers:{Accept:'application/json'}});}finally{location.replace('/login');}};
- const initialCommand=cardsBySymbol.get(symbols[0])?.card.querySelector('.aurora-command');if(initialCommand)initialCommand.before($('pineChart'));selectChart();render();poll();connections();startSignalStreams();let stateKey='';const clockTimer=setInterval(()=>{
+ const initialCommand=cardsBySymbol.get(symbols[0])?.card.querySelector('.aurora-command');if(initialCommand)initialCommand.before($('pineChart'));selectChart();render();poll();connections();startMarketStreams();let stateKey='';const clockTimer=setInterval(()=>{
   const key=views().map(v=>String(fresh(v))+String(ready(v))).join('|');
   if(key!==stateKey){stateKey=key;render();}
   else {renderQuotes();for(const symbol of symbols)renderTrend(symbol);}
@@ -777,8 +749,8 @@
  },1000);
  function resumeChart(){
   if(stopped||document.visibilityState==='hidden')return;
-  chartStream?.close();clearTimeout(chartFallbackTimer);
-  chartStream=null;chartStreamSymbol=null;chartFrame={};
+  marketConnections.forEach(connection=>connection.refresh());
+  chartFrame={};
   selectChart();
  }
  document.addEventListener?.('visibilitychange',resumeChart);
@@ -786,7 +758,7 @@
  window.addEventListener('pagehide',e=>{
   // Returning via browser back/forward must not permanently stop the dashboard.
   if(e.persisted)return;
-  stopped=true;signalConnections.forEach(close=>close());chartStream?.close();clearTimeout(chartFallbackTimer);clearInterval(clockTimer);
+  stopped=true;marketConnections.forEach(connection=>connection.close());clearInterval(clockTimer);
   document.removeEventListener?.('visibilitychange',resumeChart);
  });
 })();

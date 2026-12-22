@@ -15,11 +15,11 @@
   const n=Number(value);
   return Number.isFinite(n)&&n>0?n:null;
  }
- function snapshot({market,symbol:pair,tf,current,scan,entryReady},previous){
+ function snapshot({market,symbol:pair,tf,current,scan,entryReady,quoteReading},previous){
   const symbol=pair??market?.symbol??previous?.symbol;
   const cached=previous?.tf===tf&&previous.symbol===symbol?previous:null;
-  const at=market?.signalObservedAt??market?.receivedAt;
-  const latest=price(market?.price);
+  const at=quoteReading?.at??market?.signalObservedAt??market?.receivedAt;
+  const latest=price(quoteReading?.price??market?.price);
   const useLatest=latest!==null&&(!cached?.at||!at||at>=cached.at);
   const quote=useLatest?latest:cached?.quote??null,observedAt=useLatest?at:cached?.at;
   const levels=scan?.levels??{};
@@ -36,7 +36,7 @@
     rows.push({key,label,value});last=value;
    }
   }else if(cached?.plan){rows=cached.plan.rows;planSide=cached.plan.side;}
-  const stale=!current,retained=scan?.visualMode==='RETAINED'||!current||!valid;
+  const stale=quoteReading?!quoteReading.live:!current,retained=scan?.visualMode==='RETAINED'||!current||!valid;
   const label=retained?'Pelan terakhir '+(planSide??'')+' · rujukan sahaja, tunggu setup baharu.':'';
   if(!rows.length)return {symbol,tf,stale,quote,at:observedAt,retained:false,plan:null,message:quote?'Menunggu pelan harga Pine untuk timeframe ini.':'Harga Pine belum tersedia.'};
   const sign=planSide==='BUY'?1:-1,first=rows[0].value,last=rows.at(-1).value;
@@ -213,3 +213,4 @@
  }
  return {mount,snapshot};
 });
+

@@ -4,19 +4,20 @@ const MarketRetention=require('./market-retention');
 
 // Subscribers often receive the same Pine snapshot in the same event-loop turn.
 const framesByBus=new WeakMap();
-function chartSnapshot(symbol,markets,timeframes){
+const validTime=(m,now)=>[m.signalObservedAt??m.receivedAt,m.receivedAt].every(at=>Number.isFinite(Number(at))&&Number(at)>0&&Number(at)<=now+5000);
+function chartSnapshot(symbol,markets,timeframes,now=Date.now()){
  const views=timeframes.flatMap(timeframe=>{
-  const market=markets.filter(m=>m.symbol===symbol&&Number(m.timeframe)===timeframe&&
+  const market=markets.filter(m=>m.symbol===symbol&&validTime(m,now)&&Number(m.timeframe)===timeframe&&
    (timeframe!==3||m.strategyNormal?.sop?.nativeM3===true))
    .sort((a,b)=>(b.signalObservedAt||b.receivedAt)-(a.signalObservedAt||a.receivedAt)||b.receivedAt-a.receivedAt)[0];
-  return market?[{timeframe:market.timeframe,status:'LIVE',market}]:[];
+  return market?[{timeframe:market.timeframe,status:now-Number(market.receivedAt)<=60000?'LIVE':'STALE',market}]:[];
  });
  return {ok:true,symbol,views};
 }
 function signalSnapshot(symbol,markets,timeframes,now=Date.now()){
  const {entryDecision}=require('./trading-cockpit-model');
  const eligible=markets.filter(m=>m.feedChannel!=='DASHBOARD');
- const {views}=chartSnapshot(symbol,eligible,timeframes);
+ const {views}=chartSnapshot(symbol,eligible,timeframes,now);
  const signals=views.flatMap(view=>{
   const market=view.market,receivedAt=Number(market.receivedAt),observedAt=Number(market.signalObservedAt);
   if(!Number.isFinite(receivedAt)||receivedAt>now+5000||now-receivedAt>30000)return [];
@@ -30,18 +31,25 @@ function signalSnapshot(symbol,markets,timeframes,now=Date.now()){
  });
  return {ok:true,symbol,signals};
 }
-function marketFrame(bus,symbol,scalpingTf,timeframes,markets,now,chartOnly,signalOnly){
+const confirmed=m=>m.confirmed!==false&&(m.confirmed===true||m.feedMode==='BAR-CLOSE');
+function liveSnapshot(symbol,markets,timeframes,now=Date.now()){
+ return {...chartSnapshot(symbol,markets,timeframes,now),
+  confirmedViews:chartSnapshot(symbol,markets.filter(confirmed),timeframes,now).views,
+  signals:signalSnapshot(symbol,markets,timeframes,now).signals};
+}
+function marketFrame(bus,symbol,scalpingTf,timeframes,markets,now,live,chartOnly,signalOnly){
  let frames=framesByBus.get(bus);
  if(!frames){
   frames=new Map();
   framesByBus.set(bus,frames);
   setImmediate(()=>framesByBus.delete(bus));
  }
- const key=JSON.stringify([symbol,scalpingTf,timeframes,chartOnly,signalOnly]);
+ const key=JSON.stringify([symbol,scalpingTf,timeframes,live,chartOnly,signalOnly]);
  const cached=frames.get(key);
  if(cached?.now===now&&markets.length===cached.markets.length&&markets.every((market,index)=>market===cached.markets[index]))
   return cached.frame;
- const data=signalOnly?signalSnapshot(symbol,markets,timeframes,now()):chartOnly?chartSnapshot(symbol,markets,timeframes):
+ const data=live?liveSnapshot(symbol,markets,timeframes,now()):
+  signalOnly?signalSnapshot(symbol,markets,timeframes,now()):chartOnly?chartSnapshot(symbol,markets,timeframes,now()):
   dualAnalysis(markets,symbol,now(),scalpingTf,timeframes);
  const frame='event: timeframes\ndata: '+JSON.stringify(data)+'\n\n';
  frames.set(key,{markets,now,frame});
@@ -49,22 +57,26 @@ function marketFrame(bus,symbol,scalpingTf,timeframes,markets,now,chartOnly,sign
 }
 // Market events push directly to connected analysis clients. Keepalive comments
 // never refresh observedAt or make an old chart snapshot appear live.
-function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpingTf=1,timeframes=[scalpingTf,15],chartOnly=false,signalOnly=false}){
+function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpingTf=1,timeframes=[scalpingTf,15],live=false,chartOnly=false,signalOnly=false}){
  const markets=new Map();let closed=false,pending=null,dirty=false,blocked=false;
  const accepts=m=>{
   const tf=String(m?.timeframe);
-  return m?.symbol===symbol&&(!signalOnly||m.feedChannel!=='DASHBOARD')&&(timeframes.includes(Number(tf))&&(tf!=='3'||m.strategyNormal?.sop?.nativeM3===true));
+  return m?.symbol===symbol&&(!live||validTime(m,now()))&&(!signalOnly||m.feedChannel!=='DASHBOARD')&&(timeframes.includes(Number(tf))&&(tf!=='3'||m.strategyNormal?.sop?.nativeM3===true));
  };
  function update(items){
   let changed=false;
   for(const m of items||[]){
    if(!accepts(m))continue;
    const tf=String(m.timeframe);
-   const old=markets.get(tf);
-   if(m===old)continue;
-   if(old&&Number(m.receivedAt)<Number(old.receivedAt))continue;
-   if(old&&Number(m.signalObservedAt)>0&&Number(old.signalObservedAt)>0&&Number(m.signalObservedAt)<Number(old.signalObservedAt))continue;
-   markets.set(tf,m);changed=true;
+   const key=live?tf+'|'+(m.feedChannel==='DASHBOARD'?'chart':'execution'):tf;
+   const keys=live&&confirmed(m)?[key,tf+'|closed']:[key];
+   for(const slot of keys){
+    const old=markets.get(slot);
+    if(m===old)continue;
+    if(old&&Number(m.receivedAt)<Number(old.receivedAt))continue;
+    if(old&&Number(m.signalObservedAt)>0&&Number(old.signalObservedAt)>0&&Number(m.signalObservedAt)<Number(old.signalObservedAt))continue;
+    markets.set(slot,m);changed=true;
+   }
   }
   return changed;
  }
@@ -80,8 +92,8 @@ function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpi
    pending=null;
    if(closed||blocked)return;
    dirty=false;
-   const inputs=timeframes.map(tf=>markets.get(String(tf))).filter(Boolean);
-   write(marketFrame(bus,symbol,scalpingTf,timeframes,inputs,now,chartOnly,signalOnly));
+   const inputs=live?[...new Set(markets.values())]:timeframes.map(tf=>markets.get(String(tf))).filter(Boolean);
+   write(marketFrame(bus,symbol,scalpingTf,timeframes,inputs,now,live,chartOnly,signalOnly));
   });
  }
  function drain(){blocked=false;if(dirty)send();}
@@ -99,5 +111,5 @@ function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpi
  Promise.resolve().then(fetchMarkets).then(items=>{if(closed)return;update(items);send();}).catch(()=>{write('event: unavailable\ndata: {}\n\n');});
  return {close};
 }
-module.exports={openAnalysisStream,chartSnapshot,signalSnapshot};
+module.exports={openAnalysisStream,chartSnapshot,signalSnapshot,liveSnapshot};
 
