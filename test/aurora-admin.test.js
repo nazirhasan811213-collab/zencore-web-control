@@ -66,7 +66,7 @@ test('radar classifies five market states and distinguishes missing or stale dat
  assert.equal(r(t('BUY','BUY','SELL','SELL','BUY'),1).label,'LIBAS SELL');
  assert.equal(r(t('SELL','SELL','BUY','BUY','SELL'),1).label,'LIBAS BUY');
  assert.equal(r(t('SELL','BUY','SELL','SELL','BUY'),1).label,'LIBAS SELL');
- assert.equal(r(t('BUY','SELL','BUY','SELL','BUY'),1).label,'NEUTRAL');
+ assert.equal(r(t('BUY','SELL','BUY','SELL','BUY'),1).label,'ARAH BELUM JELAS');
  assert.equal(r(t('BUY',null,'SELL','SELL','BUY'),1).status,'DATA BELUM LENGKAP');
  assert.equal(r(t(null,null,null,null,null),1).label,'TUNGGU DATA');
  const old=t('BUY','BUY','SELL','SELL','BUY');old.rows[1].fresh=false;assert.equal(r(old,1).status,'DATA TERAKHIR');assert.equal(r(old,1).shade,'wait');
@@ -128,18 +128,23 @@ test('setup summary explains why a trader is waiting and when to review',()=>{
  const x=make(),result=evaluate(x,core),risk={risk:'TERKAWAL'};
  x.scan={steps:['pass','pass','wait']};
  const pending=setupSummary({...x,entryReady:false},result,risk);
- assert.equal(pending.label,'NEUTRAL');
- assert.match(pending.reason,/SOP belum lulus/);
- assert.equal(pending.action,'Pantau setup ini. Entry belum sedia.');
- assert.equal(pending.review,'Bila kad bertukar kepada STRONG, semak paras entry dan SL.');
+ assert.equal(pending.label,'CALON BUY · BELUM SAH');
+ assert.equal(pending.reason,'Syarat entry belum lengkap.');
+ assert.equal(pending.action,'Pantau harga, tahan dulu entry.');
+ assert.equal(pending.review,'Semak bila kad papar setup BUY atau SELL sah.');
  assert.equal(setupSummary({...x,current:false},result,risk).label,'TUNGGU DATA');
- assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'WEAK');
- assert.equal(setupSummary(x,result,risk).label,'STRONG');
- assert.match(setupSummary({...x,visual:{mode:'RETAINED'}},result,risk).action,/setup aktif/i);
+ assert.equal(setupSummary(x,result,{risk:'TINGGI'}).label,'JANGAN ENTRY · RISIKO TINGGI');
+ assert.equal(setupSummary(x,result,risk).label,'SETUP BUY SAH');
+ assert.equal(setupSummary(x,{...result,side:'SELL'},risk).label,'SETUP SELL SAH');
+ assert.equal(setupSummary({...x,entryReady:false},{...result,side:'SELL'},risk).label,'CALON SELL · BELUM SAH');
+ assert.equal(setupSummary({...x,entryReady:false,reference:true},result,risk).label,'ENTRY BELUM SAH');
+ assert.equal(setupSummary({...x,visual:{mode:'RETAINED'}},result,risk).label,'TIADA SETUP AKTIF');
  const unknown={...result,unknown:1,votes:result.votes.map((v,i)=>i===1?null:v)};
  assert.deepEqual(setupSummary(x,unknown,risk).details,['HEMA TF3']);
  const {auroraText}=require('../zencore-language');
- assert.equal(auroraText(pending.reason,'en'),'SOLID detected. Entry conditions are pending.');
+ assert.equal(auroraText(pending.label,'en'),'POTENTIAL BUY · NOT CONFIRMED');
+ assert.equal(auroraText('SETUP SELL SAH','en'),'CONFIRMED SELL SETUP');
+ assert.equal(auroraText('ARAH BELUM JELAS · DATA TERAKHIR','en'),'NO CLEAR DIRECTION · LAST DATA');
 });
 
 test('live Pine stream keeps latest chart, confirmed trend and authorized signal independent',async()=>{

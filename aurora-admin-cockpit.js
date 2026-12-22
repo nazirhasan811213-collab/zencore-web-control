@@ -440,7 +440,7 @@
    let hasIndicators=false;
    const stableForecast=stable?Live.scanner(stableView,{live:false,showSnapshot:true}).readings.forecast:scan.readings.forecast;
    for(const [key,value] of Object.entries({...scan.readings,forecast:stableForecast})){
-    hasIndicators=metric(fields[key],value)||hasIndicators;
+    hasIndicators=metric(fields[key],typeof value==='string'?value.replace(/^NEUTRAL\b/i,'ARAH BELUM JELAS'):value)||hasIndicators;
     fields[key].dataset.direction=value==='BUY'||value==='SELL'?value:'';
    }
    fields.indicatorEmpty.hidden=hasIndicators;
