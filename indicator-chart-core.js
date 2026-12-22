@@ -51,19 +51,27 @@ function rememberPlan(previous,p,now=Date.now()){
  const overlay=p.chartOverlay;
  const valid=overlay&&['SOP','CANDIDATE'].includes(overlay.mode)&&['BUY','SELL'].includes(overlay.side)&&
   ['entry','sl','tp1','tp2','tp3','tp4','tp5'].every(k=>finite(overlay.plan?.[k])&&overlay.plan[k]>0);
- if(valid)return {overlay,observedAt:at,stateAt:at,stateMode:overlay.mode};
+ if(valid){
+  if(overlay.mode==='CANDIDATE'&&previous?.overlay?.mode==='SOP')
+   return {...previous,stateAt:at,stateMode:'CANDIDATE'};
+  return {overlay,observedAt:at,stateAt:at,stateMode:overlay.mode};
+ }
  return {overlay:previous?.overlay??null,observedAt:previous?.observedAt??null,stateAt:at,stateMode:'NONE'};
 }
 function mergePlanState(previous,incoming){
  if(!incoming||!finite(incoming.stateAt))return previous??null;
- if(!previous||incoming.stateAt>=previous.stateAt){
-  return !incoming.overlay&&previous?.overlay?{...incoming,overlay:previous.overlay,observedAt:previous.observedAt}:incoming;
- }
- return !previous.overlay&&incoming.overlay?{...previous,overlay:incoming.overlay,observedAt:incoming.observedAt}:previous;
+ if(!previous)return incoming;
+ const [latest,earlier]=incoming.stateAt>=previous.stateAt?[incoming,previous]:[previous,incoming];
+ // The most recent observation controls freshness. A candidate cannot replace an SOP plan.
+ if(earlier.overlay?.mode==='SOP'&&latest.overlay?.mode!=='SOP')
+  return {...latest,overlay:earlier.overlay,observedAt:earlier.observedAt};
+ if(latest.overlay?.mode==='SOP'&&earlier.overlay?.mode==='SOP'&&earlier.observedAt>latest.observedAt)
+  return {...latest,overlay:earlier.overlay,observedAt:earlier.observedAt};
+ return !latest.overlay&&earlier.overlay?{...latest,overlay:earlier.overlay,observedAt:earlier.observedAt}:latest;
 }
 function displayPlan(state,now=Date.now()){
  if(!state?.overlay)return null;
- return {...state.overlay,observedAt:state.observedAt,retained:state.stateMode==='NONE'||now-state.stateAt>25000||now-state.stateAt< -5000};
+ return {...state.overlay,observedAt:state.observedAt,retained:state.stateMode!==state.overlay.mode||now-state.stateAt>25000||now-state.stateAt< -5000};
 }
 function planOverlay(m){
  const actual=explicitZone(m);if(actual!==undefined)return actual;

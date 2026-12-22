@@ -169,7 +169,7 @@
     if(preview)ctx.setLineDash([5,4]);
     line(startX(overlay.startedAt),yy,labelX,yy,color,preview?1:1.5);
     ctx.setLineDash([]);
-    const label=overlay.retained?(key==='entry'?'TERAKHIR '+side:'LAMA '+key.toUpperCase()):key==='entry'?(preview?'CALON '+side+' (BUKAN ENTRY)':(overlay.entryLabel||'ENTRY ')+side):(preview?'CALON ':'')+key.toUpperCase()+(overlay.mode==='SOP'?' SOP':'');
+    const label=overlay.retained?(key==='entry'?(overlay.mode==='SOP'?'ENTRY SOP TERAKHIR ':'CALON TERAKHIR ')+side:'LAMA '+key.toUpperCase()):key==='entry'?(preview?'CALON '+side+' (BUKAN ENTRY)':(overlay.entryLabel||'ENTRY ')+side):(preview?'CALON ':'')+key.toUpperCase()+(overlay.mode==='SOP'?' SOP':'');
     tags.push({label:label+' '+fmt(plan[key]),yy,color,ink:'#131719'});
    }
    tags.sort((a,b)=>a.yy-b.yy);

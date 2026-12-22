@@ -40,7 +40,7 @@ test('Aurora removes fusion panel and still renders remaining market data',()=>{
 
 test('market trend is independent of expired setup and uses real directional readings',()=>{const {marketTrend}=require('../aurora-admin'),x=make();x.v.market.symbol='XAUUSD';x.v.market.signalObservedAt=now-1000;x.other.market.symbol='XAUUSD';x.other.market.signalObservedAt=now-30000;x.v.market.waveTrend1=0;x.v.market.momentum='Bearish';x.visual={mode:'RETAINED',levels:{side:'SELL'}};x.stableView.directionalStrength.conditions.bias=null;const r=marketTrend(x,core);assert.equal(r.title,'HEMA BUY');assert.equal(r.notes,'HEMA BUY · WaveTrend SELL');assert.equal(r.buy,4);assert.equal(r.sell,2);assert.equal(r.unknown,0);x.other.market.symbol='BTCUSD';assert.equal(marketTrend(x,core).unknown,1);x.v.market.signalObservedAt=now+60000;assert.equal(marketTrend(x,core).unknown,6);});
 
-test('Trend Check survives missing selected TF, consumes pushed feed, retains genuine input only',()=>{const {marketTrend}=require('../aurora-admin'),x=make();x.symbol='XAUUSD';x.v.market.symbol=x.symbol;x.v.market.signalObservedAt=now-1000;x.other.market.symbol=x.symbol;x.other.market.signalObservedAt=now-2000;x.other.timeframe=3;x.other.market.waveTrend1=4;x.other.market.waveTrend2=1;x.other.market.momentum='Bullish';x.other.market.strategyNormal={sop:{forecast:'BULLISH',advisor:{mtfOverall:'Strong Bull'}}};const full=marketTrend(x,core);assert.equal(full.unknown,0);const fallback=marketTrend({...x,v:{timeframe:1},trendViews:[x.other]},core);assert.equal(fallback.unknown,1);assert.equal(fallback.rows[2].tf,3);const remembered=marketTrend({...x,v:{timeframe:1},other:null,previousRows:full.rows},core);assert.equal(remembered.unknown,0);assert.ok(remembered.rows.every(r=>!r.fresh));const pushed=marketTrend({...x,v:{timeframe:1},trendViews:[{...x.v,timeframe:1}]},core);assert.equal(pushed.unknown,0);});
+test('Trend Check survives missing selected TF, consumes pushed feed, retains genuine input only',()=>{const {marketTrend}=require('../aurora-admin'),x=make();x.symbol='XAUUSD';x.v.market.symbol=x.symbol;x.v.market.signalObservedAt=now-1000;x.other.market.symbol=x.symbol;x.other.market.signalObservedAt=now-2000;x.other.timeframe=3;x.other.market.waveTrend1=4;x.other.market.waveTrend2=1;x.other.market.momentum='Bullish';x.other.market.strategyNormal={sop:{forecast:'BULLISH',advisor:{mtfOverall:'Strong Bull'}}};const full=marketTrend(x,core);assert.equal(full.unknown,0);const fallback=marketTrend({...x,v:{timeframe:1},trendViews:[x.other]},core);assert.equal(fallback.unknown,2);assert.equal(fallback.rows[2].tf,3);const remembered=marketTrend({...x,v:{timeframe:1},other:null,previousRows:full.rows},core);assert.equal(remembered.unknown,0);assert.ok(remembered.rows.every(r=>!r.fresh));const pushed=marketTrend({...x,v:{timeframe:1},trendViews:[{...x.v,timeframe:1}]},core);assert.equal(pushed.unknown,0);});
 
 test('trend outlook separates present HEMA from future forecast and warns against momentum',()=>{
  const {marketTrend,trendOutlook}=require('../aurora-admin'),x=make();x.symbol='XAUUSD';x.v.fresh=true;x.v.market.symbol=x.symbol;x.v.market.signalObservedAt=now-1000;x.other.market.symbol=x.symbol;x.other.market.signalObservedAt=now-2000;
@@ -66,9 +66,11 @@ test('radar classifies five market states and distinguishes missing or stale dat
  assert.equal(r(t('BUY','BUY','SELL','SELL','BUY'),1).label,'LIBAS SELL');
  assert.equal(r(t('SELL','SELL','BUY','BUY','SELL'),1).label,'LIBAS BUY');
  assert.equal(r(t('SELL','BUY','SELL','SELL','BUY'),1).label,'LIBAS SELL');
- assert.equal(r(t('BUY','SELL','BUY','SELL','BUY'),1).label,'ARAH BELUM JELAS');
+ assert.equal(r(t('BUY','SELL','BUY','SELL','BUY'),1).label,'BUY DAN SELL BERCAMPUR');
  assert.equal(r(t('BUY',null,'SELL','SELL','BUY'),1).status,'DATA BELUM LENGKAP');
- assert.equal(r(t(null,null,null,null,null),1).label,'TUNGGU DATA');
+ assert.equal(r(t(null,null,null,null,null),1).label,'MENUNGGU BACAAN PERTAMA');
+ assert.equal(r(t('BUY',null,null,null,null),1).label,'CENDERUNG BUY');
+ assert.equal(r(t('NEUTRAL',null,null,null,null),1).label,'PASARAN MENDATAR');
  const old=t('BUY','BUY','SELL','SELL','BUY');old.rows[1].fresh=false;assert.equal(r(old,1).status,'DATA TERAKHIR');assert.equal(r(old,1).shade,'wait');
  assert.equal(r(t('BUY','BUY','BUY','BUY','BUY'),3).live,false);
 });
@@ -242,4 +244,51 @@ test('target progress remains visible while strength and entry status are assess
  assert.equal(live.planProgress(visual,3616.20),null);
  const {auroraText}=require('../zencore-language');
  assert.equal(auroraText('BUY · HARGA DAH CAPAI TP3','en'),'BUY · PRICE REACHED TP3');
+});
+
+test('Trend Check keeps its last genuine direction and forecast through a feed gap',()=>{
+ const {updateTrend}=require('../aurora-admin');
+ const values={},card={querySelector(selector){return {dataset:{},classList:{toggle(){}},set textContent(text){values[selector]=text;}};}};
+ const base=Math.floor(now/180000)*180000;
+ const view=(tf,side,at)=>{
+  const sign=side==='BUY'?1:-1;
+  return {timeframe:tf,fresh:true,status:'LIVE',market:{symbol:'XAUUSD',confirmed:true,time:at-tf*60000,signalObservedAt:at,
+   hemaFast:100+sign,hemaSlow:100,waveTrend1:sign,waveTrend2:0,momentum:side,
+   strategyNormal:{sop:{forecast:side,advisor:{mtfOverall:side,dashboard:{next3Bars:side}}}}}};
+ };
+ const read=(t,v,other)=>updateTrend({symbol:'XAUUSD',tf:3,now:t,card,v,other,trendViews:[]},{...core,displayFresh:(view,at)=>view?.fresh&&at-view.market.signalObservedAt<=25000});
+ const get=k=>values['[data-aurora="'+k+'"]'];
+ read(base,view(3,'BUY',base),view(1,'SELL',base));
+ assert.equal(get('radarPhase'),'TREND BUY');
+ assert.equal(get('futureDirection'),'CENDERUNG NAIK');
+ read(base+720000,null,null);
+ assert.equal(get('radarPhase'),'TREND BUY');
+ assert.equal(get('trendState'),'DATA TERAKHIR');
+ assert.equal(get('futureDirection'),'CENDERUNG NAIK');
+ assert.equal(get('futureState'),'DATA TERAKHIR');
+ assert.match(get('futureStamp'),/MYT/);
+ read(base+900000,view(3,'SELL',base+900000),view(1,'SELL',base+900000));
+ assert.equal(get('radarPhase'),'TREND SELL');
+ assert.equal(get('futureDirection'),'CENDERUNG TURUN');
+});
+
+test('a new Pine candidate leaves the last verified SOP entry and targets in the chart',()=>{
+ const {rememberPlan,mergePlanState,displayPlan}=require('../indicator-chart-core');
+ const sop={mode:'SOP',side:'BUY',plan:{entry:3616.195,sl:3613.195,tp1:3617.695,tp2:3619.195,tp3:3620.695,tp4:3622.195,tp5:3624.195}};
+ const calon={mode:'CANDIDATE',side:'SELL',plan:{entry:3613.470,sl:3616.470,tp1:3611.970,tp2:3610.470,tp3:3608.970,tp4:3607.470,tp5:3605.470}};
+ const point=(chartOverlay,overlayObservedAt)=>({chartOverlay,overlayObservedAt});
+ const lastSop=rememberPlan(null,point(sop,now-2000),now);
+ const candidate=rememberPlan(null,point(calon,now-1000),now);
+ assert.equal(displayPlan(candidate,now).mode,'CANDIDATE');
+ for(const combined of [rememberPlan(lastSop,point(calon,now-1000),now),mergePlanState(lastSop,candidate),mergePlanState(candidate,lastSop)]){
+  const shown=displayPlan(combined,now);
+  assert.equal(shown.side,'BUY');
+  assert.deepEqual(shown.plan,sop.plan);
+  assert.equal(shown.retained,true);
+  assert.equal(shown.observedAt,now-2000);
+  const verified=rememberPlan(combined,point({...calon,mode:'SOP'},now),now);
+  assert.equal(displayPlan(verified,now).side,'SELL');
+  assert.equal(displayPlan(verified,now).retained,false);
+  assert.deepEqual(displayPlan(mergePlanState(verified,candidate),now).plan,calon.plan);
+ }
 });
