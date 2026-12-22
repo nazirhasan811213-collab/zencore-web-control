@@ -44,7 +44,7 @@
    // TF5 retains a genuine partial current bucket even if SSE is interrupted.
    const candles=derived?Core.aggregateM1(points,tf,symbol,Date.now()):points;
    const data=candles.slice(-visible),last=data.at(-1);
-   const retained=Core.displayPlan(planState),overlay=layers.plan?(retained??(!planState?Core.chartOverlay(market,points):null)):null,plan=overlay?.plan??{},side=overlay?.side;
+   const display=Core.chartDisplay(planState,market,points),overlay=layers.plan?display.overlay:null,plan=overlay?.plan??{},side=overlay?.side;
    empty.hidden=!!last||Object.keys(plan).length>0;
    const observed=last?.observedAt||0,age=Date.now()-observed;
    // Freshness is derived from the actual latest accepted Pine candle, whether
@@ -54,8 +54,13 @@
    note.textContent=(loadFailed?'Sejarah belum tersedia; paparan daripada feed yang diterima. ':'Sejarah sejak server bermula · maksimum 5 jam. ')+(last?'Candle: '+data.length+' · '+clock(last.time)+' MYT. ':'')+'Pelan indikator, bukan pengesahan order MT5.';
    if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada gabungan candle M1. Warna dan indikator ikut candle Pine M1 terakhir dalam blok.';
    if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT · '+Math.max(0,Math.floor(age/1000))+'s lalu.';
-   if(overlay?.retained)note.textContent+=' · PELAN TERAKHIR '+side+(document.body?.classList.contains('aurora-admin')?' · Tunggu setup baharu; bukan entry aktif.':' · rujukan sahaja, bukan entry aktif.');
-   else if(overlay?.mode==='CANDIDATE')note.textContent+=' · CALON SETUP: belum layak entry.';
+   if(layers.plan){
+    if(overlay?.mode==='CANDIDATE')note.textContent+=' · '+(overlay.retained?'CALON TERAKHIR ':'CALON ')+side+' · SOP belum sah.';
+    else if(!overlay&&display.direction)note.textContent+=' · HEMA '+display.direction+' · Tunggu pelan SOP.';
+    if(display.previous?.plan?.entry)note.textContent+=' · Pelan '+display.previous.side+' terakhir '+fmt(display.previous.plan.entry)+
+     (display.ended?(display.stopped?' · Harga lepas SL.':' · Harga capai TP5.'):' · Rujukan.');
+    else if(overlay?.retained&&overlay.mode==='SOP')note.textContent+=' · PELAN TERAKHIR '+side+' · Tunggu setup baharu; bukan entry aktif.';
+   }
    const levels=Object.keys(plan);
    if(!last&&!levels.length){readout.textContent='O —  H —  L —  C —';return;}
    const values=data.flatMap(p=>[p.low,p.high,...(layers.hema?[p.hema20,p.hema40]:[]),...(layers.basis?[p.basis]:[])]).filter(Number.isFinite);

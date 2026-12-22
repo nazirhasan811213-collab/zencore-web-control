@@ -47,10 +47,16 @@ function chartOverlay(m,points,now=Date.now()){
 function rememberPlan(previous,p,now=Date.now()){
  if(!p||!Object.hasOwn(p,'chartOverlay')||!finite(p.overlayObservedAt)||p.overlayObservedAt<=0||p.overlayObservedAt>now+5000)return previous??null;
  const at=p.overlayObservedAt;
- if(previous&&at<previous.stateAt)return previous;
  const overlay=p.chartOverlay;
  const valid=overlay&&['SOP','CANDIDATE'].includes(overlay.mode)&&['BUY','SELL'].includes(overlay.side)&&
-  ['entry','sl','tp1','tp2','tp3','tp4','tp5'].every(k=>finite(overlay.plan?.[k])&&overlay.plan[k]>0);
+  (overlay.nativeFeed?['entry','sl','tp1','tp2','tp3']:['entry','sl','tp1','tp2','tp3','tp4','tp5']).every(k=>finite(overlay.plan?.[k])&&overlay.plan[k]>0);
+ if(previous&&at<previous.stateAt){
+  // A late execution feed may bring a newer verified plan than the one saved
+  // before the dashboard feed published its current candidate or NONE.
+  if(valid&&overlay.mode==='SOP'&&(previous.overlay?.mode!=='SOP'||at>previous.observedAt))
+   return {...previous,overlay,observedAt:at};
+  return previous;
+ }
  if(valid){
   if(overlay.mode==='CANDIDATE'&&previous?.overlay?.mode==='SOP')
    return {...previous,stateAt:at,stateMode:'CANDIDATE'};
@@ -72,6 +78,44 @@ function mergePlanState(previous,incoming){
 function displayPlan(state,now=Date.now()){
  if(!state?.overlay)return null;
  return {...state.overlay,observedAt:state.observedAt,retained:state.stateMode!==state.overlay.mode||now-state.stateAt>25000||now-state.stateAt< -5000};
+}
+// The chart can show an explicit Pine candidate without replacing the saved SOP plan.
+function chartDisplay(state,market,points,now=Date.now()){
+ const retained=displayPlan(state,now),last=points.at(-1);
+ const at=Number(market?.signalObservedAt)||0;
+ const fresh=time=>time>0&&now-time>=-5000&&now-time<=25000;
+ const marketFresh=fresh(at),lastFresh=fresh(last?.observedAt);
+ const latest=marketFresh&&(!lastFresh||at>=last.observedAt)?market:lastFresh?last:null;
+ const fast=latest?.hema20??latest?.hemaFast,slow=latest?.hema40??latest?.hemaSlow;
+ const direction=finite(fast)&&finite(slow)&&fast!==slow?(fast>slow?'BUY':'SELL'):null;
+ const recent=points.filter(p=>fresh(p.overlayObservedAt));
+ const current=marketFresh||lastFresh?chartOverlay(marketFresh?market:null,recent,now):null;
+ const candidate=current?.mode==='CANDIDATE'?current:null;
+ const plan=retained?.plan,sign=retained?.side==='BUY'?1:-1;
+ const eligible=retained?.retained&&retained.mode==='SOP';
+ const marks=eligible?points.filter(p=>p.observedAt>=retained.observedAt).map(p=>p.close):[];
+ if(eligible&&at>=retained.observedAt&&finite(market?.price))marks.push(market.price);
+ const stopped=eligible&&finite(plan?.sl)&&marks.some(price=>sign*(price-plan.sl)<=0);
+ const completed=eligible&&finite(plan?.tp5)&&marks.some(price=>sign*(price-plan.tp5)>=0);
+ const ended=stopped||completed;
+ const showCandidate=candidate&&(!retained||retained.mode!=='SOP'||retained.retained&&(ended||candidate.side!==retained.side));
+ const overlay=showCandidate?{...candidate,retained:false}:ended?null:retained??(!state?chartOverlay(market,points,now):null);
+ return {overlay,direction,previous:ended||showCandidate&&retained?.mode==='SOP'?retained:null,ended,stopped};
+}
+function nativeFeedPlan(m){
+ const meta=m?.setupMeta,side=meta?.solidSide;
+ if(meta?.entryPolicyVersion!=='PINE_NATIVE_SOLID_ENTRY_V7'||m.tradeActive!==true||!['BUY','SELL'].includes(side)||
+  m.tradeIsBuy!==(side==='BUY')||!(meta.completedAt>0&&meta.completedAt<=m.signalObservedAt)||
+  ['CLOSED','IDLE'].includes(m.positionExitStage))return null;
+ const entry=m.normal3Entry??m.entry,sl=m.initialSl??m.sl,sign=side==='BUY'?1:-1;
+ const {tp1,tp2,tp3}=m;
+ if(![entry,sl,tp1,tp2,tp3].every(v=>finite(v)&&v>0)||
+  ![entry-sl,tp1-entry,tp2-tp1,tp3-tp2].every(v=>sign*v>0))return null;
+ const plan={entry,sl,tp1,tp2,tp3};
+ const {tp4,tp5}=meta.chartVisual??{};
+ if(finite(tp4)&&finite(tp5)&&tp4>0&&tp5>0&&sign*(tp4-tp3)>0&&sign*(tp5-tp4)>0)Object.assign(plan,{tp4,tp5});
+ return {mode:'SOP',nativeFeed:true,side,plan,startedAt:meta.completedAt,entryLabel:'ENTRY SOP ',
+  solid:finite(meta.sourceEntry)?meta.sourceEntry:null,solidStartedAt:meta.sourceSetupAt??null};
 }
 function planOverlay(m){
  const actual=explicitZone(m);if(actual!==undefined)return actual;
@@ -124,7 +168,8 @@ function point(m){
  const solidAt=native?pulse.time:signal?.present?signal.triggeredAt:s.triggerAt;
  const side=native?pulse.side:signal?.present?signal.side:m.strategyNormal?.solid?m.strategyNormal.side:null;
  const marker=['BUY','SELL'].includes(side)&&finite(solidAt)&&solidAt>=time&&solidAt<time+Number(tf)*60000;
- const overlay=explicitZone(m);
+ const explicit=explicitZone(m);
+ const overlay=explicit===undefined?nativeFeedPlan(m)??undefined:explicit;
  return {time,symbol:m.symbol,timeframe:tf,open:m.open,high:m.high,low:m.low,close:m.close,
    hema20:finite(m.hema20)?m.hema20:finite(h.fast)?h.fast:null,
    hema40:finite(m.hema40)?m.hema40:finite(h.slow)?h.slow:null,
@@ -195,5 +240,5 @@ function aggregateM1(points,tf,symbol,liveAt=null){
  }
  return result;
 }
-return {MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,chartOverlay,rememberPlan,mergePlanState,displayPlan,candleColor,chartAnnotations};
+return {MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,chartOverlay,rememberPlan,mergePlanState,displayPlan,chartDisplay,candleColor,chartAnnotations};
 });

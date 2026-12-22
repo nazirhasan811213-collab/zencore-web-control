@@ -292,3 +292,40 @@ test('a new Pine candidate leaves the last verified SOP entry and targets in the
   assert.deepEqual(displayPlan(mergePlanState(verified,candidate),now).plan,calon.plan);
  }
 });
+
+test('chart shows current Pine SELL, retaining the previous BUY solely as history after its SL',()=>{
+ const C=require('../indicator-chart-core');
+ const buy={mode:'SOP',side:'BUY',plan:{entry:3616.195,sl:3613.195,tp1:3617.695,tp2:3619.195,tp3:3620.695,tp4:3622.195,tp5:3624.195}};
+ const sell={mode:'CANDIDATE',side:'SELL',plan:{entry:3612.690,sl:3615.690,tp1:3611.190,tp2:3609.690,tp3:3608.190,tp4:3606.690,tp5:3604.690}};
+ const old=C.rememberPlan(null,{overlayObservedAt:now-30000,chartOverlay:buy},now);
+ const state=C.rememberPlan(old,{overlayObservedAt:now,chartOverlay:null},now);
+ const p={close:3603.585,observedAt:now,hema20:3606,hema40:3608,overlayObservedAt:now,chartOverlay:null};
+ let display=C.chartDisplay(state,null,[p],now);
+ assert.equal(display.overlay,null);
+ assert.equal(display.direction,'SELL');
+ assert.equal(display.previous.plan.entry,buy.plan.entry);
+ assert.equal(C.chartDisplay(state,null,[p],now+26000).overlay,null);
+ display=C.chartDisplay(state,null,[{...p,chartOverlay:sell,close:3611.065}],now);
+ assert.equal(display.overlay.mode,'CANDIDATE');
+ assert.deepEqual(display.overlay.plan,sell.plan);
+ const verified={...sell,mode:'SOP'};
+ const late=C.rememberPlan(state,{overlayObservedAt:now-500,chartOverlay:verified},now);
+ assert.equal(late.stateAt,now);
+ assert.equal(C.displayPlan(late,now).side,'SELL');
+ assert.equal(C.displayPlan(late,now).retained,true);
+ assert.equal(C.displayPlan(C.rememberPlan(late,{overlayObservedAt:now+100,chartOverlay:verified},now),now).retained,false);
+});
+
+test('accepted active native Pine feed provides exact SOP levels when ChartSync is absent',()=>{
+ const C=require('../indicator-chart-core');
+ const market={symbol:'XAUUSD',timeframe:'1',time:now-60000,signalObservedAt:now,open:3612.64,high:3612.64,low:3610.955,close:3611.065,
+  entry:3612.690,initialSl:3615.690,tp1:3611.190,tp2:3609.690,tp3:3608.190,tradeActive:true,tradeIsBuy:false,
+  setupMeta:{entryPolicyVersion:'PINE_NATIVE_SOLID_ENTRY_V7',completedAt:now-20000,solidSide:'SELL',chartVisual:{tp4:3606.690,tp5:3604.690}}};
+ const chart=C.displayPlan(C.rememberPlan(null,C.point(market),now),now);
+ assert.equal(chart.mode,'SOP');
+ assert.equal(chart.side,'SELL');
+ assert.deepEqual(chart.plan,{entry:3612.690,sl:3615.690,tp1:3611.190,tp2:3609.690,tp3:3608.190,tp4:3606.690,tp5:3604.690});
+ assert.equal(C.point({...market,tradeActive:false}).chartOverlay,undefined);
+ assert.equal(C.point({...market,setupMeta:{...market.setupMeta,chartVisual:{zonePlan:{version:'ZC_CHART_ZONE_V1',mode:'NONE'}}}}).chartOverlay,null);
+ assert.equal(C.point({...market,setupMeta:{...market.setupMeta,chartVisual:{}}}).chartOverlay.plan.tp5,undefined);
+});
