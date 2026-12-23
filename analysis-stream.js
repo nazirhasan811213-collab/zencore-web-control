@@ -33,7 +33,9 @@ function signalSnapshot(symbol,markets,timeframes,now=Date.now()){
 }
 const confirmed=m=>m.confirmed!==false&&(m.confirmed===true||m.feedMode==='BAR-CLOSE');
 function liveSnapshot(symbol,markets,timeframes,now=Date.now()){
- return {...chartSnapshot(symbol,markets,timeframes,now),
+ const latest=chartSnapshot(symbol,markets,timeframes,now);
+ const exact=chartSnapshot(symbol,markets.filter(m=>m.setupMeta?.chartVisual?.zonePlan?.version==='ZC_CHART_ZONE_V1'),timeframes,now);
+ return {...latest,chartViews:exact.views.filter(v=>!latest.views.some(item=>item.market===v.market)),
   confirmedViews:chartSnapshot(symbol,markets.filter(confirmed),timeframes,now).views,
   signals:signalSnapshot(symbol,markets,timeframes,now).signals};
 }

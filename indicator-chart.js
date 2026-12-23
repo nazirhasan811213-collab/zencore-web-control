@@ -265,7 +265,13 @@
   load();
   return {
    dispose(){dispose();box.remove();},
-   update(m,isLive){market=m?.symbol===symbol&&String(m.timeframe)===sourceTf?m:null;live=!!market&&isLive;const p=Core.point(market);if(p){
+   update(m,isLive,chartMarket=null){
+    market=m?.symbol===symbol&&String(m.timeframe)===sourceTf?m:null;live=!!market&&isLive;
+    if(chartMarket?.symbol===symbol&&String(chartMarket.timeframe)===sourceTf){
+     const exact=Core.point(chartMarket);
+     if(exact){planState=Core.rememberPlan(planState,exact);points=Core.merge(points,exact,sourceTf);}
+    }
+    const p=Core.point(market);if(p){
      const previous=lastLiveBar;
      if(previous===null||p.time>previous){
       lastLiveBar=p.time;

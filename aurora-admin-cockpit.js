@@ -1,7 +1,7 @@
 (() => {
  'use strict';
  const $=id=>document.getElementById(id),symbols=['XAUUSD','BTCUSD'];
- const refreshMs=5000,snapshots=new Map(),pushedViews=new Map(),pushedConfirmed=new Map(),stableDirections=new Map();
+ const refreshMs=5000,snapshots=new Map(),pushedViews=new Map(),pushedChartViews=new Map(),pushedConfirmed=new Map(),stableDirections=new Map();
  let failed=false,stopped=false;
  let scannerMt5Ready=false,scannerAutoOn=null,exitAccount=null;
  const exitStates=new Map();
@@ -198,9 +198,10 @@
   const key=chartSymbol+'|'+chartTf;
   const sourceTf=chartTf===5?1:chartTf,latest=chartQuotes.find(v=>Number(v.timeframe)===sourceTf);
   const market=latest?.market??null,live=Live.displayFresh(latest);
-  if(chartFrame.key!==key||chartFrame.market!==market||chartFrame.live!==live){
-   chartFrame={key,market,live};
-   dashboardCharts.get(key)?.update(market,live);
+  const chartMarket=(pushedChartViews.get(chartSymbol)||[]).find(v=>Number(v.timeframe)===sourceTf)?.market??null;
+  if(chartFrame.key!==key||chartFrame.market!==market||chartFrame.live!==live||chartFrame.chartMarket!==chartMarket){
+   chartFrame={key,market,live,chartMarket};
+   dashboardCharts.get(key)?.update(market,live,chartMarket);
   }
   const labels=chartQuotes.map(v=>chartSymbol+' · TF'+v.timeframe+' · '+(Live.displayFresh(v)?'CANDLE LIVE':'DATA TERAKHIR'));
   const summary=labels.join('|');
@@ -222,7 +223,7 @@
  function applyLiveSnapshot(symbol,snapshot){
   if(!snapshot?.ok||snapshot.symbol!==symbol||!Array.isArray(snapshot.views)||
    !Array.isArray(snapshot.confirmedViews)||!Array.isArray(snapshot.signals))return false;
-  for(const [store,received] of [[pushedViews,snapshot.views],[pushedConfirmed,snapshot.confirmedViews]]){
+  for(const [store,received] of [[pushedViews,snapshot.views],[pushedChartViews,snapshot.chartViews??[]],[pushedConfirmed,snapshot.confirmedViews]]){
    const previous=store.get(symbol)||[];
    store.set(symbol,[1,3].map(tf=>Live.latestView(previous.find(v=>Number(v.timeframe)===tf),
     received.find(v=>v.market?.symbol===symbol&&Number(v.timeframe)===tf))).filter(Boolean));

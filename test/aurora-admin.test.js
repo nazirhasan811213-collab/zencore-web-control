@@ -160,7 +160,8 @@ test('live Pine stream keeps latest chart, confirmed trend and authorized signal
  const bus=new EventEmitter(),req=new EventEmitter(),res=new EventEmitter(),frames=[];
  res.writeHead=()=>{};res.write=frame=>{frames.push(JSON.parse(frame.split('data: ')[1]));return true;};
  const closeBar={symbol:'XAUUSD',timeframe:1,receivedAt:now-1000,signalObservedAt:now-1000,confirmed:true,price:100,feedChannel:'EXECUTION',entryEvent:true};
- const tick={...closeBar,receivedAt:now-500,signalObservedAt:now-500,confirmed:false,price:99,feedChannel:'DASHBOARD'};
+ const tick={...closeBar,receivedAt:now-500,signalObservedAt:now-500,confirmed:false,price:99,feedChannel:'DASHBOARD',
+  setupMeta:{chartVisual:{zonePlan:{version:'ZC_CHART_ZONE_V1',mode:'NONE'}}}};
  const wrongPair={...tick,symbol:'BTCUSD',price:999};
  const nonNative={...tick,timeframe:3,price:999};
  const future={...tick,receivedAt:now+6000,signalObservedAt:now+6000,price:999};
@@ -177,6 +178,12 @@ test('live Pine stream keeps latest chart, confirmed trend and authorized signal
   const fallback=liveSnapshot('XAUUSD',[tick,closeBar,future],[1,3],now);
   assert.equal(fallback.views[0].market.price,99);
   assert.equal(fallback.signals[0].side,'SELL');
+  const newerExecution={...closeBar,receivedAt:now,signalObservedAt:now,price:101};
+  bus.emit('market',newerExecution);
+  await new Promise(setImmediate);
+  assert.equal(frames.at(-1).views[0].market.price,101);
+  assert.equal(frames.at(-1).chartViews[0].market.setupMeta.chartVisual.zonePlan.mode,'NONE');
+  assert.equal(liveSnapshot('XAUUSD',[tick,newerExecution],[1],now).chartViews[0].market.price,99);
   assert.equal(liveSnapshot('XAUUSD',[tick,closeBar],[1],now+30001).signals.length,0);
  }finally{stream.close();}
 });
@@ -293,7 +300,7 @@ test('a new Pine candidate leaves the last verified SOP entry and targets in the
  }
 });
 
-test('chart keeps the last Pine levels visible after SL until a new Pine plan arrives',()=>{
+test('chart follows Pine clear and candidate modes while retaining the locked SOP',()=>{
  const C=require('../indicator-chart-core');
  const buy={mode:'SOP',side:'BUY',plan:{entry:3616.195,sl:3613.195,tp1:3617.695,tp2:3619.195,tp3:3620.695,tp4:3622.195,tp5:3624.195}};
  const sell={mode:'CANDIDATE',side:'SELL',plan:{entry:3612.690,sl:3615.690,tp1:3611.190,tp2:3609.690,tp3:3608.190,tp4:3606.690,tp5:3604.690}};
@@ -301,23 +308,25 @@ test('chart keeps the last Pine levels visible after SL until a new Pine plan ar
  const state=C.rememberPlan(old,{overlayObservedAt:now,chartOverlay:null},now);
  const p={close:3603.585,observedAt:now,hema20:3606,hema40:3608,overlayObservedAt:now,chartOverlay:null};
  let display=C.chartDisplay(state,null,[p],now);
- assert.deepEqual(display.overlay.plan,buy.plan);
- assert.equal(display.overlay.retained,true);
+ assert.equal(display.overlay,null);
+ assert.deepEqual(C.displayPlan(state,now).plan,buy.plan);
  assert.equal(display.ended,true);
  assert.equal(display.stopped,true);
  assert.equal(display.direction,'SELL');
  assert.equal(display.previous.plan.entry,buy.plan.entry);
- assert.deepEqual(C.chartDisplay(state,null,[p],now+26000).overlay.plan,buy.plan);
- display=C.chartDisplay(state,null,[{...p,chartOverlay:sell,close:3611.065}],now);
- assert.equal(display.overlay.mode,'SOP');
- assert.deepEqual(display.overlay.plan,buy.plan);
+ assert.equal(C.chartDisplay(state,null,[p],now+26000).overlay,null);
+ const candidate=C.rememberPlan(state,{...p,chartOverlay:sell,close:3611.065},now);
+ display=C.chartDisplay(candidate,null,[p],now);
+ assert.equal(display.overlay.mode,'CANDIDATE');
+ assert.deepEqual(display.overlay.plan,sell.plan);
  const verified={...sell,mode:'SOP'};
  const lastSell=C.rememberPlan(null,{overlayObservedAt:now-2000,chartOverlay:verified},now);
  const endedSell=C.rememberPlan(lastSell,{overlayObservedAt:now,chartOverlay:null},now);
  const atTp5=C.chartDisplay(endedSell,null,[{...p,close:3603.915}],now);
  assert.equal(atTp5.ended,true);
  assert.equal(atTp5.stopped,false);
- assert.deepEqual(atTp5.overlay.plan,sell.plan);
+ assert.equal(atTp5.overlay,null);
+ assert.deepEqual(C.displayPlan(endedSell,now).plan,sell.plan);
  assert.equal(C.chartDisplay(null,null,[p],now).overlay,null);
  const late=C.rememberPlan(state,{overlayObservedAt:now-500,chartOverlay:verified},now);
  assert.equal(late.stateAt,now);
@@ -396,4 +405,25 @@ test('Choppiness Index hides chart plan at 61.8 and restores exactly the locked 
  const merged=C.merge([{...bar,observedAt:now-1000,confirmed:true,chopIndex:55}],{...bar,observedAt:now,chopIndex:68},'1',now);
  assert.equal(merged[0].confirmed,true);
  assert.equal(C.chartDisplay(state,null,merged,now).overlay,null);
+});
+
+test('Pine candle color and cleared zone survive a newer compact packet for the same bar',()=>{
+ const C=require('../indicator-chart-core');
+ const time=Math.floor(now/60000)*60000;
+ const market={symbol:'XAUUSD',timeframe:'1',time,open:3010,high:3012,low:3009,close:3010,
+  entry:3010,initialSl:3007,tp1:3011.5,tp2:3013,tp3:3014.5,tradeActive:true,tradeIsBuy:true,
+  setupMeta:{entryPolicyVersion:'PINE_NATIVE_SOLID_ENTRY_V7',completedAt:now-10000,solidSide:'BUY'}};
+ const direct=C.point({...market,hema20:3009,hema40:3006,signalObservedAt:now-1000,setupMeta:{...market.setupMeta,chartVisual:{
+  barColor:[8,153,129,0],zonePlan:{version:'ZC_CHART_ZONE_V1',mode:'NONE'}}}});
+ const compact=C.point({...market,hema20:3030,hema40:3020,close:3011,confirmed:true,signalObservedAt:now});
+ const points=C.merge([direct],compact,'1',now);
+ assert.equal(points[0].close,3011);
+ assert.equal(points[0].hema20,3009);
+ assert.equal(points[0].hema40,3006);
+ assert.equal(points[0].barColor,'rgba(8,153,129,1)');
+ assert.equal(points[0].chartOverlay,null);
+ for(const observations of [[direct,compact],[compact,direct]]){
+  const state=observations.reduce((prev,value)=>C.rememberPlan(prev,value,now),null);
+  assert.equal(C.chartDisplay(state,null,points,now).overlay,null);
+ }
 });
