@@ -30,10 +30,14 @@
   for(const [text,cls] of [['Warna candle Pine','candle'],['HEMA20','fast'],['HEMA40','slow'],['SOLID ENTRY BUY / SELL','solid'],['SOLID · ENTRY · SL · TP','plan']])legend.append(node('span',text,cls));
   const readout=node('div','O —  H —  L —  C —','zc-chart-ohlc'),stage=node('div',null,'zc-chart-stage'),canvas=node('canvas'),empty=node('div',derived?'Menunggu '+tf+' candle M1 berturutan yang sudah tutup.':'Menunggu candle Pine TF'+tf+'. Tiada candle rekaan.','zc-chart-empty');
   canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Candle '+symbol+' TF'+tf+(derived?', candle dan elemen Pine M1':', ribbon HEMA dan paras pelan indikator'));stage.append(canvas,empty);
+  const alert=node('div',null,'zc-chart-market-alert'),alertDetail=node('span');
+  alert.hidden=true;
+  alert.setAttribute('role','status');
+  alert.append(node('strong','MARKET ALERT · MARKET SIDEWAY'),alertDetail);
   const note=node('p','Sejarah dikumpul sejak server bermula, maksimum 5 jam. Pelan indikator, bukan pengesahan order MT5.','zc-chart-note');
   box.append(top);
   box.append(legend);
-  box.append(readout,stage,note);host.append(box);
+  box.append(alert,readout,stage,note);host.append(box);
   function draw(){
    if(closed)return;
    const rect=stage.getBoundingClientRect();if(rect.width<220)return;
@@ -45,6 +49,11 @@
    const candles=derived?Core.aggregateM1(points,tf,symbol,Date.now()):points;
    const data=candles.slice(-visible),last=data.at(-1);
    const display=Core.chartDisplay(planState,market,points),overlay=layers.plan?display.overlay:null,plan=overlay?.plan??{},side=overlay?.side;
+   alert.hidden=!display.chop?.sideways;
+   if(!alert.hidden){
+    const stamp=display.chop.stale?' · Bacaan terakhir':'';
+    alertDetail.textContent='Choppiness Index '+display.chop.index.toFixed(2)+stamp+' · Zon pelan disorok sementara.';
+   }
    empty.hidden=!!last||Object.keys(plan).length>0;
    const observed=last?.observedAt||0,age=Date.now()-observed;
    // Freshness is derived from the actual latest accepted Pine candle, whether
@@ -54,7 +63,7 @@
    note.textContent=(loadFailed?'Sejarah belum tersedia; paparan daripada feed yang diterima. ':'Sejarah sejak server bermula · maksimum 5 jam. ')+(last?'Candle: '+data.length+' · '+clock(last.time)+' MYT. ':'')+'Pelan indikator, bukan pengesahan order MT5.';
    if(derived)note.textContent=(loadFailed?'Sejarah M1 belum tersedia. ':'')+'TF'+tf+' daripada gabungan candle M1. Warna dan indikator ikut candle Pine M1 terakhir dalam blok.';
    if(observed>0)note.textContent+=' · Feed Pine: '+observedClock(observed)+' MYT · '+Math.max(0,Math.floor(age/1000))+'s lalu.';
-   if(layers.plan){
+   if(layers.plan&&!display.chop?.sideways){
     if(overlay?.mode==='CANDIDATE')note.textContent+=' · '+(overlay.retained?'CALON TERAKHIR ':'CALON ')+side+' · SOP belum sah.';
     else if((!overlay||overlay.retained)&&display.direction)note.textContent+=' · HEMA '+display.direction+' · Tunggu pelan SOP.';
     if(display.previous?.plan?.entry)note.textContent+=' · Pelan '+display.previous.side+' terakhir '+fmt(display.previous.plan.entry)+
@@ -78,7 +87,7 @@
    const startX=time=>{
     if(!data.length||!time||time<data[0].time)return left;
     const interval=Number(tf)*60000;
-    const anchor=derived?Math.floor(time/interval)*interval:time;
+    const anchor=Math.floor(time/interval)*interval;
     const index=data.findIndex(p=>p.time>=anchor);
     return index===-1?x(data.length-1):Math.max(left,x(index));
    };
@@ -224,8 +233,8 @@
     const j=await r.json();
     if(id!==request||closed)return;
     if(!j.ok||j.symbol!==pair||String(j.timeframe)!==sourceTf||!Array.isArray(j.candles))throw Error('CHART_INVALID');
-    for(const p of [...j.candles].sort((a,b)=>(a.overlayObservedAt??0)-(b.overlayObservedAt??0)))planState=Core.rememberPlan(planState,p);
     planState=Core.mergePlanState(planState,j.planState);
+    for(const p of [...j.candles].sort((a,b)=>(a.overlayObservedAt??0)-(b.overlayObservedAt??0)))planState=Core.rememberPlan(planState,p);
     points=Core.merge(points,j.candles,sourceTf);loadFailed=false;
    }catch(_){if(id===request)loadFailed=true;}
    finally{if(id===request){inFlight=null;draw();}}

@@ -309,8 +309,8 @@ test('chart keeps the last Pine levels visible after SL until a new Pine plan ar
  assert.equal(display.previous.plan.entry,buy.plan.entry);
  assert.deepEqual(C.chartDisplay(state,null,[p],now+26000).overlay.plan,buy.plan);
  display=C.chartDisplay(state,null,[{...p,chartOverlay:sell,close:3611.065}],now);
- assert.equal(display.overlay.mode,'CANDIDATE');
- assert.deepEqual(display.overlay.plan,sell.plan);
+ assert.equal(display.overlay.mode,'SOP');
+ assert.deepEqual(display.overlay.plan,buy.plan);
  const verified={...sell,mode:'SOP'};
  const lastSell=C.rememberPlan(null,{overlayObservedAt:now-2000,chartOverlay:verified},now);
  const endedSell=C.rememberPlan(lastSell,{overlayObservedAt:now,chartOverlay:null},now);
@@ -348,4 +348,52 @@ test('accepted active native Pine feed provides exact SOP levels when ChartSync 
   setupMeta:{...compact.setupMeta,exitLockVersion:'BTC_ATR_STEPLOCK_V2'}};
  assert.equal(C.point(btc).chartOverlay.plan.tp5,89950);
 
+});
+
+test('confirmed chart levels withstand Pine revisions and late history until a distinct setup',()=>{
+ const C=require('../indicator-chart-core');
+ const startedAt=Math.floor(now/60000)*60000-60000;
+ const plan={entry:3010,sl:3007,tp1:3011.5,tp2:3013,tp3:3014.5,tp4:3016,tp5:3018};
+ const first={mode:'SOP',side:'BUY',timeframe:'1',startedAt,plan,zone:[3007.5,3009]};
+ const moved={...first,nativeFeed:true,startedAt:startedAt+12000,
+  plan:Object.fromEntries(Object.entries(plan).map(([name,value])=>[name,value+2])),zone:[3009.5,3011]};
+ const observation=(chartOverlay,overlayObservedAt)=>({chartOverlay,overlayObservedAt});
+ const locked=C.rememberPlan(null,observation(first,now-1500),now);
+ const revised=C.rememberPlan(locked,observation(moved,now-500),now);
+ const newerHistory=C.rememberPlan(null,observation(moved,now),now);
+ for(const state of [revised,C.mergePlanState(revised,newerHistory)]) {
+  assert.deepEqual(C.displayPlan(state,now).plan,first.plan);
+  assert.deepEqual(C.displayPlan(state,now).zone,first.zone);
+  assert.equal(C.displayPlan(state,now).retained,false);
+ }
+ const next={...first,startedAt:startedAt+60000,plan:moved.plan};
+ const confirmed=C.rememberPlan(revised,observation(next,now-100),now);
+ assert.deepEqual(C.displayPlan(confirmed,now).plan,next.plan);
+ assert.deepEqual(C.displayPlan(C.rememberPlan(confirmed,observation(first,now),now),now).plan,next.plan);
+});
+
+test('Choppiness Index hides chart plan at 61.8 and restores exactly the locked levels',()=>{
+ const C=require('../indicator-chart-core');
+ const plan={entry:3010,sl:3007,tp1:3011.5,tp2:3013,tp3:3014.5,tp4:3016,tp5:3018};
+ const overlay={mode:'SOP',side:'BUY',plan,startedAt:now-21000,zone:[3007.5,3009]};
+ const state=C.rememberPlan(null,{chartOverlay:overlay,overlayObservedAt:now-1000},now);
+ const market={signalObservedAt:now,strategyNormal:{sop:{advisor:{dashboard:{chop:61.8}}}}};
+ const display=C.chartDisplay(state,market,[],now);
+ assert.equal(display.chop.sideways,true);
+ assert.equal(display.chop.index,61.8);
+ assert.equal(display.overlay,null);
+ const gone=C.chartDisplay(state,null,[{chopIndex:64,observedAt:now-26000}],now);
+ assert.equal(gone.chop.stale,true);
+ assert.equal(gone.overlay,null);
+ const calm=C.chartDisplay(state,{signalObservedAt:now,chopIndex:61.79},[{chopIndex:73,observedAt:now-1000}],now);
+ assert.equal(calm.chop.sideways,false);
+ assert.deepEqual(calm.overlay.plan,plan);
+ assert.deepEqual(calm.overlay.zone,overlay.zone);
+ assert.equal(C.chartDisplay(state,{signalObservedAt:now,chopIndex:101},[],now).chop,null);
+ const {auroraText}=require('../zencore-language');
+ assert.equal(auroraText('MARKET ALERT · MARKET SIDEWAY','en'),'MARKET ALERT · SIDEWAYS MARKET');
+ const bar={time:Math.floor(now/60000)*60000,timeframe:'1',open:3010,high:3011,low:3009,close:3010};
+ const merged=C.merge([{...bar,observedAt:now-1000,confirmed:true,chopIndex:55}],{...bar,observedAt:now,chopIndex:68},'1',now);
+ assert.equal(merged[0].confirmed,true);
+ assert.equal(C.chartDisplay(state,null,merged,now).overlay,null);
 });

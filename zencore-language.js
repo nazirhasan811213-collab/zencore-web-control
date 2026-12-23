@@ -708,6 +708,8 @@ Tunggu pengesahan setup Pine.|Wait for Pine setup confirmation.
  const auroraWords=new Map(auroraRows.split('\n').concat(directionRows.map(([ms,en])=>[ms,ms,en].join('|'))).map(row=>{const [key,ms,en]=row.split('|');return [norm(key),{ms,en}];}));
  const auroraLower=new Map([...auroraWords].map(([key,value])=>[key.toLowerCase(),value]));
  const auroraRules=[
+  [/^MARKET ALERT · MARKET SIDEWAY$/,'MARKET ALERT · MARKET SIDEWAY','MARKET ALERT · SIDEWAYS MARKET'],
+  [/^Zon pelan disorok sementara\.$/,'Zon pelan disorok sementara.','Plan levels are temporarily hidden.'],
   [/^(\d+) sokong (BUY|SELL)$/,'$1 sokong $2','$1 support $2'],
   [/^Harga dah capai (TP[1-5])\.$/,'Harga dah capai $1.','Price reached $1.'],
   [/^HARGA DAH CAPAI (TP[1-5]|SL)$/,'HARGA DAH CAPAI $1','PRICE REACHED $1'],

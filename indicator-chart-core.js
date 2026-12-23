@@ -8,6 +8,7 @@ function candleColor(values){
  return 'rgba('+[red,green,blue,1-transparency/100].join(',')+')';
 }
 // An explicit Pine drawing is authoritative for chart presentation only.
+const SIDEWAYS_CHOP=61.8;
 const ZONE_VERSION='ZC_CHART_ZONE_V1';
 function explicitZone(m){
  const z=m?.setupMeta?.chartVisual?.zonePlan;
@@ -18,7 +19,7 @@ function explicitZone(m){
  const anchor=t=>finite(t)&&t>0?t:null;
  const ref=positive(z.reference)&&dir(z.referenceSide)?z.reference:null;
  const refSide=ref!==null?z.referenceSide:null;
- const base={mode:z.mode,side:dir(z.side)?z.side:refSide,plan:{},startedAt:anchor(z.startedAt),solidStartedAt:anchor(z.referenceAt),solid:ref,solidSide:refSide,
+ const base={mode:z.mode,side:dir(z.side)?z.side:refSide,plan:{},startedAt:anchor(z.startedAt)??anchor(m.setupMeta?.completedAt),timeframe:String(m.timeframe),confirmedAt:anchor(m.setupMeta?.completedAt),solidStartedAt:anchor(z.referenceAt),solid:ref,solidSide:refSide,
   solidLabel:z.referenceLabel==='RUJUKAN NATIVE '?'RUJUKAN NATIVE ':'SOLID ',zone:null};
  if(z.mode==='NONE')return ref===null?null:base;
  const keys=['entry','sl','tp1','tp2','tp3','tp4','tp5'];
@@ -43,43 +44,77 @@ function chartOverlay(m,points,now=Date.now()){
  if(current!==undefined)return current;
  return planOverlay(m);
 }
-// Visual-only retention. NONE and stale feed never qualify historical levels for trading.
+// Live updates can report the same confirmed setup through ChartSync and the compact Pine feed.
+function sameSetup(first,next){
+ if(first?.mode!=='SOP'||next?.mode!=='SOP'||first.side!==next.side)return false;
+ const a=first.startedAt,b=next.startedAt;
+ if(!(a>0&&b>0)||a===b)return true;
+ const bar=Number(first.timeframe??next.timeframe)*60000;
+ if(first.nativeFeed===next.nativeFeed)return false;
+ if(first.confirmedAt>0&&first.confirmedAt===next.confirmedAt)return true;
+ return bar>0&&Math.floor(a/bar)===Math.floor(b/bar);
+}
+function keepPrices(locked,next){
+ // Exact ChartSync can supply drawing details omitted by the first compact packet.
+ if(locked.plan.entry!==next.plan.entry)return locked;
+ const plan={...locked.plan};
+ if(['tp1','tp2','tp3'].every(key=>plan[key]===next.plan[key])){
+  for(const key of ['tp4','tp5'])if(!finite(plan[key])&&finite(next.plan[key]))plan[key]=next.plan[key];
+ }
+ const zone=locked.zone??(locked.plan.sl===next.plan.sl?next.zone:null);
+ return {...locked,plan,zone};
+}
+function olderSetup(next,locked){
+ return next?.startedAt>0&&locked?.startedAt>0&&next.startedAt<locked.startedAt;
+}
+// NONE, candidates and stale feed never qualify historical levels for trading.
 function rememberPlan(previous,p,now=Date.now()){
  if(!p||!Object.hasOwn(p,'chartOverlay')||!finite(p.overlayObservedAt)||p.overlayObservedAt<=0||p.overlayObservedAt>now+5000)return previous??null;
- const at=p.overlayObservedAt;
- const overlay=p.chartOverlay;
+ const at=p.overlayObservedAt,overlay=p.chartOverlay,locked=previous?.overlay;
  const valid=overlay&&['SOP','CANDIDATE'].includes(overlay.mode)&&['BUY','SELL'].includes(overlay.side)&&
   (overlay.nativeFeed?['entry','sl','tp1','tp2','tp3']:['entry','sl','tp1','tp2','tp3','tp4','tp5']).every(k=>finite(overlay.plan?.[k])&&overlay.plan[k]>0);
+ if(valid&&sameSetup(locked,overlay)){
+  const updated=keepPrices(locked,overlay);
+  return at<previous.stateAt?{...previous,overlay:updated}:
+   {...previous,overlay:updated,stateAt:at,stateMode:'SOP'};
+ }
+ if(valid&&overlay.mode==='SOP'&&locked?.mode==='SOP'&&olderSetup(overlay,locked))return previous;
  if(previous&&at<previous.stateAt){
-  // A late execution feed may bring a newer verified plan than the one saved
-  // before the dashboard feed published its current candidate or NONE.
-  if(valid&&overlay.mode==='SOP'&&(previous.overlay?.mode!=='SOP'||at>previous.observedAt))
+  if(valid&&overlay.mode==='SOP'&&(locked?.mode!=='SOP'||at>previous.observedAt))
    return {...previous,overlay,observedAt:at};
   return previous;
  }
- if(valid){
-  if(overlay.mode==='CANDIDATE'&&previous?.overlay?.mode==='SOP')
-   return {...previous,stateAt:at,stateMode:'CANDIDATE'};
+ if(valid&&!(overlay.mode==='CANDIDATE'&&locked?.mode==='SOP'))
   return {overlay,observedAt:at,stateAt:at,stateMode:overlay.mode};
- }
- return {overlay:previous?.overlay??null,observedAt:previous?.observedAt??null,stateAt:at,stateMode:'NONE'};
+ return {overlay:locked??null,observedAt:previous?.observedAt??null,stateAt:at,stateMode:valid?'CANDIDATE':'NONE'};
 }
 function mergePlanState(previous,incoming){
  if(!incoming||!finite(incoming.stateAt))return previous??null;
  if(!previous)return incoming;
  const [latest,earlier]=incoming.stateAt>=previous.stateAt?[incoming,previous]:[previous,incoming];
- // The most recent observation controls freshness. A candidate cannot replace an SOP plan.
- if(earlier.overlay?.mode==='SOP'&&latest.overlay?.mode!=='SOP')
-  return {...latest,overlay:earlier.overlay,observedAt:earlier.observedAt};
- if(latest.overlay?.mode==='SOP'&&earlier.overlay?.mode==='SOP'&&earlier.observedAt>latest.observedAt)
+ if(sameSetup(previous.overlay,incoming.overlay))
+  return {...latest,overlay:keepPrices(previous.overlay,incoming.overlay),observedAt:previous.observedAt};
+ if(earlier.overlay?.mode==='SOP'&&(latest.overlay?.mode!=='SOP'||olderSetup(latest.overlay,earlier.overlay)||earlier.observedAt>latest.observedAt))
   return {...latest,overlay:earlier.overlay,observedAt:earlier.observedAt};
  return !latest.overlay&&earlier.overlay?{...latest,overlay:earlier.overlay,observedAt:earlier.observedAt}:latest;
+}
+function readChop(m){
+ const sop=m?.strategyNormal?.sop;
+ return [m?.chopIndex,sop?.chopIndex,sop?.advisor?.dashboard?.chop].find(v=>finite(v)&&v>=0&&v<=100)??null;
+}
+function chopReading(m,points,now){
+ const at=m?.signalObservedAt??0;
+ let result=null;
+ const consider=(index,time)=>{if(index!==null&&time>0&&now-time>=-5000&&now-time<=MAX_AGE&&(!result||time>result.at))result={index,at:time};};
+ consider(readChop(m),at);
+ for(const p of points)consider(readChop(p),p.chopObservedAt??p.observedAt);
+ return result&&{...result,sideways:result.index>=SIDEWAYS_CHOP,stale:now-result.at>25000};
 }
 function displayPlan(state,now=Date.now()){
  if(!state?.overlay)return null;
  return {...state.overlay,observedAt:state.observedAt,retained:state.stateMode!==state.overlay.mode||now-state.stateAt>25000||now-state.stateAt< -5000};
 }
-// The chart can show an explicit Pine candidate without replacing the saved SOP plan.
+// Confirmed levels stay fixed until a distinct confirmed SOP plan arrives.
 function chartDisplay(state,market,points,now=Date.now()){
  const retained=displayPlan(state,now),last=points.at(-1);
  const at=Number(market?.signalObservedAt)||0;
@@ -98,9 +133,9 @@ function chartDisplay(state,market,points,now=Date.now()){
  const stopped=eligible&&finite(plan?.sl)&&marks.some(price=>sign*(price-plan.sl)<=0);
  const completed=eligible&&finite(plan?.tp5)&&marks.some(price=>sign*(price-plan.tp5)>=0);
  const ended=stopped||completed;
- const showCandidate=candidate&&(!retained||retained.mode!=='SOP'||retained.retained&&(ended||candidate.side!==retained.side));
- const overlay=showCandidate?{...candidate,retained:false}:retained??(!state?chartOverlay(market,points,now):null);
- return {overlay,direction,previous:retained?.mode==='SOP'&&(ended||showCandidate)?retained:null,ended,stopped};
+ const chop=chopReading(market,points,now);
+ const overlay=retained?.mode==='SOP'?retained:candidate?{...candidate,retained:false}:retained;
+ return {overlay:chop?.sideways?null:overlay,direction,previous:retained?.mode==='SOP'&&ended?retained:null,ended,stopped,chop};
 }
 function nativeFeedPlan(m){
  const meta=m?.setupMeta,side=meta?.solidSide;
@@ -124,7 +159,7 @@ function nativeFeedPlan(m){
  const tp4=visual.tp4??(tail?entry+sign*tail[0]:null);
  const tp5=visual.tp5??(tail?entry+sign*tail[1]:null);
  if(finite(tp4)&&finite(tp5)&&tp4>0&&tp5>0&&sign*(tp4-tp3)>0&&sign*(tp5-tp4)>0)Object.assign(plan,{tp4,tp5});
- return {mode:'SOP',nativeFeed:true,side,plan,startedAt:meta.completedAt,entryLabel:'ENTRY SOP ',
+ return {mode:'SOP',nativeFeed:true,side,plan,timeframe:String(m.timeframe),startedAt:meta.completedAt,confirmedAt:meta.completedAt,entryLabel:'ENTRY SOP ',
   solid:finite(meta.sourceEntry)?meta.sourceEntry:null,solidStartedAt:meta.sourceSetupAt??null};
 }
 function planOverlay(m){
@@ -172,6 +207,7 @@ function point(m){
  const tf=String(m?.timeframe),time=m?.sourceBarTime??m?.time;
  if(!['XAUUSD','BTCUSD'].includes(m?.symbol)||!['1','3','15'].includes(tf)||(tf==='3'&&!['TF3_SOLID_RIBBON_V1','TF1_SOLID_RIBBON_V1'].includes(m.setupMeta?.entryRuleVersion))||!finite(time)||time<=0||
    ![m.open,m.high,m.low,m.close].every(v=>finite(v)&&v>0)||m.high<Math.max(m.open,m.close)||m.low>Math.min(m.open,m.close)||m.low>m.high)return null;
+ const chopIndex=readChop(m);
  const s=m.strategyNormal?.sop||{},h=s['hema'+tf]||{},signal=s.chartSignal;
  const pulse=m.setupMeta?.chartVisual?.solidEntry;
  const native=pulse?.time===time&&['BUY','SELL'].includes(pulse?.side)&&finite(pulse.price)&&pulse.price>0;
@@ -186,7 +222,7 @@ function point(m){
    solidTrail:finite(m.setupMeta?.chartVisual?.solidTrail)?m.setupMeta.chartVisual.solidTrail:null,
    annotations:chartAnnotations(m.setupMeta?.chartVisual),
    basis:finite(m.basis)?m.basis:null,barColor:candleColor(m.setupMeta?.chartVisual?.barColor),confirmed:m.confirmed===true,
-   atr:finite(m.atr)?m.atr:null,waveTrend1:finite(m.waveTrend1)?m.waveTrend1:null,waveTrend2:finite(m.waveTrend2)?m.waveTrend2:null,chopIndex:finite(m.chopIndex)?m.chopIndex:null,observedAt:finite(m.signalObservedAt)?m.signalObservedAt:0,
+   atr:finite(m.atr)?m.atr:null,waveTrend1:finite(m.waveTrend1)?m.waveTrend1:null,waveTrend2:finite(m.waveTrend2)?m.waveTrend2:null,chopIndex,chopObservedAt:chopIndex!==null&&finite(m.signalObservedAt)?m.signalObservedAt:null,observedAt:finite(m.signalObservedAt)?m.signalObservedAt:0,
    solid:marker?side:null,solidAt:marker?solidAt:null,solidPrice:native?pulse.price:null,
    ...(overlay!==undefined?{chartOverlay:overlay,overlayObservedAt:finite(m.signalObservedAt)?m.signalObservedAt:0}:{})};
 }
@@ -206,7 +242,8 @@ function merge(points,next,tf,now=Date.now()){
   // must not resurrect an explicitly cleared plan.
   const drawings=[latest,earlier].filter(x=>x&&Object.hasOwn(x,'chartOverlay')).sort((a,b)=>b.overlayObservedAt-a.overlayObservedAt);
   const drawing=drawings[0];
-  map.set(p.time,{...latest,solid:signal?.solid??null,solidAt:signal?.solidAt??null,solidPrice:signal?.solidPrice??null,
+  const chop=[latest,earlier].filter(x=>x&&readChop(x)!==null).sort((a,b)=>(b.chopObservedAt??b.observedAt)-(a.chopObservedAt??a.observedAt))[0];
+  map.set(p.time,{...latest,...(chop?{chopIndex:readChop(chop),chopObservedAt:chop.chopObservedAt??chop.observedAt}:{}),solid:signal?.solid??null,solidAt:signal?.solidAt??null,solidPrice:signal?.solidPrice??null,
    ...(drawing?{chartOverlay:drawing.chartOverlay,overlayObservedAt:drawing.overlayObservedAt}:{})});
  }
  return [...map.values()].sort((a,b)=>a.time-b.time).slice(-MAX_BARS);

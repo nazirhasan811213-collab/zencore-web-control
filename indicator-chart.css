@@ -6,3 +6,7 @@
 .scanner-chart-links{display:flex;gap:12px;flex-wrap:wrap}
 
 .zc-chart-empty[hidden]{display:none}
+
+.zc-chart-market-alert{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:8px 14px;border-block:1px solid #76562e;background:#342614;color:#ffe2a7;font-size:11px}
+.zc-chart-market-alert[hidden]{display:none}
+.zc-chart-market-alert strong{font-weight:800;letter-spacing:.04em}
