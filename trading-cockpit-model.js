@@ -5,13 +5,14 @@ const PineDirect=require('./pine-direct-entry');
 const Chart=require('./indicator-chart-core');
 const {history}=require('./indicator-chart-history');
 // Read-only presentation metadata, independent from the entry decision.
-function visibleChartPlan(view,symbol,now){
+function visibleChartPlan(view,symbol,now,{forExit=false}={}){
  const snapshot=history.snapshot(String(view.timeframe),now,symbol);
  let state=snapshot.planState;
  const p=Chart.point(view.market);
  state=Chart.rememberPlan(state,p,now);
- const overlay=Chart.displayPlan(state,now);
- if(overlay)return {mode:overlay.retained?'RETAINED':overlay.mode,sourceMode:overlay.mode,side:overlay.side,levels:overlay.plan,observedAt:overlay.observedAt,startedAt:overlay.startedAt};
+ const overlay=symbol==='BTCUSD'&&!forExit?
+  Chart.chartDisplay(state,view.market,snapshot.candles,now).overlay:Chart.displayPlan(state,now);
+ if(overlay&&['SOP','CANDIDATE'].includes(overlay.mode))return {mode:overlay.retained?'RETAINED':overlay.mode,sourceMode:overlay.mode,side:overlay.side,levels:overlay.plan,observedAt:overlay.observedAt,startedAt:overlay.startedAt};
  if(state)return {mode:'NONE',side:null,levels:{},observedAt:state.stateAt};
  return undefined;
 }
@@ -27,7 +28,8 @@ function exitStructure(view,symbol,now){
 }
 // A post-entry guide activates only on demonstrated TP1 progress, never a candidate.
 function exitTp1Guide(view,symbol,now){
- const p=view.chartPlan,m=view.market,tf=Number(view.timeframe),sign=p?.side==='BUY'?1:p?.side==='SELL'?-1:0;
+ const p=symbol==='BTCUSD'?visibleChartPlan(view,symbol,now,{forExit:true}):view.chartPlan;
+ const m=view.market,tf=Number(view.timeframe),sign=p?.side==='BUY'?1:p?.side==='SELL'?-1:0;
  const start=p?.startedAt,entry=p?.levels?.entry,sl=p?.levels?.sl,tp=p?.levels?.tp1;
  if(p?.sourceMode!=='SOP'||!sign||![start,entry,sl,tp].every(x=>Number.isFinite(x)&&x>0)||start>now||now-start>5*3600000||sign*(entry-sl)<=0||sign*(tp-entry)<=0)return {status:'WAIT_SETUP'};
  const key=[symbol,tf,p.side,start,entry,sl,tp].join('|');

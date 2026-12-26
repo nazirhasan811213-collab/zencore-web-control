@@ -427,3 +427,28 @@ test('Pine candle color and cleared zone survive a newer compact packet for the 
   assert.equal(C.chartDisplay(state,null,points,now).overlay,null);
  }
 });
+
+test('BTCUSD card matches the Pine chart without changing the locked SOP used by exit guidance',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),Chart=require('../indicator-chart-core');
+ const load={exports:{}};
+ let snapshot={candles:[],planState:null};
+ const deps={'./analysis-dual-model':{},'./analysis-execution-contract':{},'./pine-direct-entry':{},
+  './indicator-chart-core':Chart,'./indicator-chart-history':{history:{snapshot:()=>snapshot}}};
+ vm.runInNewContext(fs.readFileSync('trading-cockpit-model.js','utf8'),{module:load,require:module=>deps[module]});
+ const {visibleChartPlan}=load.exports;
+ const startedAt=now-120000;
+ const buy={mode:'SOP',side:'BUY',startedAt,plan:{entry:50000,sl:49965,tp1:50035,tp2:50070,tp3:50105,tp4:50140,tp5:50175}};
+ const sell={mode:'CANDIDATE',side:'SELL',startedAt:now-1000,plan:{entry:49980,sl:50010,tp1:49950,tp2:49920,tp3:49890,tp4:49860,tp5:49830}};
+ const state=Chart.rememberPlan(null,{chartOverlay:buy,overlayObservedAt:now-2000},now);
+ snapshot={...snapshot,planState:state};
+ assert.deepEqual(visibleChartPlan({timeframe:1},'BTCUSD',now).levels,buy.plan);
+ snapshot={...snapshot,planState:Chart.rememberPlan(state,{chartOverlay:sell,overlayObservedAt:now-1000},now)};
+ assert.deepEqual(visibleChartPlan({timeframe:1},'BTCUSD',now).levels,sell.plan);
+ assert.deepEqual(visibleChartPlan({timeframe:1},'BTCUSD',now,{forExit:true}).levels,buy.plan);
+ assert.deepEqual(visibleChartPlan({timeframe:1},'XAUUSD',now).levels,buy.plan);
+ snapshot={...snapshot,planState:Chart.rememberPlan(snapshot.planState,{chartOverlay:null,overlayObservedAt:now},now)};
+ assert.equal(visibleChartPlan({timeframe:1},'BTCUSD',now).mode,'NONE');
+ assert.deepEqual(visibleChartPlan({timeframe:1},'BTCUSD',now,{forExit:true}).levels,buy.plan);
+ snapshot={...snapshot,planState:state,candles:[{chopIndex:62,observedAt:now}]};
+ assert.equal(visibleChartPlan({timeframe:1},'BTCUSD',now).mode,'NONE');
+});
