@@ -1,17 +1,55 @@
 <!doctype html>
 <html lang="ms">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Sistem Status — ZenCore</title>
-<link rel="stylesheet" href="/auth.css?v=1.1"><link rel="stylesheet" href="/management.css?v=1.2"><link rel="stylesheet" href="/workspace-shell.css?v=36.0"><link rel="stylesheet" href="/zencore-desk-theme.css?v=20261111.1"><link rel="stylesheet" href="/system-status.css?v=1"></head>
+<link rel="stylesheet" href="/auth.css?v=1.1"><link rel="stylesheet" href="/management.css?v=1.2"><link rel="stylesheet" href="/workspace-shell.css?v=36.0"><link rel="stylesheet" href="/zencore-desk-theme.css?v=20261111.1"><link rel="stylesheet" href="/system-status.css?v=live-flow-v2"></head>
 <body><div class="mg-shell"><aside class="mg-sidebar"><a class="mg-logo" href="/admin"><span><b>ZenCore</b><small>ADMIN CONTROL</small></span></a>
 <nav class="mg-nav" aria-label="Navigasi admin"><a href="/admin">Dashboard admin</a><a class="active" aria-current="page" href="/admin/system-status">◉ Sistem Status</a><a href="/admin/monitoring">Monitoring</a><a href="/admin/user-trade-monitor">Monitoring User Trade</a><a href="/admin/mt5">MT5 Accounts</a><a href="/admin/telegram">Mesej Telegram</a><a href="/admin/activity">Activity & log</a><a href="/admin/system">Setting sistem</a><a href="/analysis">Analisis</a></nav>
 <div class="mg-side-note"><b>SYSTEM STATUS</b><small>Live • Read only • MYT</small></div></aside>
-<main class="mg-main ss-main"><header class="ss-top"><div><span class="ss-kicker">ZENCORE / OPERATIONS CENTER</span><h1>Sistem Status</h1><p>Pantau seluruh aliran sistem, dari TradingView hingga MT5 dan Telegram.</p></div><button id="refresh" type="button">↻ Refresh sekarang</button></header>
-<section class="ss-hero" aria-labelledby="healthTitle"><div><span id="connection" class="ss-badge UNKNOWN">MENUNGGU DATA</span><h2 id="healthTitle">Menyemak sistem…</h2><p id="updated" role="status">Belum ada snapshot server.</p><p id="deepTime">Semakan database & queue: menunggu</p></div><div class="ss-rate"><b>5s</b><span>Heartbeat & feed</span><b>30s</b><span>Database & queue</span></div></section>
+<main class="mg-main ss-main">
+<header class="ss-top">
+ <div><span class="ss-kicker">ZENCORE OPERATIONS</span><h1>Status sistem</h1><p>Pantau aliran data, keadaan ZenCore Brain dan sambungan perkhidmatan.</p></div>
+ <div class="ss-actions"><button id="motion" type="button" aria-pressed="false">Jeda gerakan</button><button id="refresh" type="button">Muat semula</button></div>
+</header>
+<section class="ss-hero" aria-labelledby="healthTitle">
+ <div><span id="connection" class="ss-badge UNKNOWN">MENUNGGU DATA</span><h2 id="healthTitle">Menyemak sistem…</h2><p id="updated" role="status">Belum ada snapshot server.</p><p id="deepTime">Semakan database dan queue sedang ditunggu.</p></div>
+ <div class="ss-rate"><b id="rateLive">5s</b><span>Feed &amp; sambungan</span><b id="rateDeep">30s</b><span>Database &amp; queue</span></div>
+</section>
+<section class="ss-panel ss-pipeline" aria-labelledby="flowTitle">
+ <header>
+  <div><span class="ss-kicker">TRADINGVIEW KE DASHBOARD, MT5 DAN TELEGRAM</span><h2 id="flowTitle">Aliran data langsung</h2></div>
+  <div class="ss-actions ss-filters">
+   <label>Pair <select id="pairFilter"><option value="all">Semua</option><option value="XAUUSD">XAUUSD</option><option value="BTCUSD">BTCUSD</option></select></label>
+   <label>Timeframe <select id="tfFilter"><option value="all">Semua</option><option value="1">TF1</option><option value="3">TF3</option></select></label>
+  </div>
+ </header>
+ <div id="flow" class="ss-flow" role="group" aria-label="Pilih nod untuk lihat butiran">
+  <div class="ss-flow-stage ss-flow-source">
+   <button class="ss-node" type="button" data-node="source" data-state="UNKNOWN" aria-pressed="false" aria-controls="nodeDetail"><span class="ss-node-icon" aria-hidden="true">∿</span><span class="ss-node-copy"><strong>TradingView</strong><small id="sourceMeta">Feed Pine</small></span><span class="ss-light" aria-hidden="true"></span><span class="ss-node-status sr-only"></span></button>
+  </div>
+  <div class="ss-flow-stage ss-flow-gateway">
+   <button class="ss-node" type="button" data-node="webhook" data-state="UNKNOWN" aria-pressed="false" aria-controls="nodeDetail"><span class="ss-node-icon" aria-hidden="true">◇</span><span class="ss-node-copy"><strong>Webhook</strong><small id="gatewayMeta">Pengesahan feed</small></span><span class="ss-light" aria-hidden="true"></span><span class="ss-node-status sr-only"></span></button>
+  </div>
+  <div class="ss-flow-stage ss-flow-brain">
+   <button class="ss-node ss-core" type="button" data-node="brain" data-state="UNKNOWN" aria-pressed="true" aria-controls="nodeDetail"><span class="ss-core-orbit" aria-hidden="true"><span></span><span></span><span class="ss-core-mark">Z</span></span><span class="ss-node-copy"><strong>ZenCore Brain</strong><small id="brainMeta">Menunggu status</small></span><span class="ss-light" aria-hidden="true"></span><span class="ss-node-status sr-only"></span></button>
+  </div>
+  <div class="ss-flow-stage ss-flow-outputs">
+   <button class="ss-node" type="button" data-node="charts" data-state="UNKNOWN" aria-pressed="false" aria-controls="nodeDetail"><span class="ss-node-icon" aria-hidden="true">▥</span><span class="ss-node-copy"><strong>Dashboard</strong><small>Carta Pine</small></span><span class="ss-light" aria-hidden="true"></span><span class="ss-node-status sr-only"></span></button>
+   <button class="ss-node" type="button" data-node="mt5" data-state="UNKNOWN" aria-pressed="false" aria-controls="nodeDetail"><span class="ss-node-icon" aria-hidden="true">⇄</span><span class="ss-node-copy"><strong>MT5</strong><small>Dispatcher &amp; connector</small></span><span class="ss-light" aria-hidden="true"></span><span class="ss-node-status sr-only"></span></button>
+   <button class="ss-node" type="button" data-node="telegram" data-state="UNKNOWN" aria-pressed="false" aria-controls="nodeDetail"><span class="ss-node-icon" aria-hidden="true">➤</span><span class="ss-node-copy"><strong>Telegram</strong><small>Signal &amp; posisi</small></span><span class="ss-light" aria-hidden="true"></span><span class="ss-node-status sr-only"></span></button>
+  </div>
+  <div class="ss-track ss-track-a" data-link="source" aria-hidden="true"></div><div class="ss-track ss-track-b" data-link="webhook" aria-hidden="true"></div>
+  <div class="ss-track ss-track-chart" data-link="charts" aria-hidden="true"></div><div class="ss-track ss-track-mt5" data-link="mt5" aria-hidden="true"></div><div class="ss-track ss-track-telegram" data-link="telegram" aria-hidden="true"></div>
+ </div>
+ <p class="ss-note ss-flow-note">Pilih nod untuk lihat butiran. Gerakan menandakan laluan yang sihat berdasarkan snapshot server.</p>
+ <section class="ss-inspector" id="nodeDetail" aria-labelledby="nodeTitle">
+  <div><h3 id="nodeTitle">ZenCore Brain</h3><p id="nodeSummary"></p></div><span id="nodeBadge" class="ss-badge UNKNOWN">BELUM DISAHKAN</span>
+  <ul id="nodeChecks" class="ss-checks"></ul>
+ </section>
+</section>
 <section id="stats" class="ss-stats" aria-label="Ringkasan status"></section>
-<section class="ss-panel"><header><div><span class="ss-kicker">LIVE DATA PIPELINE</span><h2>TradingView → Webhook → ZenCore → MT5 / Telegram</h2></div><a href="/admin/monitoring">Monitoring terperinci →</a></header><div id="flow" class="ss-flow"></div></section>
-<section class="ss-panel"><header><div><span class="ss-kicker">AUTHENTICATED FEEDS</span><h2>8 saluran webhook</h2></div><span id="webhookMode" class="ss-badge UNKNOWN">UNKNOWN</span></header><div id="lanes" class="ss-lanes"></div><p class="ss-note">Liputan sah menggunakan tetingkap 240 saat. Umur data dikira dari penerimaan webhook sah terakhir; ini bukan latensi broker.</p></section>
+<section class="ss-panel"><header><div><span class="ss-kicker">AUTHENTICATED FEEDS</span><h2>Saluran webhook</h2></div><span id="webhookMode" class="ss-badge UNKNOWN">UNKNOWN</span></header><div id="lanes" class="ss-lanes"></div><p class="ss-note">Liputan sah menggunakan tetingkap 240 saat. Umur data dikira daripada penerimaan webhook sah terakhir.</p></section>
 <section class="ss-panel"><header><div><span class="ss-kicker">LIVE CHART</span><h2>Kesegaran carta Pine</h2></div><a href="/analysis">Buka analisis →</a></header><div id="charts" class="ss-charts"></div></section>
-<section class="ss-panel"><header><div><span class="ss-kicker">CONNECTOR / EA / MT5</span><h2>Sambungan pengguna</h2></div><a href="/admin/monitoring">Lihat client →</a></header><div id="clients" class="ss-stats"></div><p class="ss-note">READY bermaksud sambungan dan izin execution disahkan; bukan jaminan order ataupun keuntungan.</p></section>
+<section class="ss-panel"><header><div><span class="ss-kicker">CONNECTOR / EA / MT5</span><h2>Sambungan pengguna</h2></div><a href="/admin/monitoring">Lihat client →</a></header><div id="clients" class="ss-stats"></div><p class="ss-note">READY bermaksud sambungan dan izin execution telah disahkan.</p></section>
 <section class="ss-panel"><header><div><span class="ss-kicker">SYSTEM HEALTH</span><h2>Semua komponen</h2></div><label>Tapis <select id="filter"><option value="all">Semua status</option><option value="attention">Perlu perhatian</option><option value="OK">Sihat sahaja</option></select></label></header><div id="components"></div></section>
 <footer class="ss-note">Akses Owner / System Admin sahaja · Paparan baca sahaja · Tiada signal atau arahan trade dihantar daripada halaman ini. Status luar platform (broker, peranti trader, Render ketika server tidak tersedia) hanya dapat disahkan melalui heartbeat / respons terakhir.</footer>
-</main></div><script src="/system-status.js?v=1" defer></script><script src="/workspace-shell.js?v=20261216-status" defer></script></body></html>
+</main></div><script src="/system-status.js?v=live-flow-v2" defer></script><script src="/workspace-shell.js?v=20261216-status" defer></script></body></html>
