@@ -4,6 +4,7 @@ import logging
 import math
 import os
 import time
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -66,9 +67,12 @@ def main():
         raise SystemExit("Set ZENCORE_CHART_URL to the ZenCore HTTPS origin and set ZENCORE_CHART_QUOTE_TOKEN.")
     endpoint = f"{site}/api/analysis/chart-quotes"
     path = os.environ.get("ZENCORE_MT5_TERMINAL", "")
+    stop = os.environ.get("ZENCORE_CHART_STOP_FILE")
+    if stop and Path(stop).exists():
+        return
     connected = mt5.initialize(path=path, timeout=5000) if path else mt5.initialize(timeout=5000)
     if not connected:
-        raise SystemExit(f"MT5 initialize failed: {mt5.last_error()}")
+        raise SystemExit("MT5 connection unavailable. Check that the chosen terminal is open and signed in.")
     symbols = {name: os.environ.get(f"ZENCORE_MT5_{name}", name) for name in ("XAUUSD", "BTCUSD")}
     timeframes = (mt5.TIMEFRAME_M1, mt5.TIMEFRAME_M3, mt5.TIMEFRAME_M5)
     sent = {}
@@ -82,7 +86,7 @@ def main():
         if not symbols:
             raise SystemExit("No broker symbols available.")
         LOG.info("Publishing chart data for %s.", ", ".join(symbols))
-        while True:
+        while not stop or not Path(stop).exists():
             for symbol, broker_symbol in symbols.items():
                 frame = snapshot(mt5, symbol, broker_symbol, timeframes, int(time.time() * 1000))
                 if frame is None:

@@ -1,13 +1,30 @@
-# ZenCore MT5 chart feed
+# ZenCore Aurora · Carta MT5
 
-The publisher reads current MT5 candles and Bid price for XAUUSD and BTCUSD on an existing Windows terminal. It samples every 250 ms plus MT5 and network time. MT5 supplies the actual candle OHLC, including intrabar extremes. ZenCore displays the current broker candle temporarily and shows the source badge `LIVE · MT5`. Pine history, indicators, SOP and execution continue through the existing channels. A stale broker feed falls back to Pine.
+Publisher membaca Bid dan candle aktif XAUUSD / BTCUSD pada TF1, TF3 dan TF5 daripada terminal MT5 yang sudah log masuk. ZenCore memaparkan `LIVE · MT5` jika tick segar. Carta kembali ke Pine apabila tiada tick segar. HEMA, WaveTrend dan pelan SOP menggunakan feed Pine.
 
-## Configuration
+## A. Server ZenCore
 
-1. Deploy the application code. In the ZenCore service environment, set `ZENCORE_CHART_QUOTE_TOKEN` to a new secret of at least 32 characters. Use the same secret on one publisher. Store the two copies in your existing secret storage.
-2. On the existing Windows MT5 VPS, use 64-bit Python with the terminal open and signed in. Install the publisher's dependency with `py -m pip install MetaTrader5`.
-3. Set `ZENCORE_CHART_URL` to the ZenCore HTTPS origin. Set `ZENCORE_CHART_QUOTE_TOKEN` in the publisher process environment. For multiple terminals, set `ZENCORE_MT5_TERMINAL` to the chosen terminal64.exe path. If needed, set `ZENCORE_MT5_XAUUSD` and `ZENCORE_MT5_BTCUSD` to the exact broker symbols.
-4. Run `py mt5-chart-feed/publisher.py`. Keep the chosen terminal and publisher running. A Windows scheduled task can start it at sign-in.
-5. In the ZenCore dashboard, select XAUUSD or BTCUSD and TF1, TF3 or TF5. Compare `LIVE · MT5` and the tick timing against the existing MT5 chart. In System Status, inspect `MT5 chart feed` per symbol.
+1. Deploy commit ciri carta MT5 ke servis ZenCore yang sedia ada.
+2. Dalam environment servis, set `ZENCORE_CHART_QUOTE_TOKEN` kepada rahsia baharu sekurang-kurangnya 32 aksara. Gunakan nilai yang sama pada satu pemasangan publisher. Masukkan token melalui terminal atau pengurusan rahsia.
+3. Pastikan aplikasi sudah boleh dibuka sebelum memasang publisher pada VPS.
 
-The POST endpoint uses its dedicated token and accepts fresh snapshots. Its data reaches the chart through a separate authenticated SSE event. The environment variable enables the feed. Keep the existing TradingView alerts for Pine visual layers and SOP.
+## B. Pasang pada Windows VPS
+
+1. Gunakan user Windows yang sama dengan terminal MT5. Buka MT5 dan pastikan akaun broker sudah log masuk. Pasang Python x64 3.11–3.14 dengan Python Launcher.
+2. Ekstrak semua fail ZIP. Buka `ZenCore_Chart_Setup.cmd` dan pilih **1 Pasang / kemas kini**.
+3. Masukkan URL ZenCore, token, dan laluan `terminal64.exe` jika VPS ada lebih daripada satu terminal. Masukkan nama simbol tepat dalam Market Watch jika broker menggunakan akhiran seperti `XAUUSD.m`.
+4. Pilih mula automatik jika diperlukan. Publisher akan bermula apabila user Windows ini log masuk. Pastikan terminal MT5 tersedia untuk sesi itu.
+5. Tunggu tick baharu, kemudian buka semula setup dan pilih **4 Semak**. Periksa `TICK SEGAR` untuk setiap pair. Pada dashboard, semak label `LIVE · MT5`. Pada Status Sistem, semak kad `MT5 chart feed` bagi XAUUSD dan BTCUSD.
+
+Setup menyediakan Python virtual environment dan memasang modul MetaTrader5. Token disimpan dengan Windows DPAPI untuk user semasa. Fail aplikasi berada di `%LOCALAPPDATA%\ZenCore\ChartFeed`. Log ditulis ke `publisher.log` dalam folder tersebut.
+
+## C. Semakan dan pemulihan
+
+| Paparan | Semakan |
+| --- | --- |
+| HTTP 404 | Sahkan commit sudah live dan `ZENCORE_CHART_QUOTE_TOKEN` dikonfigurasi pada servis. |
+| HTTP 401 atau 403 | Pastikan URL menghala ke servis ZenCore dan token sepadan. |
+| Publisher berjalan, MENUNGGU TICK | Semak Market Watch, pemetaan simbol, waktu pasaran, sambungan broker dan masa VPS. |
+| Carta kekal pada Pine | Semak label di Status Sistem, pair dan timeframe. Carta menggunakan Pine apabila tiada tick MT5 segar. |
+
+Buka `ZenCore_Chart_Setup.cmd` untuk mula, berhenti dan semak. Tindakan **Berhenti** kekal sehingga anda pilih **Mula**. Untuk menamatkan mula automatik, jalankan pemasangan semula dan pilih **Tidak**. Publisher menggunakan akses market data terminal. Eksekusi trading kekal pada konfigurasi ZenCore yang sedia ada.

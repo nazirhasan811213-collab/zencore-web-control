@@ -1775,9 +1775,14 @@ const server = http.createServer(async (req, res) => {
   if(await ibDemoHandler(req,res,pathname))return;
 
   if(pathname==='/api/analysis/chart-quotes'){
-    if(req.method!=='POST')return sendJson(res,405,{ok:false});
+    if(!['GET','POST'].includes(req.method))return sendJson(res,405,{ok:false});
     if(!chartBroker.enabled())return sendJson(res,404,{ok:false});
     if(!chartBroker.authorized(req.headers.authorization))return sendJson(res,401,{ok:false});
+    if(req.method==='GET'){
+      const now=Date.now();
+      const feeds=Object.fromEntries(['XAUUSD','BTCUSD'].map(symbol=>[symbol,!!chartBroker.snapshot(symbol,now)]));
+      return sendJson(res,200,{ok:true,feeds},{'Cache-Control':'no-store'});
+    }
     try{
       const frame=chartBroker.observe(await readJson(req,4096));
       if(frame===null)return sendJson(res,422,{ok:false,error:'INVALID_QUOTE'});
