@@ -310,5 +310,20 @@ function aggregateM1(points,tf,symbol,liveAt=null){
  }
  return result;
 }
-return {MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,chartOverlay,rememberPlan,mergePlanState,displayPlan,chartDisplay,candleColor,chartAnnotations};
+// Display projection only. Keep the Pine points and a confirmed bar immutable.
+function brokerCandle(candles,quote,symbol,tf,now=Date.now()){
+ if(quote?.symbol!==symbol||!finite(quote.at)||quote.at>now+3000||now-quote.at>10000||
+    !finite(quote.price)||quote.price<=0||!Array.isArray(quote.bars))return {candles,active:false};
+ const span=Number(tf)*60000;
+ const bar=quote.bars.find(b=>b.timeframe===Number(tf)&&b.time===Math.floor(quote.at/span)*span);
+ if(!bar||bar.time!==Math.floor(now/span)*span||
+    ![bar.open,bar.high,bar.low,bar.close].every(v=>finite(v)&&v>0)||
+    bar.low>Math.min(bar.open,bar.close)||bar.high<Math.max(bar.open,bar.close))return {candles,active:false};
+ const last=candles.at(-1);
+ if(last?.time>bar.time||last?.time===bar.time&&last.confirmed)return {candles,active:false};
+ const same=last?.time===bar.time;
+ const current={...(same?last:{}),...bar,confirmed:false,observedAt:quote.at,broker:true};
+ return {candles:[...(same?candles.slice(0,-1):candles),current],active:true};
+}
+return {brokerCandle,MAX_AGE,MAX_BARS,point,merge,aggregateM1,planOverlay,chartOverlay,rememberPlan,mergePlanState,displayPlan,chartDisplay,candleColor,chartAnnotations};
 });

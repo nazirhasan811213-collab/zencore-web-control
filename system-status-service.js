@@ -6,7 +6,7 @@ const finite=v=>Number.isFinite(v)&&v>0?v:null;
 const age=(at,now)=>finite(at)&&at<=now+5000?Math.max(0,now-at):null;
 const count=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
 const fmtAge=(at,now)=>age(at,now)===null?'Belum ada':Math.floor(age(at,now)/1000)+'s lalu';
-function createSystemStatus({monitor,webhook,relay,auth,trading,history,services=()=>({}),now=Date.now}){
+function createSystemStatus({monitor,webhook,relay,auth,trading,history,chartBroker,services=()=>({}),now=Date.now}){
  let cached=null,inFlight=null,lastAttempt=null;
  async function deep(user){
   const t=now();
@@ -35,6 +35,16 @@ function createSystemStatus({monitor,webhook,relay,auth,trading,history,services
     charts.push({pair,timeframe:tf,count:n,lastAt:last,ageMs:ms,status});
   }
   add('charts','Chart Pine TF1 / TF3',charts.some(c=>c.status==='ERROR')?'ERROR':charts.every(c=>c.status==='OK')?'OK':'WARNING',charts.filter(c=>c.status==='OK').length+'/4 chart segar (≤60s)',at,'Market data');
+  if(chartBroker){
+    const configured=chartBroker.enabled();
+    for(const pair of ['XAUUSD','BTCUSD']){
+      const tick=configured?chartBroker.snapshot(pair,at):null;
+      const detail=!configured?'Publisher MT5 belum dikonfigurasi':tick?
+       'Tick MT5 '+fmtAge(tick.at,at)+' · Broker ke server '+Math.max(0,tick.receivedAt-tick.at)+' ms':
+       'Menunggu tick MT5 yang segar; carta menggunakan Pine';
+      add('chart-mt5-'+pair,'MT5 chart feed · '+pair,!configured?'UNCONFIGURED':tick?'OK':'WARNING',detail,tick?.receivedAt??null,'Market data');
+    }
+  }
   const r=relay.status(),active=r.sending||r.receiving,relayAt=Math.max(r.lastDeliveredAt||0,r.lastAppliedAt||0)||null;
   add('relay','Feed relay',!active?'UNCONFIGURED':r.lastError?'WARNING':age(relayAt,at)===null?'UNKNOWN':age(relayAt,at)>240000?'WARNING':'OK',!active?'Relay tidak digunakan':('Hantar '+count(r.delivered)+' • Terima '+count(r.applied)+' • Gagal '+count(r.failed)+' • '+fmtAge(relayAt,at)),at,'Market data');
   const dispatchAt=finite(trading.dispatchLastSuccessAt),dispatchAge=age(dispatchAt,at);

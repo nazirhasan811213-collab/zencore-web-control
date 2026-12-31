@@ -134,7 +134,7 @@
    ctx.shadowBlur=0;
   }
  }
- const dashboardCharts=new Map();
+ const dashboardCharts=new Map(),brokerQuotes=new Map();
  let chartFrame={},chartSummary='';
  const chartTimeframes=[1,3,5];
  let chartTf=1;
@@ -147,7 +147,9 @@
    if(pair===symbol&&tf===chartTf&&!dashboardCharts.has(key))dashboardCharts.set(key,window.ZenCoreIndicatorChart?.mount(host,tf,pair,tf===3));
   }
   renderChart();
-  dashboardCharts.get(symbol+'|'+chartTf)?.resize();
+  const chart=dashboardCharts.get(symbol+'|'+chartTf);
+  chart?.updateQuote(brokerQuotes.get(symbol));
+  chart?.resize();
  }
  $('chartPair').onchange=selectChart;
  for(const button of document.querySelectorAll('[data-chart-tf]'))button.onclick=()=>{
@@ -219,6 +221,12 @@
   }
   activity.splice(6);if(changed&&activity.length)$('marketActivity').replaceChildren(...activity.map(a=>{const li=el('li');li.append(el('time',new Date(a.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false})+' MYT'),el('span',a.text));return li;}));
  }
+ function acceptChartQuote(symbol,quote){
+  if(quote?.symbol!==symbol||!Number.isSafeInteger(quote.at)||quote.at>Date.now()+3000||
+     Date.now()-quote.at>10000||quote.at<=(brokerQuotes.get(symbol)?.at??0))return;
+  brokerQuotes.set(symbol,quote);
+  if($('chartPair').value===symbol)dashboardCharts.get(symbol+'|'+chartTf)?.updateQuote(quote);
+ }
  const liveSignals=new Map(),marketConnections=[];
  function applyLiveSnapshot(symbol,snapshot){
   if(!snapshot?.ok||snapshot.symbol!==symbol||!Array.isArray(snapshot.views)||
@@ -228,6 +236,7 @@
    store.set(symbol,[1,3].map(tf=>Live.latestView(previous.find(v=>Number(v.timeframe)===tf),
     received.find(v=>v.market?.symbol===symbol&&Number(v.timeframe)===tf))).filter(Boolean));
   }
+  acceptChartQuote(symbol,snapshot.chartQuote);
   liveSignals.set(symbol,snapshot.signals.filter(signal=>signal.symbol===symbol));
   renderQuotes();renderChart();renderTrend(symbol);renderLiveSignal();
   return true;
@@ -263,6 +272,7 @@
     stream.addEventListener('timeframes',event=>{try{
      if(!stopped&&applyLiveSnapshot(symbol,JSON.parse(event.data))){lastFrameAt=Date.now();sequence++;}
     }catch(_){}});
+    stream.addEventListener('chart-quote',event=>{try{if(!stopped)acceptChartQuote(symbol,JSON.parse(event.data));}catch(_){}});
     stream.addEventListener('unavailable',disconnected);
     stream.onerror=disconnected;
    }else fallback();
@@ -753,7 +763,7 @@
   const key=views().map(v=>String(fresh(v))+String(ready(v))).join('|');
   if(key!==stateKey){stateKey=key;render();}
   else {renderQuotes();for(const symbol of symbols)renderTrend(symbol);}
-  renderChart();renderLiveSignal();
+  renderChart();dashboardCharts.get($('chartPair').value+'|'+chartTf)?.checkQuote();renderLiveSignal();
  },1000);
  function resumeChart(){
   if(stopped||document.visibilityState==='hidden')return;

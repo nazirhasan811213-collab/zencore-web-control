@@ -107,9 +107,10 @@ const adminMonitoring = require('./admin-monitoring-service').createAdminMonitor
   fetchMarkets: fetchLocalAnalysisMarkets, hostedEnabled: HOSTED_MT5_ENABLED, webhook: webhookIngress
 });
 
+const chartBroker=require('./chart-broker-feed');
 const systemStatus=require('./system-status-service').createSystemStatus({
   monitor:adminMonitoring,webhook:webhookIngress,relay:feedRelay,auth:authState,trading:autoTradeState,
-  history:require('./indicator-chart-history').history,
+  history:require('./indicator-chart-history').history,chartBroker,
   services:()=>({guideEnabled:guideTelemetry.enabled,guideLastAt:guideTelemetry.lastAt,guideError:guideTelemetry.error,
     positionEnabled:!!positionTelegram?.timer&&!!analysisAlerts?.token,positionLastAt:positionTelegram?.lastHealthyAt,
     adminTelegramEnabled:!!adminTelegram?.timer&&!!analysisAlerts?.token,adminTelegramLastAt:adminTelegram?.lastHealthyAt,
@@ -1773,6 +1774,17 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
   if(await ibDemoHandler(req,res,pathname))return;
 
+  if(pathname==='/api/analysis/chart-quotes'){
+    if(req.method!=='POST')return sendJson(res,405,{ok:false});
+    if(!chartBroker.enabled())return sendJson(res,404,{ok:false});
+    if(!chartBroker.authorized(req.headers.authorization))return sendJson(res,401,{ok:false});
+    try{
+      const frame=chartBroker.observe(await readJson(req,4096));
+      if(frame===null)return sendJson(res,422,{ok:false,error:'INVALID_QUOTE'});
+      return sendJson(res,200,{ok:true,accepted:!!frame});
+    }catch(error){return sendJson(res,error.code==='TOO_LARGE'?413:400,{ok:false,error:'INVALID_PAYLOAD'});}
+  }
+
   if(req.method==='POST'&&pathname==='/webhook'){
     try{
       const receipt=webhookIngress.begin(await readWebhook(req,webhookIngress.maxBytes));
@@ -2234,7 +2246,7 @@ const server = http.createServer(async (req, res) => {
     const symbol=String(url.searchParams.get('symbol')||'XAUUSD').toUpperCase();
     if(!require('./analysis-dual-model').SYMBOLS.includes(symbol))return sendJson(res,400,{ok:false,error:'Pair tidak disokong.'});
     const live=url.searchParams.get('view')==='live';
-    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:()=>fetchLocalAnalysisMarkets(live),scalpingTf,timeframes:entryTimeframes,live});
+    require('./analysis-stream').openAnalysisStream({req,res,symbol,bus:require('./analysis-alert-bus'),fetchMarkets:()=>fetchLocalAnalysisMarkets(live),scalpingTf,timeframes:entryTimeframes,live,fetchChartQuote:chartBroker.snapshot});
     return;
   }
 
@@ -2247,6 +2259,7 @@ const server = http.createServer(async (req, res) => {
       const markets=await fetchLocalAnalysisMarkets(live);
       const snapshot=live?require('./analysis-stream').liveSnapshot(symbol,markets,entryTimeframes):
         require('./analysis-dual-model').dualAnalysis(markets,symbol,Date.now(),scalpingTf,entryTimeframes);
+      if(live)snapshot.chartQuote=chartBroker.snapshot(symbol);
       return sendJson(res,200,snapshot);
     }
     catch(_){return sendJson(res,503,{ok:false,error:'Feed tidak tersedia. Cuba lagi.'});}

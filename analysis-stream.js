@@ -59,8 +59,9 @@ function marketFrame(bus,symbol,scalpingTf,timeframes,markets,now,live,chartOnly
 }
 // Market events push directly to connected analysis clients. Keepalive comments
 // never refresh observedAt or make an old chart snapshot appear live.
-function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpingTf=1,timeframes=[scalpingTf,15],live=false,chartOnly=false,signalOnly=false}){
- const markets=new Map();let closed=false,pending=null,dirty=false,blocked=false;
+function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpingTf=1,timeframes=[scalpingTf,15],live=false,chartOnly=false,signalOnly=false,fetchChartQuote}){
+ const markets=new Map();let closed=false,pending=null,dirty=false,blocked=false,pendingQuote=null;
+ const streamQuotes=live&&typeof fetchChartQuote==='function';
  const accepts=m=>{
   const tf=String(m?.timeframe);
   return m?.symbol===symbol&&(!live||validTime(m,now()))&&(!signalOnly||m.feedChannel!=='DASHBOARD')&&(timeframes.includes(Number(tf))&&(tf!=='3'||m.strategyNormal?.sop?.nativeM3===true));
@@ -98,17 +99,25 @@ function openAnalysisStream({req,res,symbol,bus,fetchMarkets,now=Date.now,scalpi
    write(marketFrame(bus,symbol,scalpingTf,timeframes,inputs,now,live,chartOnly,signalOnly));
   });
  }
- function drain(){blocked=false;if(dirty)send();}
+ function flushQuote(){
+  if(!pendingQuote||closed||blocked)return;
+  const quote=pendingQuote;
+  pendingQuote=null;
+  write('event: chart-quote\ndata: '+JSON.stringify(quote)+'\n\n');
+ }
+ function onQuote(quote){if(quote?.symbol===symbol){pendingQuote=quote;flushQuote();}}
+ function drain(){blocked=false;flushQuote();if(dirty)send();}
  function event(m){if(update([m]))send();}
  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});
  bus.on('market',event);
+ if(streamQuotes){bus.on('chart-quote',onQuote);onQuote(fetchChartQuote(symbol,now()));}
  const keepalive=setInterval(()=>{
   if(closed)return;
   let expired=false;for(const [tf,m] of markets)if(!MarketRetention.retained(m,now())){markets.delete(tf);expired=true;}
   if(expired)send();
   write(': keepalive\n\n');
  },15000);keepalive.unref?.();
- function close(){if(closed)return;closed=true;clearInterval(keepalive);if(pending!==null)clearImmediate(pending);bus.removeListener('market',event);res.removeListener('drain',drain);}
+ function close(){if(closed)return;closed=true;clearInterval(keepalive);if(pending!==null)clearImmediate(pending);bus.removeListener('market',event);if(streamQuotes)bus.removeListener('chart-quote',onQuote);res.removeListener('drain',drain);}
  req.on('close',close);res.on('error',close);res.on('drain',drain);
  Promise.resolve().then(fetchMarkets).then(items=>{if(closed)return;update(items);send();}).catch(()=>{write('event: unavailable\ndata: {}\n\n');});
  return {close};
